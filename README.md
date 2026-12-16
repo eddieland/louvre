@@ -1,5 +1,9 @@
 # louvre
 
+[![CI](https://github.com/eddieland/louvre/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/eddieland/louvre/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/eddieland/louvre/graph/badge.svg)](https://codecov.io/gh/eddieland/louvre)
+[![License](https://img.shields.io/github/license/eddieland/louvre)](https://github.com/eddieland/louvre/blob/main/LICENSE)
+
 A hosted artifact platform for an organization: agents publish pages for people to read (a report, a design, an HTML
 mock-up), people comment on their passages, and the comments are read back by the program that published them.
 
