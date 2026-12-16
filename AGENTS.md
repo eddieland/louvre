@@ -32,19 +32,25 @@ Instructions for any agent working in this repository. Humans should read it too
 ## Toolchain
 
 - Python 3.12+. Package layout `src/louvre/`. CLI entry point `louvre`.
+
 - `uv` for everything: `uv sync`, `uv run`, `uv tool install`.
+
 - `ruff` for formatting and linting. `pyrefly` in strict mode for type checking (D001). `pytest` for tests, in strict
   mode, where a warning fails the test that raised it.
+
 - `rumdl` lints and formats Markdown with every default rule. `editorconfig-checker` (`ec`) holds every file that is
   not Python or Markdown to `.editorconfig`. `shellcheck` lints shell scripts, `actionlint` the GitHub workflows, and
   `zizmor` their security: every action is pinned to a commit, and a finding it allows is ignored inline with a reason.
   All are dev dependencies, so `uv sync` installs them and `make lint` runs them.
+
 - The web UI lives in `ui/`, on canopy's web stack, and has its own rules: read `ui/AGENTS.md` before touching it. It
   needs Node 22.12+ and npm; `make check` runs its checks, and the wheel's build hook (`hatch_build.py`) builds it.
+
 - ruff selects every stable rule, and preview rules named one by one, the pydoclint ones among them (D002): a public
   module, class, or function has a Google docstring, with Returns, Yields, and Raises sections that match its body.
   Every docstring, a test's included, opens with a one-line summary ending in a period, and a blank line before
   anything more. Opt out with a commented `ignore` entry or a `noqa` with a code; never narrow `select`.
+
 - `make all` runs fmt, lint (including type checks), and tests; `make check` is the same without fmt, and never
   rewrites files. CI runs `make check`, and is the backstop for the whole suite. An agent does not run `make all` or
   `make check` before pushing unless the operator asks. Every formatter and linter is cheap, so it runs them all; the
@@ -65,8 +71,10 @@ Instructions for any agent working in this repository. Humans should read it too
     gets a scene in the matrix in the same PR. `make test` fails on a screenshot missing or a stale gallery.
 
   CI skips every check on a pull request that changes only docs, so there the checks you run are the only ones.
+
 - A pull request's CI is the run GitHub starts for it. Never start CI by hand on a branch with an open pull request
   (`workflow_dispatch`): the manual run shares the pull request's concurrency group and cancels its run.
+
 - Stdlib first. Add a third-party dependency only when stdlib makes the code materially worse, and say why in its PR.
   Adopted so far: `click` for every command line, never argparse (D003), `pydantic` for validating config and anything
   parsed from another program's output, `rich` for terminal output (D006), `fastapi` and `uvicorn` for the web app
