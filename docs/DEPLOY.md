@@ -8,9 +8,11 @@ request after a deploy.
 
 1. **A database.** In the project's Storage tab, connect a Postgres store from the Marketplace (Neon, say). It sets
    `POSTGRES_URL` on the project, which Louvre reads; `DATABASE_URL` wins if both are set.
+
 2. **A GitHub OAuth app** for signing in: GitHub, Settings, Developer settings, OAuth Apps, New. Its homepage is the
    deployment's URL, and its callback URL is that URL with `/auth/github/callback`. Copy its client id, and generate a
    client secret.
+
 3. **The project's environment variables**, then redeploy:
 
    | Variable | Value |
