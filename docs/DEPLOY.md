@@ -7,14 +7,15 @@ tables itself, on the first request after a deploy.
 ## On your own machine
 
 A personal instance is Louvre for one person, on their own machine, for their own agents: no hosting, no sign-in, and
-no database to run. On Linux or macOS:
+no database to run. On Linux or macOS, with [uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/eddieland/louvre/main/install.sh | sh
 ```
 
-The script installs [uv](https://docs.astral.sh/uv/) if the machine has none, installs `louvre` with it from the
-latest release, as a tool of yours alone, and runs `louvre up`. Nothing needs root. `louvre up` then:
+The script installs `louvre` with uv from the latest release, as a tool of yours alone, and runs `louvre up`. uv is
+its one prerequisite: without it the script stops and says so, and installs nothing. Nothing needs root. `louvre up`
+then:
 
 1. **Downloads Postgres**, one pinned build for the machine (15 MB on Linux, 60 MB on macOS), from Maven Central,
    checked against a hash in Louvre's source, into Louvre's own directory. It listens on a socket only you can reach,

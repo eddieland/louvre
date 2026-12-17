@@ -3,9 +3,9 @@
 #
 #   curl -LsSf https://raw.githubusercontent.com/eddieland/louvre/main/install.sh | sh
 #
-# It installs uv if the machine has none, installs louvre with it as a tool of the user's own, and runs `louvre up`,
-# which starts Louvre as a service and connects Claude Code and OpenCode to it. Nothing needs root. Arguments go to
-# `louvre up`: `... | sh -s -- --port 9000`. Run it again to upgrade.
+# It needs uv (https://docs.astral.sh/uv/), and installs nothing else of its own accord: louvre, with uv, as a tool of
+# the user's own; then it runs `louvre up`, which starts Louvre as a service and connects Claude Code and OpenCode to
+# it. Nothing needs root. Arguments go to `louvre up`: `... | sh -s -- --port 9000`. Run it again to upgrade.
 #
 #   LOUVRE_VERSION  a release's tag, such as v0.2.0, or `main` to build from source (needs git, and Node 22.12+)
 #                   [default: the latest release]
@@ -29,7 +29,7 @@ main() {
     esac
     [ "$(id -u)" -ne 0 ] || fail "System" "run this as yourself, not as root: Louvre is installed for one user"
 
-    ensure_uv
+    require_uv
     install_louvre
     louvre="$(uv tool dir --bin)/louvre"
     [ -x "$louvre" ] || fail "louvre" "uv installed it, but $louvre is not there"
@@ -39,15 +39,12 @@ main() {
     exec "$louvre" up "$@"
 }
 
-ensure_uv() {
+# uv is the one thing the machine must have already: this script installs nothing but louvre.
+require_uv() {
     # Where uv's own installer puts it, for a shell that has not been restarted since.
     PATH="$HOME/.local/bin:$PATH"
-    if ! command -v uv >/dev/null 2>&1; then
-        need curl
-        quietly "uv" curl -LsSf https://astral.sh/uv/install.sh -o "$SCRATCH/uv-install.sh"
-        quietly "uv" env UV_PRINT_QUIET=1 sh "$SCRATCH/uv-install.sh"
-        command -v uv >/dev/null 2>&1 || fail "uv" "installed, but not on PATH: open a new shell and run this again"
-    fi
+    command -v uv >/dev/null 2>&1 ||
+        fail "uv" "not found: install uv (https://docs.astral.sh/uv/getting-started/installation/) and run this again"
     ok "uv" "$(uv --version | cut -d' ' -f2)"
 }
 
