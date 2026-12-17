@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Self
 
 from louvre.core import db
+from louvre.core.accounts import Account
 from louvre.core.maps import streets
 from louvre.web.site import Site
 
@@ -37,6 +38,9 @@ class Settings:
     secure_cookies: bool
     #: The TileJSON of the street tiles Louvre passes on to a map (louvre.core.maps.streets); empty for none.
     streets: str = streets.OPENFREEMAP
+    #: The one person a personal instance is for (louvre.personal), or None: every request to it is theirs, with no
+    #: sign-in, and it answers only at this machine's own address.
+    owner: Account | None = None
     #: What the deployment's owner says on its pages: its name, a banner, a footer, and notes (louvre.web.site).
     site: Site = field(default_factory=Site)
 
@@ -60,6 +64,7 @@ class Settings:
             # Vercel serves only HTTPS; a local run is plain HTTP.
             secure_cookies=bool(env.get("VERCEL")) or _flag(env, "LOUVRE_SECURE_COOKIES"),
             streets=env.get("LOUVRE_STREETS", streets.OPENFREEMAP).strip(),
+            owner=_owner(env),
             site=Site.from_environ(env),
         )
 
@@ -75,6 +80,13 @@ class Settings:
             True when it is on the allowlist, or the allowlist lets anyone in.
         """
         return "*" in self.allowed_logins or login.lower() in self.allowed_logins
+
+
+def _owner(env: Mapping[str, str]) -> Account | None:
+    login = env.get("LOUVRE_OWNER", "").strip().lower()
+    if not login:
+        return None
+    return Account(f"local:{login}", login, env.get("LOUVRE_OWNER_NAME", "").strip() or login.title())
 
 
 def _flag(env: Mapping[str, str], name: str) -> bool:

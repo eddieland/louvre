@@ -250,13 +250,78 @@ jobs:
           kubectl describe pods --selector app.kubernetes.io/instance=louvre
           kubectl logs --selector app.kubernetes.io/instance=louvre --all-containers --prefix --tail 100
 
+  # A personal instance, for real: install.sh installs the wheel built here and runs `louvre up`, which downloads
+  # Postgres, starts the daemon as the runner's own service (launchd's on macOS, systemd's on Linux where the runner
+  # has a user's, else a background process), and connects an agent. A stand-in for OpenCode is on PATH, so its
+  # configuration is written and the token in it is used to reach the MCP server as an agent would.
+  personal:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    timeout-minutes: 15
+    env:
+      # `uv build` and `uv tool install` resolve outside uv.lock, as a person's install does.
+      UV_LOCKED: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # The wheel's build hook builds ui/ with it (hatch_build.py).
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Build the wheel
+        run: uv build --wheel
+
+      - name: Install, and bring a personal instance up
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexit 0\n' >"$RUNNER_TEMP/bin/opencode"
+          chmod +x "$RUNNER_TEMP/bin/opencode"
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+          PATH="$RUNNER_TEMP/bin:$PATH" LOUVRE_SOURCE="$(echo "$PWD"/dist/louvre-*.whl)" sh install.sh
+
+      - name: Reach it as a person and as an agent
+        run: |
+          "$(uv tool dir --bin)/louvre" status
+          curl -fsS http://127.0.0.1:8437/api/session | jq -e '.account.id | startswith("local:")'
+          test -f "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/louvre-artifacts/SKILL.md"
+          sh .github/personal-agent.sh
+
+      # The same token reaches the same database after a restart, and nothing is left running after `down`.
+      - name: Bring it up again, then down
+        run: |
+          louvre="$(uv tool dir --bin)/louvre"
+          "$louvre" up
+          sh .github/personal-agent.sh
+          "$louvre" down
+          if curl -fsS http://127.0.0.1:8437/healthz; then exit 1; fi
+          if pgrep -fl "postgres.*louvre/data"; then exit 1; fi
+
+      - name: Show the instance's logs
+        if: failure()
+        run: tail -n 100 "${XDG_DATA_HOME:-$HOME/.local/share}"/louvre/logs/*.log
+
   # The one check branch protection requires, so a new job needs no change to the ruleset: list the job in `needs`
   # here, or nothing requires it. It runs whatever happened above and fails unless every job it needs succeeded, since
   # a required check that is skipped counts as passing. The exception is a docs-only pull request (code=false), when
   # `changes` succeeded.
   ci-passed:
     runs-on: ubuntu-latest
-    needs: [changes, lint-and-test, ui-check, screens, chart]
+    needs: [changes, lint-and-test, ui-check, screens, chart, personal]
     if: ${{ always() }}
     timeout-minutes: 5
     steps:

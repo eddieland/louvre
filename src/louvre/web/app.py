@@ -64,6 +64,8 @@ STATUS = {
     Code.INVALID: 422,
     Code.CLOSED: 409,
 }
+#: The names a personal instance answers to: this machine's own, and no other.
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 #: Headers every response carries: no guessing a type, and no referrer leaving with a link out of an artifact.
 _NO_SNIFF = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 #: Paths the web UI never answers, so a mistyped API route is a 404, not the UI's page.
@@ -81,6 +83,8 @@ def create(settings: Settings | None = None) -> FastAPI:
     app.state.database = Database(settings)
     app.state.streets = Streets(settings.streets)
     app.add_middleware(BaseHTTPMiddleware, dispatch=_writes_say_so)
+    if settings.owner is not None:
+        app.add_middleware(BaseHTTPMiddleware, dispatch=_this_machine_only)
     app.add_exception_handler(Refused, _refused)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _invalid)
@@ -371,6 +375,22 @@ async def _writes_say_so(request: Request, call_next: RequestResponseEndpoint) -
         and request.headers.get(WRITE_HEADER[0]) != WRITE_HEADER[1]
     ):
         return JSONResponse({"code": "forbidden", "message": "a write needs the header X-Louvre: 1"}, status_code=403)
+    return await call_next(request)
+
+
+async def _this_machine_only(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    """Refuse a request that names a personal instance by anything but this machine's own address.
+
+    Every request to one is its owner's, with no sign-in, so a page on another site must not reach it as one of its
+    own: a name of that site's that resolves to 127.0.0.1 would make its scripts same-origin with Louvre. Such a
+    request carries that name as its Host, and is refused here; so is one from another machine, if the instance is
+    ever served on more than the loopback address.
+    """
+    if request.url.hostname not in LOCAL_HOSTS:
+        return JSONResponse(
+            {"code": "forbidden", "message": "a personal instance answers only at 127.0.0.1 or localhost"},
+            status_code=403,
+        )
     return await call_next(request)
 
 
