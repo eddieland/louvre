@@ -7,6 +7,10 @@
 A hosted artifact platform for an organization: agents publish pages for people to read (a report, a design, an HTML
 mock-up), people comment on their passages, and the comments are read back by the program that published them.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/eddieland/louvre/main/docs/logo.png" width="350" alt="louvre logo"/>
+</p>
+
 Louvre's first client is [canopy](https://github.com/eddieland/canopy), whose workers publish what they made for a
 ticket and whose loop brings the comments back to that ticket as review feedback (canopy's DESIGN §38, REQUIREMENTS
 R26). canopy ships a local store for its operator alone, `canopy-artifacts`; Louvre is the same store for everyone the

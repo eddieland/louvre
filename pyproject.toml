@@ -223,3 +223,7 @@ exclude = ["**/__snapshots__"]
 [tool.rumdl.MD013]
 tables = false
 code-blocks = false
+
+# The logo in the README is centred and sized, which Markdown cannot do.
+[tool.rumdl.MD033]
+allowed-elements = ["img", "p"]
