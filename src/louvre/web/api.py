@@ -104,9 +104,9 @@ def session(request: Request, found: Annotated[Database, Depends(database)]) -> 
     The one route that answers without a database, so the UI can say what is missing.
     """
     settings = found.settings
-    account = None
+    account = settings.owner
     secret = request.cookies.get(SESSION_COOKIE)
-    if found.configured and secret:
+    if account is None and found.configured and secret:
         with found.opened() as conn:
             account = accounts.session_account(conn, secret)
     return {

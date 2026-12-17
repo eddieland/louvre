@@ -8,7 +8,8 @@ from Louvre, such as the house style, comes from the server, so a skill never la
 |---|---|
 | [louvre-artifacts](louvre-artifacts/SKILL.md) | Building a page people read and comment on: when, in what form, and in Louvre's house style |
 
-For Claude Code, copy a skill's directory into a project's `.claude/skills/`, or into `~/.claude/skills/` for every
+`louvre up` installs them for the agents on a personal instance's machine (docs/DEPLOY.md). Otherwise, for Claude
+Code, copy a skill's directory into a project's `.claude/skills/`, or into `~/.claude/skills/` for every
 project:
 
 ```sh

@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -24,6 +25,7 @@ from psycopg import conninfo, sql
 from louvre.core import accounts, db
 from louvre.core.accounts import Account, upsert_account
 from louvre.core.store import Store
+from louvre.personal.home import Home
 from louvre.web.app import create
 from louvre.web.settings import Settings
 from louvre.web.site import Site
@@ -79,6 +81,12 @@ TABLES = (
 def runner() -> CliRunner:
     """A runner for louvre's commands, in this process, with stdout and stderr kept apart."""
     return CliRunner()
+
+
+@pytest.fixture
+def personal_home(tmp_path: Path) -> Home:
+    """A personal instance's directory, not yet made, under the test's own."""
+    return Home(tmp_path / "louvre")
 
 
 @pytest.fixture(scope="session")

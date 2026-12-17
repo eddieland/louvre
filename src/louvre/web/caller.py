@@ -1,6 +1,7 @@
 """Who a request is from, and the store it reaches: the dependencies every route of the API and the content shares.
 
-A signed-in person is named by the session cookie and reads every namespace. Without one, a request reads the demo's
+A signed-in person is named by the session cookie and reads every namespace; on a personal instance every request is
+its owner's. Without either, a request reads the demo's
 namespace when the demo is on, and nothing otherwise. The database is opened once a request, and migrated, with the
 demo seeded, the first time this process opens it.
 """
@@ -61,6 +62,8 @@ class Database:
             db.migrate(conn)
             if self.settings.demo:
                 demo.seed(conn, base_url=self.settings.base_url)
+            if self.settings.owner is not None:
+                accounts.upsert_account(conn, self.settings.owner)
             self._ready = True
 
 
@@ -89,12 +92,14 @@ def connection(found: Annotated[Database, Depends(database)]) -> Iterator[db.Con
 type Conn = Annotated[db.Connection, Depends(connection)]
 
 
-def viewer(request: Request, conn: Conn) -> Account | None:
-    """Find who is signed in.
+def viewer(request: Request, conn: Conn, found: Annotated[Database, Depends(database)]) -> Account | None:
+    """Find who is signed in: a personal instance's owner, always, or whoever the session cookie names.
 
     Returns:
         Their account, or None for nobody.
     """
+    if found.settings.owner is not None:
+        return found.settings.owner
     secret = request.cookies.get(SESSION_COOKIE)
     return None if not secret else accounts.session_account(conn, secret)
 

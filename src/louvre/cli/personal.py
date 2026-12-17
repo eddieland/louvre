@@ -1,0 +1,162 @@
+"""The commands of a personal instance: `up`, `down`, `status`, `open`, and the daemon a service manager runs.
+
+What they print is for a person at a terminal (D006): a line a step, with a spinner while it works, and at the end
+where Louvre is and what to do next. Piped or in CI it is the same lines, plain.
+"""
+
+import textwrap
+import webbrowser
+
+import click
+from rich.console import Console
+from rich.markup import escape
+from rich.padding import Padding
+from rich.panel import Panel
+from rich.table import Table
+
+from louvre.personal import home as home_
+from louvre.personal.home import DEFAULT_PORT, PersonalError
+
+#: How wide the column of steps' titles is.
+TITLE_WIDTH = 15
+#: Louvre's accent on a terminal, as on its pages.
+ACCENT = "bold magenta"
+
+
+@click.command()
+@click.option(
+    "--port",
+    type=click.IntRange(1, 65535),
+    help=f"The port to serve on, on 127.0.0.1. [default: {DEFAULT_PORT}]",
+)
+@click.option("--database-url", help="A Postgres of your own, instead of the one louvre runs for itself.")
+@click.option("--namespace", help="The namespace your agents publish in. [default: your login]")
+@click.option("--demo/--no-demo", default=None, help="Publish the demo's artifacts, to have something to look at.")
+@click.option("--agents/--no-agents", default=True, help="Connect Claude Code and OpenCode, where installed.")
+@click.option("--open/--no-open", "browser", default=False, help="Open Louvre in the browser once it is up.")
+def up(  # noqa: PLR0917  (click passes a command's options by name)
+    port: int | None,
+    database_url: str | None,
+    namespace: str | None,
+    demo: bool | None,  # noqa: FBT001  (a click flag)
+    agents: bool,  # noqa: FBT001  (as above)
+    browser: bool,  # noqa: FBT001  (as above)
+) -> None:
+    """Run a personal instance of Louvre on this machine, and connect your agents to it.
+
+    Starts Louvre as a service of yours, with a Postgres of its own that needs no install, and gives Claude Code and
+    OpenCode its MCP server and skills. Run it again to upgrade, or to connect an agent installed since.
+    """
+    # Imported here: only these commands need the web app, the database, and the rest a personal instance runs.
+    from louvre.personal import setup  # noqa: PLC0415
+
+    console = Console(highlight=False)
+    run = setup.Up(home_.find(), setup.Options(port, database_url, namespace, demo, agents))
+    console.print()
+    console.print(f"  [{ACCENT}]louvre[/]  [dim]a personal instance, on this machine[/]")
+    console.print()
+    for step in run.steps():
+        title = f"{step.title:<{TITLE_WIDTH}}"
+        try:
+            with console.status(f"{title} [dim]…[/]", spinner="dots") as status:
+                done = step.run(lambda saying, s=status, t=title: s.update(f"{t} [dim]{escape(saying)}[/]"))
+        except PersonalError as e:
+            console.print(f"  [bold red]✗[/] {title} [red]{escape(str(e))}[/]", soft_wrap=True)
+            raise click.exceptions.Exit(1) from None
+        console.print(f"  [bold green]✓[/] {title} [dim]{escape(done)}[/]", soft_wrap=True)
+    config = run.settled()
+    if agents and not run.connected and not run.left:
+        console.print(f"  [yellow]○[/] {'Agents':<{TITLE_WIDTH}} [dim]neither Claude Code nor OpenCode is on PATH[/]")
+    for about, left in run.left.items():
+        # As it is, with no padding after each line: it holds what the person pastes into a file.
+        console.print()
+        console.print(textwrap.indent(f"{about}: {left}", "  "), style="yellow", markup=False, soft_wrap=True)
+
+    facts = Table.grid(padding=(0, 2))
+    facts.add_row("[dim]Open[/]", f"[bold cyan][link={config.url}]{config.url}[/link][/]")
+    facts.add_row("[dim]Agents[/]", ", ".join(sorted(run.home.tokens())) or "none connected")
+    facts.add_row("[dim]Namespace[/]", config.namespace)
+    facts.add_row("[dim]Data[/]", str(run.home.root))
+    console.print()
+    console.print(
+        Padding(Panel(facts, title="[bold green]Louvre is running[/]", title_align="left", expand=False), (0, 2)),
+    )
+    console.print()
+    if run.connected:
+        console.print("  Restart your agent, then ask it to [bold]publish a page to Louvre[/].")
+    console.print("  [dim]louvre status · louvre open · louvre down · louvre up (again, to upgrade)[/]")
+    console.print()
+    if browser:
+        webbrowser.open(config.url)
+
+
+@click.command()
+def down() -> None:
+    """Stop the personal instance, and keep it from starting at login. Its data stays."""
+    from louvre.personal import service  # noqa: PLC0415  (as in `up`)
+
+    home = home_.find()
+    try:
+        was = service.stop(home, service.detect())
+    except PersonalError as e:
+        raise click.ClickException(str(e)) from None
+    console = Console(highlight=False)
+    said = "Stopped" if was else "Not running"
+    console.print(f"  [bold green]✓[/] {said}  [dim]your data is kept in {home.root}[/]", soft_wrap=True)
+
+
+@click.command()
+def status() -> None:
+    """Say how the personal instance is: whether it runs, where, and which agents reach it."""
+    from louvre.personal import setup  # noqa: PLC0415  (as in `up`)
+
+    home = home_.find()
+    found = setup.status(home)
+    console = Console(highlight=False)
+    if found.config is None:
+        said = f"No personal instance is set up in {home.root}: run [bold]louvre up[/]."
+        console.print(f"  [yellow]○[/] {said}", soft_wrap=True)
+        raise click.exceptions.Exit(1)
+    up_ = found.version is not None
+    facts = Table.grid(padding=(0, 2))
+    facts.add_row("[dim]Louvre[/]", f"[bold green]up[/], {found.version}" if up_ else "[bold red]not answering[/]")
+    facts.add_row("[dim]Address[/]", found.config.url)
+    facts.add_row("[dim]Service[/]", f"{found.kind.value}, {'running' if found.running else 'stopped'}")
+    facts.add_row("[dim]Database[/]", "your own Postgres" if found.config.database_url else "louvre's own Postgres")
+    facts.add_row("[dim]Agents[/]", ", ".join(found.agents) or "none connected")
+    facts.add_row("[dim]Namespace[/]", found.config.namespace)
+    facts.add_row("[dim]Data[/]", str(home.root))
+    facts.add_row("[dim]Log[/]", str(home.log))
+    console.print(Padding(facts, (0, 2)))
+    if not up_:
+        raise click.exceptions.Exit(1)
+
+
+@click.command(name="open")
+def open_() -> None:
+    """Open the personal instance in the browser."""
+    config = _configured()
+    click.echo(config.url)
+    webbrowser.open(config.url)
+
+
+@click.command(hidden=True)
+def daemon() -> None:
+    """Run the personal instance in the foreground: what its service runs."""
+    from louvre.personal import daemon as daemon_  # noqa: PLC0415  (as in `up`)
+
+    try:
+        daemon_.run(home_.find())
+    except PersonalError as e:
+        raise click.ClickException(str(e)) from None
+
+
+def _configured() -> home_.Config:
+    home = home_.find()
+    try:
+        config = home.load()
+    except PersonalError as e:
+        raise click.ClickException(str(e)) from None
+    if config is None:
+        raise click.ClickException(f"no personal instance is set up in {home.root}: run `louvre up`")
+    return config

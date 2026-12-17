@@ -25,6 +25,7 @@ ENV UV_DYNAMIC_VERSIONING_BYPASS=${VERSION} \
 COPY pyproject.toml uv.lock README.md LICENSE hatch_build.py ./
 COPY src src
 COPY docs/ui-explorations docs/ui-explorations
+COPY skills skills
 COPY ui/package.json ui/package.json
 COPY --from=ui /src/ui/dist ui/dist
 RUN uv export --frozen --no-dev --no-emit-project --no-hashes -o requirements.txt \

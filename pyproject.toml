@@ -63,6 +63,8 @@ packages = ["src/louvre"]
 # installed copy, such as Vercel's, and at the repository root in a source checkout.
 [tool.hatch.build.targets.wheel.force-include]
 "docs/ui-explorations" = "louvre/_data/explorations"
+# The skills `louvre up` installs beside an agent's connection (louvre.personal.agents).
+"skills" = "louvre/_data/skills"
 
 # The built web UI goes in as louvre/_data/ui, built with npm first when it is on PATH.
 [tool.hatch.build.targets.wheel.hooks.custom]

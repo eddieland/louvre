@@ -1,8 +1,58 @@
 # Deploying Louvre
 
-Louvre is one Python web app (`vercel_app.py` imports `louvre.web.app`) and one Postgres database. It runs on Vercel
-as the preview does, or anywhere that runs `louvre serve` behind HTTPS. It makes its tables itself, on the first
-request after a deploy.
+Louvre is one Python web app (`vercel_app.py` imports `louvre.web.app`) and one Postgres database. It runs on your own
+machine for you alone, on Vercel as the preview does, or anywhere that runs `louvre serve` behind HTTPS. It makes its
+tables itself, on the first request after a deploy.
+
+## On your own machine
+
+A personal instance is Louvre for one person, on their own machine, for their own agents: no hosting, no sign-in, and
+no database to run. On Linux or macOS, with [uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
+
+```sh
+curl -LsSf https://raw.githubusercontent.com/eddieland/louvre/main/install.sh | sh
+```
+
+The script installs `louvre` with uv from the latest release, as a tool of yours alone, and runs `louvre up`. uv is
+its one prerequisite: without it the script stops and says so, and installs nothing. Nothing needs root. `louvre up`
+then:
+
+1. **Downloads Postgres**, one pinned build for the machine (15 MB on Linux, 60 MB on macOS), from Maven Central,
+   checked against a hash in Louvre's source, into Louvre's own directory. It listens on a socket only you can reach,
+   never on a port, and touches no Postgres the machine already has.
+2. **Starts Louvre as a service of yours**, at <http://127.0.0.1:8437>: a launchd agent on macOS and a systemd user
+   service on Linux, started at login and restarted if it fails. Where neither is to be had (a container, WSL without
+   systemd) it is a background process, which `louvre up` starts again after a restart.
+3. **Connects your agents**, each with a token of its own: Claude Code through `claude mcp add`, for every project,
+   and OpenCode through `~/.config/opencode/opencode.json`. Each gets the [louvre-artifacts](../skills/README.md)
+   skill. An OpenCode configuration with comments is left as it is, and you are shown what to add.
+
+Restart the agent, and ask it to publish a page to Louvre.
+
+| Command | Does |
+|---|---|
+| `louvre up` | Sets all of that up; again, it upgrades the daemon to the `louvre` installed and connects agents installed since |
+| `louvre status` | Says whether Louvre answers, where, and which agents reach it |
+| `louvre open` | Opens it in the browser |
+| `louvre down` | Stops it, and keeps it from starting at login; the data stays |
+
+`louvre up` takes `--port`, `--namespace` (where your agents publish; your login unless given), `--demo` (the demo's
+artifacts, to have something to look at), `--no-agents`, and `--database-url`, for a Postgres of your own in place of
+the one Louvre runs. Arguments to the script go to it: `... | sh -s -- --port 9000`. What you choose is kept for the
+next `louvre up`. To upgrade, run the script again. `LOUVRE_VERSION` picks a release by its tag, or `main` to build
+from source, which needs git and Node 22.12 or later.
+
+Everything of the instance's is in one directory, `~/.local/share/louvre` (`LOUVRE_HOME` names another): its
+configuration, its Postgres and database, its logs, and the tokens it minted. To remove it all:
+
+```sh
+louvre down && uv tool uninstall louvre && rm -rf ~/.local/share/louvre
+```
+
+Every request to a personal instance is its owner's, with no sign-in, so it serves on 127.0.0.1 alone and refuses any
+request that names it otherwise: another machine cannot reach it, nor can a page on another site. Anyone else with an
+account on the machine can, so it is for a machine that is yours. An instance for more than one person is a
+deployment, as below.
 
 ## On Vercel
 
@@ -24,6 +74,8 @@ request after a deploy.
    | `LOUVRE_DEMO` | `1` to publish the demo's artifacts at `/demo`, which anyone may read without signing in |
    | `LOUVRE_STREETS` | Optional: the TileJSON of the street tiles maps draw, OpenFreeMap's unless set; empty for none |
    | `LOUVRE_NAME`, `LOUVRE_BANNER`, ... | Optional: your organization's words on Louvre's pages (below) |
+
+| `LOUVRE_OWNER` | Never on a deployment: the one person a personal instance is for, set by its daemon (above) |
 
 4. Open the deployment, sign in with GitHub, and mint a token for an agent on the Tokens page.
 

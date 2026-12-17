@@ -2,6 +2,8 @@
 
 import click
 
+from louvre.cli import personal
+
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
 @click.version_option(package_name="louvre", message="%(prog)s %(version)s")
@@ -42,6 +44,10 @@ def demo() -> None:
         db.migrate(conn)
         published = demo_.seed(conn)
     click.echo(f"published the demo in {demo_.NAMESPACE}" if published else "the demo is published already")
+
+
+for command in (personal.up, personal.down, personal.status, personal.open_, personal.daemon):
+    cli.add_command(command)
 
 
 def main() -> None:
