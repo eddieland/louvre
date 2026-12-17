@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import timedelta
+from typing import Final
 
 import pytest
 
@@ -13,7 +14,7 @@ from louvre.core.text import Anchor
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A page with a passage to comment on.
-PAGE = "<h1>Checkout</h1><p>Batch the tax quote.</p>"
+PAGE: Final = "<h1>Checkout</h1><p>Batch the tax quote.</p>"
 
 
 def refused(code: Code, call: Callable[[], object]) -> None:

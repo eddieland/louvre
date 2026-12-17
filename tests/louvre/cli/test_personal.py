@@ -2,6 +2,7 @@ import os
 import webbrowser
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Final
 from unittest import mock
 
 from click.testing import CliRunner
@@ -14,7 +15,7 @@ from louvre.personal.home import Config, Home, PersonalError
 from louvre.personal.service import Kind
 
 #: What connecting an agent answers, unless a test says otherwise.
-CONNECTED = Connected("MCP server and skill")
+CONNECTED: Final = Connected("MCP server and skill")
 
 
 @contextmanager

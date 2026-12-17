@@ -1,12 +1,14 @@
 """A personal instance's web app: its owner's with no sign-in, and at this machine's own address alone."""
 
+from typing import Final
+
 from louvre.core.accounts import Account
 from louvre.web.settings import Settings
 from tests.conftest import WRITES, MakeAgent, MakeWeb
 
-OWNER = Account("local:ana", "ana", "Ana Diaz")
+OWNER: Final = Account("local:ana", "ana", "Ana Diaz")
 #: The address a personal instance is reached at.
-LOCAL = {"Host": "127.0.0.1:8437"}
+LOCAL: Final = {"Host": "127.0.0.1:8437"}
 
 
 def test_the_owner_is_named_by_the_environment() -> None:

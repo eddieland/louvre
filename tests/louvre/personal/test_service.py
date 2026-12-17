@@ -2,6 +2,7 @@ import plistlib
 import sys
 import time
 from pathlib import Path
+from typing import Final
 from unittest import mock
 
 from louvre.personal import service
@@ -9,7 +10,7 @@ from louvre.personal.home import Home
 from louvre.personal.service import Kind
 
 #: A daemon's stand-in: writes its process id where the daemon does, then waits to be stopped.
-STAND_IN = (
+STAND_IN: Final = (
     "import os, pathlib, time;"
     " pathlib.Path(os.environ['LOUVRE_HOME'], 'louvre.pid').write_text(str(os.getpid()));"
     " time.sleep(60)"

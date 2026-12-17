@@ -13,23 +13,25 @@ screenshot baselines at the commit the study names, read from CANOPY's history, 
 import json
 import shutil
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Final
 
 import click
 from playwright.sync_api import sync_playwright
 
 #: Where the demo's copies go.
-OUT = Path(__file__).resolve().parents[1] / "src" / "louvre" / "core" / "demo" / "canopy"
+OUT: Final = Path(__file__).resolve().parents[1] / "src" / "louvre" / "core" / "demo" / "canopy"
 #: The studies, by their directory in canopy's `docs/ui-explorations/`.
-STYLE = "2026-10-08-style"
-STRUCTURE = "2026-10-19-structure"
+STYLE: Final = "2026-10-08-style"
+STRUCTURE: Final = "2026-10-19-structure"
 #: The commit whose screenshot baselines the structure study shows, and where they are in it.
-SCREENSHOTS_AT = "8db8772f821b2f3684aaca82dc0bd5e077abf9b4"
-SCREENSHOTS = "ui/e2e/screenshots.spec.ts-snapshots"
+SCREENSHOTS_AT: Final = "8db8772f821b2f3684aaca82dc0bd5e077abf9b4"
+SCREENSHOTS: Final = "ui/e2e/screenshots.spec.ts-snapshots"
 #: Draws every page of the structure study, in its own page, from its own functions: each a name, a title, whether it
 #: is a drawing of canopy (`mock`, at 1440 by 900) or the study's own words (`study`), its markup, and the screenshot
 #: it shows, if any.
-DRAW = """() => {
+DRAW: Final = """() => {
   const pages = [];
   const page = (name, title, kind, html, shot) => pages.push({ name, title, kind, html, shot });
   const shown = html => { const box = document.createElement('div'); box.innerHTML = html; return box; };
@@ -81,7 +83,7 @@ DRAW = """() => {
 }"""
 #: Keeps only the style rules a page's markup uses, in either theme: a rule stays when a selector of it, without its
 #: pseudo-classes and theme, matches something on the page, or when it styles the document as a whole.
-PRUNE = """() => {
+PRUNE: Final = """() => {
   const whole = /^(?::root|html|body|\\*)/;
   const bare = s => s
     .replace(/\\[data-(?:mode|theme)="[a-z]+"\\]/g, '')
@@ -100,7 +102,7 @@ PRUNE = """() => {
   return kept(document.styleSheets[0].cssRules).join('\\n');
 }"""
 #: Gives a drawing of canopy the reader's theme, as the study's own words take it from their styles.
-THEMED = (
+THEMED: Final = (
     "<script>if (matchMedia('(prefers-color-scheme: light)').matches) "
     "document.querySelector('.mock').dataset.mode = 'light';</script>"
 )
@@ -136,13 +138,13 @@ def main(canopy: Path) -> None:
     click.echo(json.dumps([one["name"] for one in drawn]))
 
 
-def _body(one: dict[str, str]) -> str:
+def _body(one: Mapping[str, str]) -> str:
     if one["kind"] == "mock":
         return one["html"] + THEMED
     return f'<main><div class="board">{one["html"]}</div></main>'
 
 
-def _page(one: dict[str, str], styles: str, body: str) -> str:
+def _page(one: Mapping[str, str], styles: str, body: str) -> str:
     margin = "body { margin: 0; }\n" if one["kind"] == "mock" else ""
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'

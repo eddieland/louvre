@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from hashlib import sha256
 from operator import itemgetter
-from typing import assert_never
+from typing import Final, assert_never
 
 from louvre.core.db import Connection
 
@@ -62,15 +62,15 @@ class FilesError(ValueError):
 
 
 #: The most bytes one file holds.
-MAX_FILE = 2_000_000
+MAX_FILE: Final = 2_000_000
 #: The most bytes a version's files hold together: within what one request may carry, encoded.
-MAX_FILES = 3_000_000
+MAX_FILES: Final = 3_000_000
 #: The most files a version carries.
-MAX_COUNT = 50
+MAX_COUNT: Final = 50
 #: A file's path: up to four parts, each letters, digits, dots, dashes, and underscores, not starting with a dot.
-_PATH = re.compile(r"(?:[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,3}[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}")
+_PATH: Final = re.compile(r"(?:[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,3}[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}")
 #: How each binary type's file begins.
-_MAGIC: Mapping[Type, tuple[bytes, ...]] = {
+_MAGIC: Final[Mapping[Type, tuple[bytes, ...]]] = {
     Type.PNG: (b"\x89PNG\r\n\x1a\n",),
     Type.JPEG: (b"\xff\xd8\xff",),
     Type.GIF: (b"GIF87a", b"GIF89a"),

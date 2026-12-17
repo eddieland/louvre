@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Final
 from unittest import mock
 
 import pytest
@@ -8,12 +9,17 @@ from louvre.personal import agents
 from louvre.personal.agents import Agent, Connected
 from louvre.personal.home import PersonalError
 
-URL = "http://127.0.0.1:8437"
-SECRET = "lvt_secret"  # noqa: S105  (a test's)
-MCP = f"{URL}/mcp"
-HEADER = f"Authorization: Bearer {SECRET}"
+URL: Final = "http://127.0.0.1:8437"
+SECRET: Final = "lvt_secret"  # noqa: S105  (a test's)
+MCP: Final = f"{URL}/mcp"
+HEADER: Final = f"Authorization: Bearer {SECRET}"
 #: The MCP server as OpenCode's configuration names it.
-SERVER = {"type": "remote", "url": f"{URL}/mcp", "enabled": True, "headers": {"Authorization": f"Bearer {SECRET}"}}
+SERVER: Final = {
+    "type": "remote",
+    "url": f"{URL}/mcp",
+    "enabled": True,
+    "headers": {"Authorization": f"Bearer {SECRET}"},
+}
 
 
 def test_an_agent_is_installed_when_its_program_is_on_path() -> None:

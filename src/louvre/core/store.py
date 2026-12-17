@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Final, Literal, Self
 
 from psycopg.pq import TransactionStatus
 
@@ -34,28 +34,28 @@ from louvre.core.files import insert as insert_files
 from louvre.core.text import CONTEXT, Anchor, ContentType, locate
 
 #: The most characters of an artifact's title, a version's content, and a comment's body.
-MAX_TITLE = 200
-MAX_CONTENT = 2_000_000
-MAX_BODY = 4000
+MAX_TITLE: Final = 200
+MAX_CONTENT: Final = 2_000_000
+MAX_BODY: Final = 4000
 #: The most characters of an anchor's passage: a whole section of a page.
-MAX_EXACT = 4000
+MAX_EXACT: Final = 4000
 #: The most origin pairs an artifact carries, and the most characters of a pair's key and value.
-MAX_ORIGIN = 16
-MAX_ORIGIN_KEY = 64
-MAX_ORIGIN_VALUE = 256
+MAX_ORIGIN: Final = 16
+MAX_ORIGIN_KEY: Final = 64
+MAX_ORIGIN_VALUE: Final = 256
 #: How many artifacts a page of a list holds, and the most changes a page of the feed may.
-LIST_PAGE = 50
-MAX_FEED = 200
+LIST_PAGE: Final = 50
+MAX_FEED: Final = 200
 #: The lock a write takes just before it takes a `seq`, so that `seq` commits in order (`Store.in_order`). Not the
 #: migrations' lock, so a write never waits on one.
-WRITE_LOCK = MIGRATE_LOCK + 1
+WRITE_LOCK: Final = MIGRATE_LOCK + 1
 #: How a write locks a row it reads to change: never `FOR UPDATE`, which the foreign key checks of a write holding the
 #: `seq` lock would wait on.
-_LOCKED = " FOR NO KEY UPDATE"
+_LOCKED: Final = " FOR NO KEY UPDATE"
 #: The highest `seq` Postgres holds, in a bigint.
-_MAX_SEQ = 2**63 - 1
+_MAX_SEQ: Final = 2**63 - 1
 #: The most digits of a cursor a list gives: a row's number, which Postgres holds in 64 bits.
-_CURSOR_DIGITS = 18
+_CURSOR_DIGITS: Final = 18
 
 
 class Code(StrEnum):

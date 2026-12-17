@@ -1,6 +1,7 @@
 """Charts in the house style, drawn from their data: in the Marginalia look, inside their box, held by snapshots."""
 
 import re
+from typing import Final
 
 import pytest
 from hypothesis import example, given
@@ -23,7 +24,7 @@ from louvre.core.style.chart import (
 from louvre.core.style.check import check
 
 #: A week of p95 checkout, against the week before and a target, with two moments noted.
-WEEK = Chart(
+WEEK: Final = Chart(
     Kind.LINE,
     "Checkout fell under its target on Thursday, and stayed there",
     "p95 checkout, by day of week 43, against week 42",
@@ -38,7 +39,7 @@ WEEK = Chart(
     source="Checkout events, 19 to 25 October 2026",
 )
 #: Each option's tax calls, the one recommended in focus.
-CALLS = Chart(
+CALLS: Final = Chart(
     Kind.BAR,
     "Redis makes a sixteenth of the tax calls of no cache at all",
     "Tax calls a week, replaying 22 October",
@@ -48,7 +49,7 @@ CALLS = Chart(
     notes=[Note("Redis", "Recommended: one small node.")],
 )
 #: Each region's abandonment, a week apart.
-REGIONS = Chart(
+REGIONS: Final = Chart(
     Kind.DOT,
     "Abandonment fell in every region but sa-east",
     "Abandoned at payment, by region, week 42 to week 43",
@@ -57,8 +58,8 @@ REGIONS = Chart(
     unit="%",
     notes=[Note("sa-east", "Its fraud check moved a week later.")],
 )
-CHARTS = [WEEK, CALLS, REGIONS]
-KINDS = ["line", "bar", "dot"]
+CHARTS: Final = [WEEK, CALLS, REGIONS]
+KINDS: Final = ["line", "bar", "dot"]
 
 
 def page(body: str) -> str:

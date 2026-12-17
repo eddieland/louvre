@@ -14,18 +14,18 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import TracebackType
-from typing import Protocol, Self
+from typing import Final, Protocol, Self
 
 #: OpenFreeMap's TileJSON for the planet, which names where its tiles are.
-OPENFREEMAP = "https://tiles.openfreemap.org/planet"
+OPENFREEMAP: Final = "https://tiles.openfreemap.org/planet"
 #: The highest zoom OpenFreeMap has tiles for; a map zoomed in past it draws its zoom-14 tiles larger.
-MAX_ZOOM = 14
+MAX_ZOOM: Final = 14
 #: How long the tiles' address is kept before the TileJSON is read again, in seconds.
-REFRESH = 3600.0
+REFRESH: Final = 3600.0
 #: How long a request to OpenFreeMap may take, in seconds.
-TIMEOUT = 10.0
+TIMEOUT: Final = 10.0
 #: Who asks, as OpenFreeMap reads it: it refuses urllib's own name.
-USER_AGENT = "Louvre (+https://github.com/eddieland/louvre)"
+USER_AGENT: Final = "Louvre (+https://github.com/eddieland/louvre)"
 
 _log = logging.getLogger(__name__)
 

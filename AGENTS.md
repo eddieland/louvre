@@ -38,6 +38,11 @@ Instructions for any agent working in this repository. Humans should read it too
 - `ruff` for formatting and linting. `pyrefly` in strict mode for type checking (D001). `pytest` for tests, in strict
   mode, where a warning fails the test that raised it.
 
+- `brash` rewrites Python to conventions a linter could only report, with its default codemods: a module constant
+  annotated `Final`, a comment above a constant or field written `#:`, a parameter only read widened to the general
+  type it needs.
+  `make fmt` applies it before ruff, and `make lint` fails with the diff where it would still change a file.
+
 - `rumdl` lints and formats Markdown with every default rule. `editorconfig-checker` (`ec`) holds every file that is
   not Python or Markdown to `.editorconfig`. `shellcheck` lints shell scripts, `actionlint` the GitHub workflows, and
   `zizmor` their security: every action is pinned to a commit, and a finding it allows is ignored inline with a reason.
@@ -105,8 +110,8 @@ Instructions for any agent working in this repository. Humans should read it too
   the output keeps; `Mapping` for a dict only read. A `set` or `frozenset` tested with `in` becomes
   `collections.abc.Set`, imported as `AbstractSet`, not `Collection`: a `Collection[str]` would also take a bare `str`,
   where `in` is a substring test. A parameter stays concrete when the function mutates, stores, or returns it, or hands
-  it to `json.dumps` or `isinstance`; a click command's parameters stay the tuple click passes. No linter checks this,
-  so review does.
+  it to `json.dumps` or `isinstance`; a click command's parameters stay the tuple click passes. brash widens the
+  cases it can be sure of; review does the rest.
 - A frozen dataclass holds no mutable collection type: a field is typed `Sequence`, `Collection`, `Mapping`, or
   `Set` (as `AbstractSet` where imported so) by what its readers need, as a parameter is, so the type checker refuses
   a change through it. A class that keeps state it changes is not frozen. `tests/louvre/test_frozen.py` fails on a

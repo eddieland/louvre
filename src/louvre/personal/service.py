@@ -15,19 +15,19 @@ import time
 from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import assert_never
+from typing import Final, assert_never
 
 from louvre.personal import home as home_
 from louvre.personal.home import Home, PersonalError
 
 #: The launchd agent's label, and its file's name.
-LABEL = "io.github.eddieland.louvre"
+LABEL: Final = "io.github.eddieland.louvre"
 #: The systemd unit's name.
-UNIT = "louvre.service"
+UNIT: Final = "louvre.service"
 #: Runs its arguments as a command in a session of its own, and exits without waiting for it.
-_DETACH = "import os, sys; os.fork() and os._exit(0); os.setsid(); os.execv(sys.argv[1], sys.argv[1:])"
+_DETACH: Final = "import os, sys; os.fork() and os._exit(0); os.setsid(); os.execv(sys.argv[1], sys.argv[1:])"
 #: How long a service may take to stop, in seconds.
-STOP_DEADLINE = 30.0
+STOP_DEADLINE: Final = 30.0
 
 
 class Kind(StrEnum):

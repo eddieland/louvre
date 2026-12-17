@@ -8,7 +8,7 @@ and they are sent back to it only if it is a page of Louvre's own.
 
 import secrets
 import urllib.parse
-from typing import Annotated
+from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -21,11 +21,11 @@ from louvre.web.caller import SESSION_COOKIE, Conn, Database, database
 from louvre.web.settings import Settings
 
 #: The cookie GitHub's `state` is kept in while the person is away approving.
-STATE_COOKIE = "louvre_oauth_state"
+STATE_COOKIE: Final = "louvre_oauth_state"
 #: The cookie the page to come back to is kept in, beside the state.
-NEXT_COOKIE = "louvre_oauth_next"
+NEXT_COOKIE: Final = "louvre_oauth_next"
 #: How long a person has to approve Louvre on GitHub, in seconds.
-STATE_SECONDS = 600
+STATE_SECONDS: Final = 600
 
 router = APIRouter(prefix="/auth")
 

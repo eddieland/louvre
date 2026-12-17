@@ -6,7 +6,7 @@ needs the header `X-Louvre: 1`, which a form or a link from another site cannot 
 """
 
 from collections.abc import Sequence
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
@@ -19,9 +19,9 @@ from louvre.web.caller import SESSION_COOKIE, Conn, Database, Person, Reader, Vi
 
 router = APIRouter(prefix="/api")
 #: The most characters of the origin a list is filtered by: room for every pair an artifact may carry.
-MAX_ORIGIN_QUERY = 8192
+MAX_ORIGIN_QUERY: Final = 8192
 #: An origin to filter by, as a list's query gives it.
-_ORIGIN = TypeAdapter(dict[str, str])
+_ORIGIN: Final = TypeAdapter(dict[str, str])
 
 
 class _Body(BaseModel):

@@ -5,10 +5,11 @@ inside the package (`louvre/_data/ui`), built by the wheel's hook (hatch_build.p
 """
 
 from pathlib import Path
+from typing import Final
 
-# This file is louvre/web/ui.py; bundled files sit beside the top-level package.
-_PACKAGE = Path(__file__).resolve().parent.parent
-_CANDIDATES = (_PACKAGE / "_data" / "ui", _PACKAGE.parent.parent / "ui" / "dist")
+#: This file is louvre/web/ui.py; bundled files sit beside the top-level package.
+_PACKAGE: Final = Path(__file__).resolve().parent.parent
+_CANDIDATES: Final = (_PACKAGE / "_data" / "ui", _PACKAGE.parent.parent / "ui" / "dist")
 
 
 def dist() -> Path | None:

@@ -2,6 +2,7 @@ import json
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import Final
 
 import psycopg
 import pytest
@@ -15,8 +16,8 @@ from louvre.core.text import Anchor
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A report with a passage a thread anchors on, and a second version that rewords it.
-V1 = "<h1>Checkout</h1><p>We will retry the fraud check twice before declining.</p><p>p95 rose to 1.2 s.</p>"
-V2 = "<h1>Checkout</h1><p>We will retry the fraud check once.</p><p>p95 rose to 1.2 s.</p>"
+V1: Final = "<h1>Checkout</h1><p>We will retry the fraud check twice before declining.</p><p>p95 rose to 1.2 s.</p>"
+V2: Final = "<h1>Checkout</h1><p>We will retry the fraud check once.</p><p>p95 rose to 1.2 s.</p>"
 
 
 @pytest.fixture

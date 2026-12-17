@@ -1,5 +1,7 @@
 """A person's inbox: what is new to them on the artifacts they take part in, and reading it."""
 
+from typing import Final
+
 import pytest
 
 from louvre.core import accounts, inbox
@@ -9,7 +11,7 @@ from louvre.core.text import Anchor
 from tests.conftest import MakeAgent, person
 
 #: A report with two passages to comment on.
-REPORT = "<h1>Checkout</h1><p>We will retry the fraud check twice.</p><p>p95 rose to 1.2 s.</p>"
+REPORT: Final = "<h1>Checkout</h1><p>We will retry the fraud check twice.</p><p>p95 rose to 1.2 s.</p>"
 
 
 @pytest.fixture

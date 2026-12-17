@@ -9,9 +9,17 @@ default_install_hook_types = ["pre-commit", "pre-push"]
 default_stages = ["pre-commit"]
 
 # The formatters rewrite the files they are given and fail the commit when they change one: stage the result and
-# commit again.
+# commit again. brash goes first, for the reason it does in `make fmt`.
 [[repos]]
 repo = "local"
+
+[[repos.hooks]]
+id = "brash"
+name = "brash (codemods)"
+language = "system"
+entry = "uv run --no-sync brash"
+types = ["python"]
+require_serial = true
 
 [[repos.hooks]]
 id = "ruff-fix"

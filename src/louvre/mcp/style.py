@@ -7,6 +7,7 @@ version, so a later style is new URIs beside these, and a page made from one nev
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Final
 
 import mcp_types as types
 from mcp.shared.exceptions import MCPError
@@ -27,7 +28,7 @@ class File:
 
 
 #: The style's files, by URI.
-FILES: Mapping[str, File] = {
+FILES: Final[Mapping[str, File]] = {
     f.uri: f
     for f in (
         File(
@@ -57,11 +58,11 @@ FILES: Mapping[str, File] = {
     )
 }
 #: The prompt's name, as a client offers it.
-PROMPT = "style"
+PROMPT: Final = "style"
 #: The prompt's argument: what the page is about.
-ABOUT = "about"
+ABOUT: Final = "about"
 #: The prompt's argument: the kind of artifact, which picks its starter page.
-KIND = "kind"
+KIND: Final = "kind"
 
 
 def resources() -> list[types.Resource]:

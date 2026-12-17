@@ -10,20 +10,21 @@ the 1:50m data is, points that rounding made the same dropped, and every propert
 import json
 from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Final
 
 import click
 
 #: Where the kit's basemap goes.
-OUT = Path(__file__).resolve().parents[1] / "src" / "louvre" / "core" / "maps" / "louvre-map-1" / "basemap"
+OUT: Final = Path(__file__).resolve().parents[1] / "src" / "louvre" / "core" / "maps" / "louvre-map-1" / "basemap"
 #: Each layer: its file in the kit, Natural Earth's file, and the properties the kit's style reads.
-LAYERS = (
+LAYERS: Final = (
     ("land.json", "ne_50m_land.geojson", ()),
     ("lakes.json", "ne_50m_lakes.geojson", ()),
     ("borders.json", "ne_50m_admin_0_boundary_lines_land.geojson", ()),
     ("places.json", "ne_50m_populated_places_simple.geojson", ("name", "scalerank")),
 )
 #: Decimals a coordinate keeps.
-DECIMALS = 3
+DECIMALS: Final = 3
 
 
 @click.command()

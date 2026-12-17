@@ -12,15 +12,16 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 #: The variable that names the directory, when it is not the default.
-ENV = "LOUVRE_HOME"
+ENV: Final = "LOUVRE_HOME"
 #: The port a personal instance serves on, unless told another.
-DEFAULT_PORT = 8437
+DEFAULT_PORT: Final = 8437
 
-_TOKENS = TypeAdapter(dict[str, str])
+_TOKENS: Final = TypeAdapter(dict[str, str])
 
 
 class PersonalError(RuntimeError):

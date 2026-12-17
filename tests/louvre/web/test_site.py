@@ -1,5 +1,6 @@
 """A deployment's own words: read from its environment, and its Markdown kept as runs of text, never as markup."""
 
+from typing import Final
 from urllib.parse import urljoin, urlsplit
 
 from hypothesis import given
@@ -82,7 +83,7 @@ def test_a_link_goes_only_to_the_web_an_address_or_louvre_s_own_pages() -> None:
 
 
 #: A link's target: any text, and text after the starts a browser could read as another site or a script.
-TARGETS = st.text() | st.builds(
+TARGETS: Final = st.text() | st.builds(
     str.__add__,
     st.sampled_from(["/", "//", "/\\", "/\t/", "\\\\", "http:", "HTTPS://", "mailto:", "javascript:", "data:"]),
     st.text(),

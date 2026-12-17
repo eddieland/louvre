@@ -16,16 +16,19 @@ check: lint test ui-check ## Verify without modifying files: lint, test, the UI'
 
 ##@ Development
 
-fmt: ui-fmt ## Run autoformatters (ruff imports and trailing commas, ruff format, rumdl for Markdown, oxfmt for ui/)
+# brash's codemods go first: they write an import where LibCST puts it and code unformatted, which ruff then fixes.
+fmt: ui-fmt ## Run autoformatters (brash codemods, ruff imports and commas, ruff format, rumdl, oxfmt for ui/)
+	uv run brash .
 	uv run ruff check --select I,COM812 --fix .
 	uv run ruff format .
 	uv run rumdl fmt .
 
 # ruff owns Python and rumdl Markdown; editorconfig-checker holds every other file to .editorconfig.
 # zizmor runs offline, so the lint needs no GitHub token and gives the same answer on every machine.
-lint: ## Lint and type check: ruff, pyrefly, rumdl, ec, shellcheck, actionlint, zizmor
+lint: ## Lint and type check: ruff, brash, pyrefly, rumdl, ec, shellcheck, actionlint, zizmor
 	uv run ruff format --check .
 	uv run ruff check .
+	uv run brash --check .
 	uv run pyrefly check
 	uv run rumdl check .
 	uv run ec

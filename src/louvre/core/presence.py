@@ -16,19 +16,20 @@ over and over writes almost nothing.
 
 from datetime import timedelta
 from enum import StrEnum
+from typing import Final
 
 from louvre.core.store import Code, Permission, Refused, Row, Store, Via, bounded, iso
 
 #: How long a call keeps its agent present on the artifacts it names.
-NOTED_FOR = timedelta(minutes=2)
+NOTED_FOR: Final = timedelta(minutes=2)
 #: How often a call is noted at most, on each artifact: a presence is seen to the nearest of these.
-NOTED_EVERY = timedelta(seconds=15)
+NOTED_EVERY: Final = timedelta(seconds=15)
 #: How long an activity an agent says lasts, unless it names another, and the least and the most it may name.
-SAID_FOR = timedelta(minutes=5)
-LEAST_FOR = timedelta(seconds=10)
-MOST_FOR = timedelta(minutes=15)
+SAID_FOR: Final = timedelta(minutes=5)
+LEAST_FOR: Final = timedelta(seconds=10)
+MOST_FOR: Final = timedelta(minutes=15)
 #: The most characters of an activity's note: a line.
-MAX_NOTE = 140
+MAX_NOTE: Final = 140
 
 
 class Activity(StrEnum):

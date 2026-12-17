@@ -22,22 +22,23 @@ import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from psycopg import conninfo
 
 from louvre.personal.home import Home, PersonalError
 
 #: The build's version: Postgres 17, as the tests run against (CI's `postgres:17`).
-VERSION = "17.12.0"
+VERSION: Final = "17.12.0"
 #: Where the builds are published.
-REPOSITORY = "https://repo1.maven.org/maven2/io/zonky/test/postgres"
+REPOSITORY: Final = "https://repo1.maven.org/maven2/io/zonky/test/postgres"
 #: The database's superuser, and the database Louvre's tables are in: the one `initdb` makes.
-USER = "louvre"
-DATABASE = "postgres"
+USER: Final = "louvre"
+DATABASE: Final = "postgres"
 #: The longest path a socket may have, on the systems Louvre runs on, less room for the socket's own name.
-MAX_SOCKET_DIRECTORY = 85
+MAX_SOCKET_DIRECTORY: Final = 85
 #: How much of a download is read at a time.
-CHUNK = 1 << 16
+CHUNK: Final = 1 << 16
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,7 @@ class Build:
 
 
 #: The build for each system and processor Louvre runs on, as `sys.platform` and `platform.machine()` name them.
-BUILDS: Mapping[tuple[str, str], Build] = {
+BUILDS: Final[Mapping[tuple[str, str], Build]] = {
     ("linux", "x86_64"): Build("linux-amd64", "7a8951dc117490f2d4161600836c8b1055306aff86e0a472aad55457651e5cbd"),
     ("linux", "aarch64"): Build("linux-arm64v8", "b1b880df7027b711852b6fb64d8ceb4d149e1d02bc5fc7665b6af881c64d0fdc"),
     ("darwin", "x86_64"): Build("darwin-amd64", "aa639f96ffc1358a6191364835d93a8739289cee01d95ff1eab54ffe365625a8"),

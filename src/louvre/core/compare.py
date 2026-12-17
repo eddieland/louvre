@@ -21,19 +21,20 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from enum import StrEnum
+from typing import Final
 
 from louvre.core.text import CONTEXT, Anchor
 
 #: The most words either version's text may have to be compared: a long report has a few thousand.
-MAX_WORDS = 400_000
+MAX_WORDS: Final = 400_000
 #: Two changes with fewer words than this between them are one change.
-_MERGE = 3
+_MERGE: Final = 3
 #: The longest stretch of differing chunks, in words either side, that is compared word by word.
-_REFINE = 2000
+_REFINE: Final = 2000
 #: A word ends a chunk when its hash is a multiple of this, so a chunk is this many words long at most, on average.
-_CHUNK = 12
+_CHUNK: Final = 12
 #: A word ending in one of these ends a sentence, and its chunk.
-_STOPS = (".", "!", "?", ":", ";")
+_STOPS: Final = (".", "!", "?", ":", ";")
 
 
 class TooLongError(ValueError):

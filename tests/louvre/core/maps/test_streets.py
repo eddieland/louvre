@@ -4,13 +4,14 @@ import io
 import json
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from typing import Final
 from unittest import mock
 
 from louvre.core.maps import streets
 from louvre.core.maps.streets import Streets
 
 #: A TileJSON, as OpenFreeMap's names its current build.
-TILEJSON = json.dumps({"tiles": ["https://tiles.example/planet/b1/{z}/{x}/{y}.pbf"]}).encode()
+TILEJSON: Final = json.dumps({"tiles": ["https://tiles.example/planet/b1/{z}/{x}/{y}.pbf"]}).encode()
 
 
 @contextmanager

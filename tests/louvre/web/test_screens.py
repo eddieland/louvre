@@ -12,6 +12,7 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 import pytest
 from playwright.sync_api import APIRequestContext, Browser, Page
@@ -19,15 +20,15 @@ from playwright.sync_api import APIRequestContext, Browser, Page
 from tests.conftest import WRITES
 
 #: The repository's root in a checkout.
-ROOT = Path(__file__).resolve().parents[3]
+ROOT: Final = Path(__file__).resolve().parents[3]
 #: Where the screenshots and their gallery are checked in.
-SHOTS = ROOT / "docs" / "screenshots"
+SHOTS: Final = ROOT / "docs" / "screenshots"
 #: `1` drives the browser and checks every page; `update` also rewrites the screenshots and the gallery.
-MODE = os.environ.get("LOUVRE_SCREENS", "")
+MODE: Final = os.environ.get("LOUVRE_SCREENS", "")
 #: How long a page may take to settle before the test fails, in seconds.
-DEADLINE = 15.0
+DEADLINE: Final = 15.0
 #: The name each person a scene signs in as signs in with, by their login.
-NAMES = {"ana": "Ana Ruiz", "kim": "Kim Lee", "lee": "Lee Chen"}
+NAMES: Final = {"ana": "Ana Ruiz", "kim": "Kim Lee", "lee": "Lee Chen"}
 
 
 @dataclass(frozen=True)
@@ -240,7 +241,7 @@ def _tool(lee: APIRequestContext, origin: str, secret: str, name: str, **argumen
 
 
 #: Every screen, dark first; light at one phone and one laptop size.
-SCREENS = (
+SCREENS: Final = (
     Screen("phone-small-dark", "Small phone, 360", 360, 780, "dark", touch=True),
     Screen("phone-dark", "Phone, 390", 390, 844, "dark", touch=True),
     Screen("tablet-dark", "Tablet, 820", 820, 1180, "dark", touch=True),
@@ -251,7 +252,7 @@ SCREENS = (
     Screen("laptop-light", "Laptop, 1440", 1440, 900, "light", touch=False),
 )
 #: Every page the web app serves, each in the state worth looking at.
-SCENES = (
+SCENES: Final = (
     Scene("front-door", "The catalogue, before signing in", "/", signed_in=False),
     Scene("catalogue", "The demo, signed in", "/demo"),
     # The origin is JSON, percent-encoded: its braces would read as a name of DEMO's.
@@ -316,7 +317,7 @@ SCENES = (
     Scene("open", "Blend: Open, a thread open", "/directions/2026-10-23-blends/open", _open_thread),
 )
 #: The demo's artifacts, by the name a scene's path gives each, and how its title starts.
-DEMO = {
+DEMO: Final = {
     "checkout": "Checkout latency",
     "notes": "Release notes",
     "weekly": "Payments, week",
@@ -354,7 +355,7 @@ def demo(live_app: str) -> dict[str, str]:
 
 
 #: The plan Lee's agent publishes for the presence scene, and the passage Lee comments on.
-AT_WORK = """# Retry the fraud check once
+AT_WORK: Final = """# Retry the fraud check once
 
 The fraud check times out at p99 under load, so checkout declines carts it would have approved.
 

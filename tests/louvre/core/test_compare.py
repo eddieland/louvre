@@ -1,6 +1,7 @@
 """What changed between two versions' texts: each change found in the later one, and nothing lost or made up."""
 
 from collections.abc import Sequence
+from typing import Final
 
 import pytest
 from hypothesis import given
@@ -11,11 +12,11 @@ from louvre.core.compare import Change, Kind
 from louvre.core.text import Anchor, collapse, locate
 
 #: A passage of a report, and a revision that rewrites one sentence, adds one, and drops another.
-OLD = (
+OLD: Final = (
     "Checkout latency rose after the release. Warm the pool at deploy, and cache the quote per cart for 60 s. "
     "Move the fraud check back to submit time. Watch declines for a week."
 )
-NEW = (
+NEW: Final = (
     "Checkout latency rose after the release. Warm the pool at deploy, and cache the quote per cart for five minutes. "
     "The median cart pays after three minutes. Move the fraud check back to submit time."
 )
