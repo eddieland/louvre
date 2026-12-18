@@ -424,7 +424,7 @@ def test_there_are_no_boards_without_the_demo(web: MakeWeb) -> None:
     assert response.json()["code"] == "not_found"
 
 
-def test_only_its_owner_deletes_an_artifact(web: MakeWeb, published: str) -> None:
+def test_only_its_owner_archives_an_artifact_and_restores_it(web: MakeWeb, published: str) -> None:
     ana, sam = web(), web()
     sign_in(ana, "ana")
     sign_in(sam, "sam", "Sam Okafor")
@@ -433,6 +433,15 @@ def test_only_its_owner_deletes_an_artifact(web: MakeWeb, published: str) -> Non
     assert sam.get(f"/api/artifacts/{published}").json()["owned"] is True
     assert sam.delete(f"/api/artifacts/{published}", headers=WRITES).status_code == 200
     assert ana.get(f"/api/artifacts/{published}").status_code == 404
+    assert ana.get("/api/archived").json() == {"artifacts": []}
+    [archived] = sam.get("/api/archived").json()["artifacts"]
+    assert archived["id"] == published
+
+    assert ana.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 403
+    assert sam.post(f"/api/artifacts/{published}/restore").status_code == 403
+    assert sam.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 200
+    assert ana.get(f"/api/artifacts/{published}").status_code == 200
+    assert sam.get("/api/archived").json() == {"artifacts": []}
 
 
 def test_tokens_are_minted_listed_and_revoked(web: MakeWeb, conn: Connection) -> None:

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 
+import { Archived } from '@/components/archived'
 import { Catalogue, NeedsDatabase } from '@/components/catalogue'
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
@@ -53,25 +54,29 @@ function Home() {
                 </Notice>
             )
         }
+        // What the reader archived waits under the whole list, not a filtered or searched one.
         return (
-            <Catalogue
-                origin={origin}
-                query={q}
-                title="Artifacts"
-                after={demo}
-                empty={
-                    <Notice title="Nothing published yet">
-                        <p>
-                            Agents publish here through Louvre&rsquo;s MCP server. Mint a token for one on the{' '}
-                            <Link to="/tokens" className="link">
-                                Tokens
-                            </Link>{' '}
-                            page, and what it publishes appears here.
-                        </p>
-                        {demo}
-                    </Notice>
-                }
-            />
+            <>
+                <Catalogue
+                    origin={origin}
+                    query={q}
+                    title="Artifacts"
+                    after={demo}
+                    empty={
+                        <Notice title="Nothing published yet">
+                            <p>
+                                Agents publish here through Louvre&rsquo;s MCP server. Mint a token for one on the{' '}
+                                <Link to="/tokens" className="link">
+                                    Tokens
+                                </Link>{' '}
+                                page, and what it publishes appears here.
+                            </p>
+                            {demo}
+                        </Notice>
+                    }
+                />
+                {origin === undefined && q === undefined ? <Archived /> : null}
+            </>
         )
     }
 }

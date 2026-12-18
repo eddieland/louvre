@@ -189,6 +189,12 @@ the next by a hairline. Under the title, in Instrument Sans and `muted`: the nam
 in `accent` when one waits on the reader. The open threads' count sits at the right in `accent`; none is a muted
 dash. The tokens page and signing in are the same column.
 
+**Archived.** Under the whole catalogue at `/`, never a filtered or searched one, the artifacts the reader archived,
+the latest archived first, under "Archived" and a line of `muted` saying they are gone from every list until restored.
+Each is a row as a token's is: its title in `muted`, its namespace and when it was archived, and Restore at its right.
+None archived shows nothing. An artifact's owner archives it from its page's foot: "Archive this artifact", then a
+line asking, with Archive and Keep it.
+
 The demo, where a deployment publishes it, is its own catalogue at `/demo`, which anyone reads without signing in;
 the catalogue at `/` leaves it out, and links to it, as the sign-in a reader is first asked for does.
 
