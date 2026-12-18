@@ -8,12 +8,15 @@ import os
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
-from typing import Self
+from typing import Final, Self
 
 from louvre.core import db
 from louvre.core.accounts import Account
 from louvre.core.maps import streets
 from louvre.web.site import Site
+
+#: Where Louvre's source is, which the pages that list things link to unless the deployment turns the link off.
+SOURCE: Final = "https://github.com/eddieland/louvre"
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,8 @@ class Settings:
     owner: Account | None = None
     #: What the deployment's owner says on its pages: its name, a banner, a footer, and notes (louvre.web.site).
     site: Site = field(default_factory=Site)
+    #: Whether the pages that list things link to Louvre's source on GitHub, at their foot.
+    source_link: bool = True
 
     @classmethod
     def from_environ(cls, environ: Mapping[str, str] | None = None) -> Self:
@@ -66,7 +71,13 @@ class Settings:
             streets=env.get("LOUVRE_STREETS", streets.OPENFREEMAP).strip(),
             owner=_owner(env),
             site=Site.from_environ(env),
+            source_link=_flag(env, "LOUVRE_SOURCE_LINK", default=True),
         )
+
+    @property
+    def source(self) -> str:
+        """Where the pages link to Louvre's source; empty when the link is off."""
+        return SOURCE if self.source_link else ""
 
     @property
     def github(self) -> bool:
@@ -89,5 +100,7 @@ def _owner(env: Mapping[str, str]) -> Account | None:
     return Account(f"local:{login}", login, env.get("LOUVRE_OWNER_NAME", "").strip() or login.title())
 
 
-def _flag(env: Mapping[str, str], name: str) -> bool:
-    return env.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+def _flag(env: Mapping[str, str], name: str, *, default: bool = False) -> bool:
+    """Read the switch `name`: on for `1`, `true`, `yes`, or `on`, off for anything else, and `default` when unset."""
+    value = env.get(name, "").strip().lower()
+    return default if not value else value in {"1", "true", "yes", "on"}

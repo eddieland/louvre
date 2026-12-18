@@ -1,7 +1,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { Words } from './site'
+import { Colophon, Words } from './site'
 
 describe('the owner’s words', () => {
     afterEach(cleanup)
@@ -58,6 +58,36 @@ describe('the owner’s words', () => {
 
     it('draws nothing when the owner says nothing', () => {
         const { container } = render(<Words paragraphs={[]} />)
+
+        expect(container.innerHTML).toBe('')
+    })
+})
+
+describe('the footer', () => {
+    afterEach(cleanup)
+
+    it('links to Louvre’s source, in a tab of its own, after the owner’s words', () => {
+        const { container } = render(
+            <Colophon footer={[[{ text: 'Help: #louvre' }]]} source="https://github.com/eddieland/louvre" />,
+        )
+
+        const paragraphs = container.querySelectorAll('footer > div > p, footer > p')
+        expect([...paragraphs].map((p) => p.textContent)).toEqual(['Help: #louvre', 'Louvre’s source, on GitHub'])
+        const link = container.querySelector('a')
+        expect(link?.getAttribute('href')).toBe('https://github.com/eddieland/louvre')
+        expect(link?.getAttribute('target')).toBe('_blank')
+        expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
+    })
+
+    it('shows the owner’s words alone when the link is off', () => {
+        const { container } = render(<Colophon footer={[[{ text: 'Help: #louvre' }]]} source="" />)
+
+        expect(container.querySelector('a')).toBeNull()
+        expect(container.textContent).toBe('Help: #louvre')
+    })
+
+    it('draws nothing when there is neither', () => {
+        const { container } = render(<Colophon footer={[]} source="" />)
 
         expect(container.innerHTML).toBe('')
     })

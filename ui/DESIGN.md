@@ -126,6 +126,9 @@ Louvre's quiet voice and never compete with the exhibit. Each shows only when se
 - **The footer** closes the catalogue's column, on the catalogue, the demo, the inbox, decisions, tokens, and signing
   in: a `rule` hairline, then the owner's lines in Instrument Sans at 12 and `muted`. An artifact's and a board's pages
   have none: their foot is the exhibit's.
+- **The source link** is Louvre's, not the owner's: the footer's last line, "Louvre's source, on GitHub", a link like
+  the owner's, so the footer shows with no words of the owner's too. A deployment turns it off (docs/DEPLOY.md), and
+  then the footer shows only when the owner sets one.
 - **Notes** sit in the page's own prose, as its own sentences do: the note on signing in above the ways to sign in,
   wherever a person is asked to; the note on tokens under what a token is, in `muted`.
 - **The name** is the tab's, after the page's (`Inbox · Acme Louvre`); the wordmark stays Louvre's.

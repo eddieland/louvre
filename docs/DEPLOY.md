@@ -73,6 +73,7 @@ deployment, as below.
    | `LOUVRE_ALLOWED_LOGINS` | The GitHub logins who may sign in, comma-separated; `*` lets anyone in |
    | `LOUVRE_DEMO` | `1` to publish the demo's artifacts at `/demo`, which anyone may read without signing in |
    | `LOUVRE_STREETS` | Optional: the TileJSON of the street tiles maps draw, OpenFreeMap's unless set; empty for none |
+   | `LOUVRE_SOURCE_LINK` | Optional: `0` to drop the link to Louvre's source on GitHub from the foot of its pages |
    | `LOUVRE_NAME`, `LOUVRE_BANNER`, ... | Optional: your organization's words on Louvre's pages (below) |
 
 | `LOUVRE_OWNER` | Never on a deployment: the one person a personal instance is for, set by its daemon (above) |
