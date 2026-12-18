@@ -3,12 +3,13 @@
 #
 #   curl -LsSf https://raw.githubusercontent.com/eddieland/louvre/main/install.sh | sh
 #
-# It needs uv (https://docs.astral.sh/uv/), and installs nothing else of its own accord: louvre, with uv, as a tool of
-# the user's own; then it runs `louvre up`, which starts Louvre as a service and connects Claude Code and OpenCode to
-# it. Nothing needs root. Arguments go to `louvre up`: `... | sh -s -- --port 9000`. Run it again to upgrade.
+# It needs uv (https://docs.astral.sh/uv/), and installs nothing else of its own accord but a Node, with the user's own
+# nvm, when a build from source needs one: louvre, with uv, as a tool of the user's own; then it runs `louvre up`, which
+# starts Louvre as a service and connects Claude Code and OpenCode to it. Nothing needs root. Arguments go to
+# `louvre up`: `... | sh -s -- --port 9000`. Run it again to upgrade.
 #
-#   LOUVRE_VERSION  a release's tag, such as v0.2.0, or `main` to build from source (needs git, and Node 22.12+)
-#                   [default: the latest release]
+#   LOUVRE_VERSION  a release's tag, such as v0.2.0, or `main` to build from source (needs git, and Node 22.12+,
+#                   which nvm, where the user has it, provides) [default: the latest release]
 #   LOUVRE_SOURCE   a wheel of louvre's, by its path or URL, in place of a release: for a machine that cannot reach
 #                   GitHub, and for the tests
 #   NO_COLOR        set, for plain output
@@ -17,6 +18,9 @@ set -eu
 
 REPO="eddieland/louvre"
 PYTHON="3.12"
+# The Node a build from source needs: ui/package.json's engines.
+NODE_MAJOR=22
+NODE_MINOR=12
 
 # In a function, called on the last line: a download cut short runs nothing.
 main() {
@@ -81,14 +85,47 @@ install_louvre() {
     ok "louvre" "$from"
 }
 
-# Building from source builds the web UI, which needs Node (ui/package.json's engines).
+# Building from source builds the web UI, which needs Node (ui/package.json's engines). With nvm, a Node too old or
+# missing is one nvm puts right: the newest it has, or else the newest Node 22 it installs. Either goes on this
+# script's PATH alone, for the build: the user's shells keep the Node they had, and nvm's default alias is left as it
+# was, unless this was nvm's first Node.
 node_for_source() {
-    if command -v node >/dev/null 2>&1; then
-        major="$(node --version | sed 's/^v\([0-9]*\).*/\1/')"
-        [ "$major" -lt 22 ] || return 0
+    node_is_new_enough && return 0
+    if use_nvm; then
+        ok "node" "$(node --version), with nvm"
+        return 0
     fi
-    fail "louvre" "building $version from source needs Node 22.12 or later, to build the web UI. Install it, or set \
-LOUVRE_VERSION to a release's tag (https://github.com/$REPO/releases)"
+    fail "louvre" "building $version from source needs Node $NODE_MAJOR.$NODE_MINOR or later, to build the web UI. \
+Install it (or nvm), or set LOUVRE_VERSION to a release's tag (https://github.com/$REPO/releases)"
+}
+
+node_is_new_enough() {
+    command -v node >/dev/null 2>&1 || return 1
+    found="$(node --version 2>/dev/null)" || return 1
+    major="$(echo "$found" | sed -n 's/^v\([0-9]*\)\.\([0-9]*\).*/\1/p')"
+    minor="$(echo "$found" | sed -n 's/^v\([0-9]*\)\.\([0-9]*\).*/\2/p')"
+    [ -n "$major" ] && [ -n "$minor" ] || return 1
+    [ "$major" -gt "$NODE_MAJOR" ] || { [ "$major" -eq "$NODE_MAJOR" ] && [ "$minor" -ge "$NODE_MINOR" ]; }
+}
+
+# nvm is a shell function, so it is loaded into this shell, not run. nvm.sh is not written for `set -eu`, so it runs
+# without them, and they come back after. Loading it puts nvm's default Node on PATH, if there is one; sh's `.` takes no
+# arguments, so not even `--no-use` can stop it, and the next line replaces it anyway.
+use_nvm() {
+    # Exported: nvm.sh finds its own directory only in bash, and in sh would take the working directory for it.
+    export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+    nvm_sh="$NVM_DIR/nvm.sh"
+    [ -s "$nvm_sh" ] || return 1
+    set +eu
+    # shellcheck disable=SC1090 # The user's own nvm, wherever NVM_DIR puts it.
+    . "$nvm_sh" >/dev/null 2>&1
+    nvm use --silent node >/dev/null 2>&1
+    if ! node_is_new_enough; then
+        printf '  %s…%s %-15s %s%s%s\n' "$DIM" "$RESET" "node" "$DIM" "installing Node $NODE_MAJOR with nvm" "$RESET"
+        nvm install --no-progress "$NODE_MAJOR" >"$SCRATCH/output" 2>&1 || sed 's/^/    /' "$SCRATCH/output" >&2
+    fi
+    set -eu
+    node_is_new_enough
 }
 
 # Runs a command, keeping what it says for when it fails.
