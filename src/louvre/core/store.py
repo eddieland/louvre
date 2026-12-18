@@ -632,7 +632,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         """Archive an artifact the scope's person owns, as a person does on the web; no tool archives one.
 
         An archived artifact is gone from every list and read, its versions, threads, and decisions kept, until its
-        owner restores it.
+        owner restores it, or an operator purges it for good (louvre.core.purge).
 
         Returns:
             Its id.
@@ -655,7 +655,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             Its id.
 
         Raises:
-            Refused: `read_only` but for a person on the web; `not_found` for no archived artifact;
+            Refused: `read_only` but for a person on the web; `not_found` for no archived artifact, or one purged;
                 `out_of_scope` for one outside the scope or not the person's.
         """
         self._person("restores an artifact")

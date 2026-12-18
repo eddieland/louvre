@@ -1,6 +1,10 @@
 """The `louvre` console script: the root command, which every subcommand is added to."""
 
+from datetime import UTC, datetime, timedelta
+
 import click
+from rich.console import Console
+from rich.markup import escape
 
 from louvre import DISTRIBUTION
 from louvre.cli import personal
@@ -47,6 +51,46 @@ def demo() -> None:
     click.echo(f"published the demo in {demo_.NAMESPACE}" if published else "the demo is published already")
 
 
+@cli.command()
+@click.option(
+    "--older-than",
+    "days",
+    type=click.IntRange(min=0),
+    default=30,
+    show_default=True,
+    help="Purge only what was archived at least this many days ago.",
+)
+@click.option("--yes", is_flag=True, help="Purge it: without this, only say what would be purged.")
+def purge(days: int, *, yes: bool) -> None:
+    """Purge artifacts their owners archived, for good, with the bytes no other file names.
+
+    Without --yes, it only says what it would purge. What it purges cannot be restored.
+    """
+    from louvre.core import db  # noqa: PLC0415  (as above)
+    from louvre.core import purge as purge_  # noqa: PLC0415
+
+    before = datetime.now(UTC) - timedelta(days=days)
+    with db.connect(_database_url()) as conn:
+        found = (purge_.purge if yes else purge_.plan)(conn, before)
+    console = Console(highlight=False)
+    for artifact in found.artifacts:
+        console.print(
+            f"  {escape(artifact.namespace)}  {escape(artifact.title)}  [dim]{artifact.id},"
+            f" archived {artifact.archived_at:%Y-%m-%d}[/]",
+            soft_wrap=True,
+        )
+    what = (
+        f"{_count(len(found.artifacts), 'archived artifact')} and {_count(found.blobs, 'file')} ({found.size:,} bytes)"
+    )
+    if yes:
+        console.print(f"Purged {what}.", soft_wrap=True)
+    else:
+        console.print(
+            f"Would purge {what}, archived over {_count(days, 'day')} ago. Run again with --yes to purge.",
+            soft_wrap=True,
+        )
+
+
 for command in (personal.up, personal.down, personal.status, personal.open_, personal.daemon):
     cli.add_command(command)
 
@@ -63,3 +107,7 @@ def _database_url() -> str:
         return db.database_url()
     except db.NotConfiguredError as e:
         raise click.ClickException(str(e)) from None
+
+
+def _count(n: int, one: str) -> str:
+    return f"{n} {one}" if n == 1 else f"{n} {one}s"

@@ -7,7 +7,10 @@ from fastapi import FastAPI
 
 from louvre import version
 from louvre.cli.main import cli
+from louvre.core import accounts
 from louvre.core.db import Connection
+from louvre.core.store import Store
+from tests.conftest import MakeAgent, person
 
 
 def test_version_prints_the_installed_version(runner: CliRunner) -> None:
@@ -53,3 +56,26 @@ def test_demo_publishes_once(runner: CliRunner, database_url: str, conn: Connect
     assert migrated.stdout == "the database is up to date\n"
     row = conn.execute("SELECT count(*) AS n FROM artifacts WHERE namespace = 'demo'").fetchone()
     assert row == {"n": 56}
+
+
+def test_purge_says_what_it_would_purge_until_told_yes(
+    runner: CliRunner,
+    database_url: str,
+    agent: MakeAgent,
+    conn: Connection,
+) -> None:
+    artifact = str(agent().publish(title="Old notes", content_type="text/markdown", content="# Old")["artifact_id"])
+    Store(conn, accounts.person_scope(person(conn, "sam"))).delete_artifact(artifact)
+    conn.execute("UPDATE artifacts SET deleted_at = now() - interval '40 days' WHERE id = %s", (artifact,))
+
+    with mock.patch.dict(os.environ, {"DATABASE_URL": database_url}):
+        planned = runner.invoke(cli, ["purge"], prog_name="louvre")
+        younger = runner.invoke(cli, ["purge", "--older-than", "60", "--yes"], prog_name="louvre")
+        purged = runner.invoke(cli, ["purge", "--yes"], prog_name="louvre")
+
+    assert planned.exit_code == 0
+    assert "Old notes" in planned.stdout
+    assert "Would purge 1 archived artifact and 0 files (0 bytes), archived over 30 days ago." in planned.stdout
+    assert younger.stdout == "Purged 0 archived artifacts and 0 files (0 bytes).\n"
+    assert purged.stdout.endswith("Purged 1 archived artifact and 0 files (0 bytes).\n")
+    assert conn.execute("SELECT count(*) AS n FROM artifacts").fetchone() == {"n": 0}
