@@ -742,16 +742,31 @@ export const archivedQuery = queryOptions({
     queryFn: () => request<{ artifacts: ArchivedArtifact[] }>('GET', '/api/archived'),
 })
 
+/** Archive an artifact its reader owns, then read the archived and the lists again. */
+export function useArchive() {
+    const settle = useSettleArchived()
+    return useMutation({
+        mutationFn: (artifactId: string) => request('DELETE', `/api/artifacts/${encodeURIComponent(artifactId)}`),
+        onSettled: settle,
+    })
+}
+
 /** Restore an archived artifact, then read the archived and the lists again. */
 export function useRestore() {
-    const client = useQueryClient()
+    const settle = useSettleArchived()
     return useMutation({
         mutationFn: (artifactId: string) => request('POST', `/api/artifacts/${encodeURIComponent(artifactId)}/restore`),
-        onSettled: async () => {
-            await client.invalidateQueries({ queryKey: archivedQuery.queryKey })
-            await client.invalidateQueries({ queryKey: ['artifacts'] })
-        },
+        onSettled: settle,
     })
+}
+
+/** Read what was archived, and the lists it left or came back to, again. */
+function useSettleArchived() {
+    const client = useQueryClient()
+    return async () => {
+        await client.invalidateQueries({ queryKey: archivedQuery.queryKey })
+        await client.invalidateQueries({ queryKey: ['artifacts'] })
+    }
 }
 
 /** The signed-in person's tokens. */

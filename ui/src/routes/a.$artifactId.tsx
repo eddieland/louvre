@@ -23,9 +23,9 @@ import {
     compareQuery,
     DEMO_NAMESPACE,
     presenceQuery,
-    request,
     sessionQuery,
     threadsQuery,
+    useArchive,
     useMarkRead,
     useThreadWrites,
 } from '@/lib/api'
@@ -194,6 +194,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [selection, setSelection] = useState<{ selected: Selected; top: number; left: number } | null>(null)
     const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
     const [archiving, setArchiving] = useState(false)
+    const archive = useArchive()
     const [locating, setLocating] = useState(false)
     // A thread opened from the comparison's summary, to scroll to once the page has placed its passage.
     const pendingScroll = useRef<string | null>(null)
@@ -928,10 +929,17 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             <button
                                 type="button"
                                 className="action action-primary"
+                                disabled={archive.isPending}
                                 onClick={() => {
-                                    void request('DELETE', `/api/artifacts/${encodeURIComponent(artifact.id)}`).then(
-                                        () => navigate({ to: '/' }),
-                                    )
+                                    archive.mutate(artifact.id, {
+                                        onSuccess: () => void navigate({ to: '/' }),
+                                        onError: (error) => {
+                                            setArchiving(false)
+                                            const said =
+                                                error instanceof ApiError ? error.message : 'try again in a moment.'
+                                            setToast({ text: `Not archived: ${said}` })
+                                        },
+                                    })
                                 }}
                             >
                                 Archive

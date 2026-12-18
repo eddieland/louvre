@@ -655,7 +655,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             Its id.
 
         Raises:
-            Refused: `read_only` but for a person on the web; `not_found` for no archived artifact, or one purged;
+            Refused: `read_only` but for a person on the web; `not_found` for no archived artifact;
                 `out_of_scope` for one outside the scope or not the person's.
         """
         self._person("restores an artifact")
