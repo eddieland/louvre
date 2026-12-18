@@ -160,10 +160,30 @@ Instructions for any agent working in this repository. Humans should read it too
   sleep. When a test is suspected of being flaky, run it many times over with `make burn-in`. A PR that fixes a flaky
   test says it passed the burn-in: one green run cannot tell a fix from a failure made rarer.
 
+## Changelog
+
+`CHANGELOG.md` tells the people who use Louvre what a release changes for them: those who read and comment, those whose
+agents publish to it, and those who run it. It is not a list of commits, and its sections become the releases' notes.
+
+- Most PRs add no entry. The test: would someone using Louvre notice, or have to do something? A new thing to do, a fix
+  to something that got in their way, and a step an upgrade needs all pass. Refactors, dependencies, CI, tests, and
+  docs do not.
+- Write what a person can now do, in their words, not what the code does: no module, tool, or milestone names unless a
+  user types them. An entry opens with the point in bold and takes a sentence or two.
+- Put what matters most first. There are no Added, Changed, or Fixed headings. An upgrade that needs a step from
+  whoever runs Louvre comes first of all, opening `**Before you upgrade:**`.
+- Several PRs that make one change for a user are one entry. Reword the entry that is there over adding another.
+- An entry ends with links to its pull requests, as `([#97](https://github.com/eddieland/louvre/pull/97))`, by which CI
+  finds an entry added to a release already out. 0.1.0 describes the whole of Louvre, so its entries have none.
+- The top section is the next release, `## X.Y.Z (unreleased)`; add it with the first entry after a release. Before
+  1.0, something new to do raises the minor version, and fixes alone the patch.
+- To release, merge a PR that writes the date (UTC) in place of `unreleased`, then run the Tag workflow, which refuses a
+  heading with no date or another version.
+
 ## Definition of done for a PR
 
 - The checks and tests the change reaches pass (Toolchain), and CI passes.
 - New behavior has a test.
 - A page the change touches fits every screen in the matrix, and its screenshots are current (`make screenshots`).
-- Docs updated: `README.md` if the install path or daily surface changed, and `DECISIONS.md` only if the change passes
-  its bar.
+- Docs updated: `README.md` if the install path or daily surface changed, `CHANGELOG.md` if a user would notice
+  (Changelog), and `DECISIONS.md` only if the change passes its bar.

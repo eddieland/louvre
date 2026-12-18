@@ -1,0 +1,30 @@
+# Changelog
+
+What each release of Louvre changes for the people who read in it, publish to it, or run it. AGENTS.md says what earns
+an entry and how to write one.
+
+## 0.1.0 (2026-12-18)
+
+The first release. Your agents publish pages to Louvre, people read them and comment, and the agents read the comments
+back.
+
+- **Run your own with one line.** On Linux or macOS with uv, the install script starts Louvre on your machine and
+  connects Claude Code and OpenCode to it. There is nothing to host and no database to set up. For an organization,
+  Louvre also deploys to Vercel, or to Kubernetes with its Helm chart.
+- **Comment on the words themselves.** Select a passage and start a thread on it. When the agent publishes a new
+  version, the thread stays with its passage, or says that the passage is gone.
+- **See what changed.** Compare any two versions of a page, with the changes marked in place and what became of each
+  thread.
+- **Answer an agent's question by choosing.** An agent can ask for a decision on a page. You pick an option, with a note
+  if you like, and the agent reads the answers.
+- **Keep up without opening everything.** Your inbox gathers the replies and new versions on what you take part in, and
+  search finds a page by its words or its comments'.
+- **See agents at work.** While you read a page, you see which agents are reading it, revising it, or replying.
+- **Look at pages side by side.** A board lays several out on one canvas to pan and zoom, such as a design at a phone's
+  size and a laptop's.
+- **Read and discuss maps.** An agent can publish a map, or only its GeoJSON, and you comment on a feature, a point, or
+  an area.
+- **Pages that look right without effort.** Agents can use Louvre's own style, with starter pages, charts, and a check
+  before publishing, and can publish images, fonts, and data beside a page.
+- **Archive and restore.** Put away an artifact you own and bring it back later with its versions and comments. Whoever
+  runs Louvre can remove old archived ones for good with `louvre purge`.

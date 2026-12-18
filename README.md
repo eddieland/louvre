@@ -48,7 +48,8 @@ It installs [`eddieland-louvre`](https://pypi.org/project/eddieland-louvre/) fro
 `uv tool install eddieland-louvre`, then `louvre up`. Nothing needs root, Docker, or a database of yours: Louvre runs a
 Postgres of its own, downloaded into its directory.
 `louvre status`, `louvre open`, and `louvre down` look after it, and running the line again upgrades it. The whole of
-it is [docs/DEPLOY.md](docs/DEPLOY.md#on-your-own-machine).
+it is [docs/DEPLOY.md](docs/DEPLOY.md#on-your-own-machine), and what each release changes is in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Screenshots
 
