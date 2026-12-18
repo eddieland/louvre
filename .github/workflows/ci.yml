@@ -315,10 +315,6 @@ jobs:
         if: failure()
         run: tail -n 100 "${XDG_DATA_HOME:-$HOME/.local/share}"/louvre/logs/*.log
 
-  # The one check branch protection requires, so a new job needs no change to the ruleset: list the job in `needs`
-  # here, or nothing requires it. It runs whatever happened above and fails unless every job it needs succeeded, since
-  # a required check that is skipped counts as passing. The exception is a docs-only pull request (code=false), when
-  # `changes` succeeded.
   # CHANGELOG.md calls the newest release released, with no entry added to it since. It runs on every pull request, one
   # that changes only docs included, since CHANGELOG.md is one of them.
   changelog:
@@ -326,6 +322,10 @@ jobs:
     permissions:
       contents: read
 
+  # The one check branch protection requires, so a new job needs no change to the ruleset: list the job in `needs`
+  # here, or nothing requires it. It runs whatever happened above and fails unless every job it needs succeeded, since
+  # a required check that is skipped counts as passing. The exception is a docs-only pull request (code=false), when
+  # `changes` succeeded.
   ci-passed:
     runs-on: ubuntu-latest
     needs: [changes, lint-and-test, ui-check, screens, chart, personal, changelog]
