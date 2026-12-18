@@ -43,3 +43,4 @@ jobs:
       tag: ${{ inputs.tag }}
       branch: ${{ inputs.branch }}
       dry-run: ${{ inputs.dry-run }}
+      changelog: true
