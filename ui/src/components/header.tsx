@@ -72,9 +72,17 @@ export function Header({ provenance }: HeaderProps) {
                             <Link to="/tokens" className="action long" activeProps={{ className: 'action text-ink' }}>
                                 Tokens
                             </Link>
-                            <button type="button" className="action" onClick={() => out.mutate()} title={account.name}>
-                                Sign out
-                            </button>
+                            {/* A personal instance is its owner's with no sign-in: nothing to sign out of. */}
+                            {session?.personal ? null : (
+                                <button
+                                    type="button"
+                                    className="action"
+                                    onClick={() => out.mutate()}
+                                    title={account.name}
+                                >
+                                    Sign out
+                                </button>
+                            )}
                         </>
                     ) : (
                         <SignInLink className="action action-primary">Sign in</SignInLink>

@@ -36,6 +36,7 @@ def test_the_session_says_who_is_signed_in_and_how_to_sign_in(web: MakeWeb) -> N
         "account": None,
         "configured": True,
         "demo": False,
+        "personal": False,
         "sign_in": {"github": True, "dev": True},
         "site": {"name": "", "banner": [], "footer": [], "sign_in": [], "tokens": []},
     }

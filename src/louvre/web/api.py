@@ -115,6 +115,8 @@ def session(request: Request, found: Annotated[Database, Depends(database)]) -> 
         else {"id": account.id, "login": account.login, "name": account.display_name},
         "configured": found.configured,
         "demo": settings.demo,
+        # A personal instance is its owner's with no sign-in, so its pages offer none, and no way out of one.
+        "personal": settings.owner is not None,
         "sign_in": {"github": settings.github, "dev": settings.dev_sign_in},
         "site": settings.site.shown(),
     }
