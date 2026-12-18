@@ -127,6 +127,19 @@ The `Dockerfile` builds Louvre's image, which the Image workflow pushes to `ghcr
 chart in [charts/louvre](../charts/louvre/README.md) runs it: its `config` values set the variables above, with a
 bundled PostgreSQL for a local cluster (`make kind-up`) or a managed one in production.
 
+## Purging archived artifacts
+
+When a person archives an artifact, it leaves every list but stays in the database, so its owner can restore it from
+under the catalogue. Purging removes it for good, with its versions, files, threads, and decisions, and the file bytes
+no other artifact uses. It cannot be undone, so it is an operator's command, run where `DATABASE_URL` names the
+database:
+
+```sh
+uv run louvre purge                         # say what would be purged: archived over 30 days ago
+uv run louvre purge --older-than 90         # only what was archived over 90 days ago
+uv run louvre purge --yes                   # purge it
+```
+
 ## Connecting an agent
 
 A token is bound to the person who minted it and one namespace, with scopes `read`, `publish`, and `comment`. The

@@ -200,7 +200,7 @@ it and `read_only` for a write its scopes lack. This bounds what an agent steere
 Built. A signed-in person reads an artifact's versions and comments on its passages (`via: web`), edits and
 deletes their comments, and resolves threads. People, never tokens, archive an artifact or change who may see it.
 An artifact's owner archives it, and it leaves every list and read with its versions, threads, and decisions kept;
-they restore it, as it was, from under the catalogue.
+they restore it, as it was, from under the catalogue, until an operator purges it for good (`louvre purge`).
 
 ### L7. An artifact's HTML is untrusted content
 

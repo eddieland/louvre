@@ -632,7 +632,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         """Archive an artifact the scope's person owns, as a person does on the web; no tool archives one.
 
         An archived artifact is gone from every list and read, its versions, threads, and decisions kept, until its
-        owner restores it.
+        owner restores it, or an operator purges it for good (louvre.core.purge).
 
         Returns:
             Its id.
