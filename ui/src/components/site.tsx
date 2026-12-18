@@ -61,16 +61,38 @@ export function Banner() {
     )
 }
 
-/** The owner's footer, at the foot of the pages that list things, and of signing in. */
+/** The footer, at the foot of the pages that list things, and of signing in, from what the session says. */
 export function Footer() {
     const { data: session } = useQuery(sessionQuery)
-    const footer = session?.site.footer ?? []
-    if (footer.length === 0) {
+    return <Colophon footer={session?.site.footer ?? []} source={session?.source ?? ''} />
+}
+
+/** What the footer shows. */
+export interface ColophonProps {
+    /** The owner's footer, as paragraphs; none when they set none. */
+    footer: Run[][]
+    /** Where Louvre's source is; empty when the deployment turned the link off. */
+    source: string
+}
+
+/**
+ * The owner's footer, then the link to Louvre's source unless the deployment turned it off (ui/DESIGN.md, "The owner's
+ * words"). Nothing when there is neither.
+ */
+export function Colophon({ footer, source }: ColophonProps) {
+    if (footer.length === 0 && source === '') {
         return null
     }
     return (
-        <footer className="colophon">
+        <footer className="colophon grid gap-2">
             <Words paragraphs={footer} className="grid gap-2" />
+            {source === '' ? null : (
+                <p>
+                    <a className="link" href={source} target="_blank" rel="noopener noreferrer">
+                        Louvre’s source, on GitHub
+                    </a>
+                </p>
+            )}
         </footer>
     )
 }

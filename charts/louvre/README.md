@@ -70,6 +70,7 @@ start empty. `postgresql.networkPolicy.enabled` lets only Louvre's pods, and the
 | `config.secureCookies` | on | The session cookie over HTTPS only. |
 | `config.demo`, `config.devSignIn` | off | The demo's artifacts, and sign-in by name, for a local cluster. |
 | `config.site.*` | empty | Your organization's name, banner, footer, and notes on Louvre's pages. |
+| `config.sourceLink` | on | Link to Louvre's source on GitHub at the foot of its pages. |
 | `postgresql.enabled` | `true` | Run the bundled PostgreSQL. |
 | `externalDatabase.*` | | The database to use when the bundled one is off. |
 | `extraEnv` | `[]` | More environment variables for Louvre's container. |

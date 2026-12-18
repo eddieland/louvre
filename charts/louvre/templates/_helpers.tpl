@@ -151,6 +151,10 @@ chart's test both read these.
 - name: LOUVRE_DEV_SIGN_IN
   value: "1"
 {{- end }}
+{{- if not $config.sourceLink }}
+- name: LOUVRE_SOURCE_LINK
+  value: "0"
+{{- end }}
 {{- with $config.site }}
 {{- with .name }}
 - name: LOUVRE_NAME

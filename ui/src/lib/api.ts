@@ -452,6 +452,8 @@ export interface Session {
     sign_in: { github: boolean; dev: boolean }
     /** What the deployment's owner says on its pages. */
     site: Site
+    /** Where Louvre's source is, linked at the foot of the pages that list things; empty when the link is off. */
+    source: string
 }
 
 /** A token a person minted for an agent. */

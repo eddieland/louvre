@@ -102,6 +102,8 @@ config:
     signInNote: ""
     # On the Tokens page: how to name a namespace, which agents to give a token.
     tokensNote: ""
+  # Link to Louvre's source on GitHub at the foot of the pages that list things.
+  sourceLink: true
   # The GitHub OAuth app people sign in with. Its callback URL is baseUrl with /auth/github/callback.
   github:
     clientId: ""
