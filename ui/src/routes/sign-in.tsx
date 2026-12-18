@@ -1,9 +1,12 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useEffect } from 'react'
 
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
 import { SignIn } from '@/components/sign-in'
 import { Footer } from '@/components/site'
+import { sessionQuery } from '@/lib/api'
 import { localPath } from '@/lib/paths'
 import { usePageTitle } from '@/lib/title'
 
@@ -26,7 +29,19 @@ export const Route = createFileRoute('/sign-in')({
 
 function SignInPage() {
     const { sign_in: why, next } = Route.useSearch()
+    const { data: session } = useQuery(sessionQuery)
     usePageTitle('Sign in')
+    const navigate = useNavigate()
+    const personal = session?.personal ?? false
+    // A personal instance is its owner's already, with no sign-in to set up: on to the page they were after.
+    useEffect(() => {
+        if (personal) {
+            void navigate({ href: next ?? '/', replace: true })
+        }
+    }, [personal, next, navigate])
+    if (personal) {
+        return null
+    }
     return (
         <>
             <Header />

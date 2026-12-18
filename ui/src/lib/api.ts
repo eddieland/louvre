@@ -446,6 +446,8 @@ export interface Session {
     configured: boolean
     /** Whether the demo is on, readable at /demo without signing in. */
     demo: boolean
+    /** Whether this is a personal instance: its one owner's, always signed in, with no sign-in or sign-out. */
+    personal: boolean
     /** The ways to sign in. */
     sign_in: { github: boolean; dev: boolean }
     /** What the deployment's owner says on its pages. */

@@ -107,7 +107,8 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - The header centers the wordmark over the page's provenance on wide screens, with the person's links (the theme,
   Inbox with how many artifacts have news, Decisions with how many wait on them, both counts in `accent`, Tokens,
   signing in or out) at its right, in Instrument Sans. A phone's one line leaves Tokens out: minting one is a desk
-  task.
+  task. A personal instance is its owner's with no sign-in, so its header offers neither, and its sign-in page
+  leads on to the page asked for.
 - Threads on the whole artifact sit at the top of the margin; "Comment on the page" in the toolbar starts one.
 - An older version says so under the toolbar, in `accent`, with a link to the latest: comments go on the latest only.
 - From version II on, "Changes" in the toolbar compares the version shown with the one before it (Changes).

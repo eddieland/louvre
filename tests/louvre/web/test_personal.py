@@ -30,6 +30,7 @@ def test_every_request_to_a_personal_instance_is_its_owners(web: MakeWeb, agent:
     )
 
     assert session.json()["account"] == {"id": "local:ana", "login": "ana", "name": "Ana Diaz"}
+    assert session.json()["personal"] is True
     assert [found["id"] for found in listed.json()["artifacts"]] == [published["artifact_id"]]
     assert minted.status_code == 201, minted.text
 
@@ -49,4 +50,6 @@ def test_a_personal_instance_answers_only_at_this_machines_own_address(web: Make
 def test_a_deployment_with_no_owner_answers_at_any_address(web: MakeWeb) -> None:
     client = web()
 
-    assert client.get("/api/session").json()["account"] is None
+    session = client.get("/api/session").json()
+
+    assert (session["account"], session["personal"]) == (None, False)
