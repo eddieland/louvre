@@ -132,6 +132,12 @@ BASEMAP_CREDIT: Final = "Basemap: Natural Earth; streets © OpenStreetMap contri
 _QUOTED: Final = re.compile(r"""(['"`])([^'"`\s]+)\1""")
 #: The shortest run of a starter page's words that counts as left in: shorter ones, such as "Done", are any page's.
 _PLACEHOLDER_LENGTH: Final = 16
+#: Elements whose text a reader does not see as the page's words.
+_UNSHOWN: Final = frozenset({"style", "script", "title", "svg"})
+#: Elements that hold nothing, so never stay open.
+_VOID: Final = frozenset(
+    {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"},
+)
 
 
 def check(page: str, files: AbstractSet[str] = frozenset()) -> list[Finding]:
@@ -210,6 +216,16 @@ class _Tag:
     attrs: Mapping[str, str]
     #: The tag as the page has it.
     markup: str
+
+
+@dataclass(frozen=True)
+class _Run:
+    """A run of shown words between two tags."""
+
+    #: The name of the element the words stand in, or "" outside any.
+    element: str
+    #: The words, whitespace collapsed.
+    words: str
 
 
 class _Page(HTMLParser):
@@ -438,14 +454,16 @@ def _stylesheet(page: _Page) -> Iterator[Finding]:
 
 
 def _placeholders(page: str) -> Iterator[Finding]:
-    text = visible_text(page)
-    for words in _starter_words():
-        if words in text:
+    # A starter's words count as left in only where they stand as the starter has them, the whole of the text in an
+    # element of the same name: words quoted or discussed in a sentence of the page's own are not left in.
+    left = _starter_words()
+    for run in dict.fromkeys(_runs(page)):
+        if run in left:
             yield Finding(
                 Rule.PLACEHOLDER,
                 Severity.ERROR,
                 "Words left from a starter page, which say what goes in their place: replace them, or drop them.",
-                _cut(words),
+                _cut(run.words),
             )
 
 
@@ -509,42 +527,55 @@ def _colors(page: _Page, styles: Sequence[str]) -> Iterator[Finding]:
                 yield Finding(Rule.COLOR, Severity.WARNING, message, _cut(tag.markup))
 
 
-def _starter_words() -> list[str]:
+def _starter_words() -> set[_Run]:
     """Read the starter pages' words.
 
     Returns:
-        Each run of their words long enough to count as left in, once.
+        Each run of their words long enough to count as left in, with the element it stands in.
     """
-    found: dict[str, None] = {}
-    for starter in STARTERS.values():
-        read = _Words()
-        read.feed(starter)
-        read.close()
-        found.update(dict.fromkeys(w for w in read.runs if len(w) >= _PLACEHOLDER_LENGTH))
-    return list(found)
+    return {run for starter in STARTERS.values() for run in _runs(starter) if len(run.words) >= _PLACEHOLDER_LENGTH}
+
+
+def _runs(page: str) -> list[_Run]:
+    """Read each run of a page's shown words between two tags.
+
+    Returns:
+        The runs, in the order the page has them.
+    """
+    read = _Words()
+    read.feed(page)
+    read.close()
+    return read.runs
 
 
 class _Words(HTMLParser):
-    """Each run of a page's shown words between two tags."""
+    """Each run of a page's shown words between two tags, with the element it stands in."""
 
     def __init__(self) -> None:
         """Start reading."""
         super().__init__(convert_charrefs=True)
-        self.runs: list[str] = []
+        self.runs: list[_Run] = []
         self._hidden = 0
+        #: The elements open, outermost first.
+        self._open: list[str] = []
 
     @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._hidden += tag in {"style", "script", "title", "svg"}
+        self._hidden += tag in _UNSHOWN
+        if tag not in _VOID:
+            self._open.append(tag)
 
     @override
     def handle_endtag(self, tag: str) -> None:
-        self._hidden -= tag in {"style", "script", "title", "svg"}
+        self._hidden -= tag in _UNSHOWN
+        # An end tag closes its element and any left open inside it, as a browser does; a stray one closes nothing.
+        if tag in self._open:
+            del self._open[len(self._open) - 1 - self._open[::-1].index(tag) :]
 
     @override
     def handle_data(self, data: str) -> None:
         if not self._hidden and (words := collapse(data)):
-            self.runs.append(words)
+            self.runs.append(_Run(self._open[-1] if self._open else "", words))
 
 
 def _classes(tag: _Tag) -> list[str]:

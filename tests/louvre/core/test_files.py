@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Final
 
 import pytest
@@ -14,9 +15,11 @@ from tests.conftest import MakeAgent
 
 #: The smallest PNG: one transparent pixel.
 PIXEL: Final = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082",
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b4944415478da6360"
+    "00020000050001e9fadcd80000000049454e44ae426082",
 )
+#: Small images of each format (tests/louvre/core/test_images.py).
+IMAGES: Final = Path(__file__).parents[2] / "fixtures" / "images"
 #: A page that names its files.
 PAGE: Final = '<h1>p95</h1><img src="p95.png" alt="p95 by day"><a href="data/regions.csv">The data</a>'
 #: Its files.
@@ -91,9 +94,10 @@ def test_a_new_version_replaces_a_file_and_the_old_keeps_its_own(conn: Connectio
 @pytest.mark.parametrize(
     ("content_type", "data"),
     [
-        (Type.JPEG, b"\xff\xd8\xff\xe0rest"),
-        (Type.GIF, b"GIF89a rest"),
-        (Type.WEBP, b"RIFF\x00\x00\x00\x00WEBPVP8 "),
+        (Type.PNG, PIXEL),
+        (Type.JPEG, (IMAGES / "baseline.jpg").read_bytes()),
+        (Type.GIF, (IMAGES / "still.gif").read_bytes()),
+        (Type.WEBP, (IMAGES / "lossy.webp").read_bytes()),
         (Type.PDF, b"%PDF-1.7 rest"),
         (Type.WOFF2, b"wOF2rest"),
         (Type.SVG, b'<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
@@ -110,6 +114,7 @@ def test_each_type_is_taken_when_the_file_is_one(content_type: Type, data: bytes
     [
         ([File("a.jpg", Type.JPEG, PIXEL)], "is not image/jpeg"),
         ([File("a.png", Type.PNG, b"<html>not an image</html>")], "is not image/png"),
+        ([File("a.png", Type.PNG, PIXEL[:-1] + b"\x00")], "a.png is not image/png: its IEND chunk's checksum is wrong"),
         ([File("a.svg", Type.SVG, b"<html><script>alert(1)</script></html>")], "is not image/svg+xml"),
         ([File("a.json", Type.JSON, b"{not json")], "is not application/json"),
         ([File("a.csv", Type.CSV, b"\xff\xfe not utf-8")], "is not text/csv"),

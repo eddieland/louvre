@@ -10,20 +10,22 @@ files and never another's. A sandboxed page's requests carry no session, so the 
 the version learns, is what a request for a file needs (D012). A file's bytes are stored once, by their hash: a new
 version that names a file unchanged stores nothing new.
 
-Each file is one of a few types, checked against what it holds, so it is what it says it is. This module knows no
+Each file is one of a few types, checked against what it holds, so it is what it says it is: an image is held to its
+format's structure, so a page never names one a browser cannot draw (louvre.core.images). This module knows no
 store: the store calls it inside the write that publishes a version (louvre.core.store).
 """
 
 import json
 import re
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from hashlib import sha256
 from operator import itemgetter
 from typing import Final, assert_never
 
+from louvre.core import images
 from louvre.core.db import Connection
 
 
@@ -69,13 +71,14 @@ MAX_FILES: Final = 3_000_000
 MAX_COUNT: Final = 50
 #: A file's path: up to four parts, each letters, digits, dots, dashes, and underscores, not starting with a dot.
 _PATH: Final = re.compile(r"(?:[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,3}[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}")
-#: How each binary type's file begins.
-_MAGIC: Final[Mapping[Type, tuple[bytes, ...]]] = {
-    Type.PNG: (b"\x89PNG\r\n\x1a\n",),
-    Type.JPEG: (b"\xff\xd8\xff",),
-    Type.GIF: (b"GIF87a", b"GIF89a"),
-    Type.PDF: (b"%PDF-",),
-    Type.WOFF2: (b"wOF2",),
+#: How each binary type that is not an image begins.
+_MAGIC: Final[Mapping[Type, bytes]] = {Type.PDF: b"%PDF-", Type.WOFF2: b"wOF2"}
+#: How each image type is held to its format's structure.
+_IMAGES: Final[Mapping[Type, Callable[[bytes], None]]] = {
+    Type.PNG: images.png,
+    Type.JPEG: images.jpeg,
+    Type.GIF: images.gif,
+    Type.WEBP: images.webp,
 }
 
 
@@ -95,8 +98,8 @@ def check(files: Sequence[File]) -> None:
         if len(f.data) > MAX_FILE:
             msg = f"{f.path} holds {len(f.data):,} bytes, over the most a file holds, {MAX_FILE:,}"
             raise FilesError(msg, too_long=True)
-        if not _is(f.content_type, f.data):
-            raise FilesError(f"{f.path} is not {f.content_type}")
+        if (why := _wrong(f.content_type, f.data)) is not None:
+            raise FilesError(f"{f.path} is not {f.content_type}" + (f": {why}" if why else ""))
     if len({f.path for f in files}) < len(files):
         raise FilesError("a path is named twice")
     if sum(len(f.data) for f in files) > MAX_FILES:
@@ -155,30 +158,39 @@ def served(conn: Connection, artifact_id: str, n: int, key: str, path: str) -> t
     return Type(str(row["content_type"])), bytes(row["data"])
 
 
-def _is(content_type: Type, data: bytes) -> bool:
-    """Tell whether a file holds what its type says.
+def _wrong(content_type: Type, data: bytes) -> str | None:
+    """Tell what is wrong with a file, if it does not hold what its type says.
 
     Returns:
-        Whether it begins as its binary type's files do, or is text of its kind.
+        None when it is what its type says; otherwise why not, or "" when there is no more to say than that.
     """
     match content_type:
-        case Type.PNG | Type.JPEG | Type.GIF | Type.PDF | Type.WOFF2:
-            return data.startswith(_MAGIC[content_type])
-        case Type.WEBP:
-            return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+        case Type.PNG | Type.JPEG | Type.GIF | Type.WEBP:
+            try:
+                _IMAGES[content_type](data)
+            except images.ImageError as e:
+                return str(e)
+            whole = True
+        case Type.PDF | Type.WOFF2:
+            whole = data.startswith(_MAGIC[content_type])
         case Type.SVG:
             text = _text(data)
-            return text is not None and "<svg" in text
+            whole = text is not None and "<svg" in text
         case Type.JSON:
-            try:
-                json.loads(data)
-            except ValueError:
-                return False
-            return True
+            whole = _json(data)
         case Type.CSV | Type.TEXT:
-            return _text(data) is not None
+            whole = _text(data) is not None
         case _:
             assert_never(content_type)
+    return None if whole else ""
+
+
+def _json(data: bytes) -> bool:
+    try:
+        json.loads(data)
+    except ValueError:
+        return False
+    return True
 
 
 def _text(data: bytes) -> str | None:

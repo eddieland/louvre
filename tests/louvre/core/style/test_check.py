@@ -99,6 +99,26 @@ def test_it_lets_be_what_the_guide_allows(markup: str) -> None:
     assert found(markup) == set()
 
 
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<p>The checker flagged the table label “Meets every must” in an earlier draft.</p>",
+        "<p>The starter's table had <q>Meets every must</q> as a row's label.</p>",
+        "<p>We left out <code>One claim to a sentence, so a comment can quote it.</code></p>",
+    ],
+)
+def test_a_starters_words_quoted_or_discussed_are_not_left_in(markup: str) -> None:
+    assert found(markup) == set()
+
+
+def test_a_starters_words_left_where_the_starter_has_them_are_left_in() -> None:
+    markup = "<table><tr><th>Option</th></tr><tr><td>Meets every must</td><td>Yes</td></tr></table>"
+
+    assert [(f.rule, f.excerpt) for f in check(PAGE.replace("{}", markup))] == [
+        (Rule.PLACEHOLDER, "Meets every must"),
+    ]
+
+
 def test_errors_come_before_warnings() -> None:
     findings = check(PAGE.replace("{}", '<details><summary>a</summary>b</details><img src="https://x/y.png" alt="">'))
 
