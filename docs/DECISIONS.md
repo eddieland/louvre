@@ -50,7 +50,8 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 
 ## D004. The version comes from the latest `v*` tag (uv-dynamic-versioning)
 
-- Pushing the tag is the whole release step, so tag and version cannot disagree. Build-time dependency only.
+- The tag is the whole release step, so tag and version cannot disagree. Build-time dependency only.
+- The Tag workflow, run by hand, creates it once the operator approves; nobody pushes a `v*` tag by hand.
 - Rejected: a static version checked against the tag; hatch-vcs (pulls in setuptools).
 - Revisit: if a build that matters runs without tags (shallow clone).
 
