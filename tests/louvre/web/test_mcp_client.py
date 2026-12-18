@@ -9,6 +9,7 @@ import asyncio
 import json
 from collections.abc import Callable, Coroutine, Iterator
 from contextlib import contextmanager
+from typing import Final
 
 import httpx2
 from mcp import ClientSession
@@ -18,11 +19,11 @@ from mcp.types import CallToolResult, TextContent
 from tests.conftest import WRITES
 
 #: Every scope a token may carry.
-ALL_SCOPES = ("read", "publish", "comment")
+ALL_SCOPES: Final = ("read", "publish", "comment")
 #: What the worker publishes first, and the passage the person comments on.
-REPORT = "# Checkout latency\n\nThe p99 rose to 840 ms after the cache change.\n"
+REPORT: Final = "# Checkout latency\n\nThe p99 rose to 840 ms after the cache change.\n"
 #: The worker's revision, which answers the comment and keeps its passage.
-REVISED = "# Checkout latency\n\nThe p99 rose to 840 ms after the cache change in PR 42.\n"
+REVISED: Final = "# Checkout latency\n\nThe p99 rose to 840 ms after the cache change in PR 42.\n"
 
 #: What an agent does once connected: its calls, and what it found.
 type Steps[T] = Callable[[ClientSession], Coroutine[None, None, T]]

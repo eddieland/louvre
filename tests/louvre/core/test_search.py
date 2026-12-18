@@ -1,5 +1,8 @@
 """Search across artifacts: words found at a word's start, in titles, latest versions, and comments, and quoted."""
 
+from collections.abc import Mapping
+from typing import Final
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -12,7 +15,7 @@ from louvre.core.text import Anchor
 from tests.conftest import MakeAgent, person
 
 #: A report, its words on more than one line, as a version's text holds them.
-REPORT = (
+REPORT: Final = (
     "<h1>Checkout latency</h1><p>We will retry the fraud check twice before declining a card.</p>"
     "<p>The p95 rose to 1.2 s after the cache was sharded.</p>"
 )
@@ -24,7 +27,7 @@ def ana(conn: Connection) -> Store:
     return Store(conn, accounts.person_scope(person(conn, "ana", "Ana Ruiz")))
 
 
-def titles(listed: dict[str, object]) -> list[str]:
+def titles(listed: Mapping[str, object]) -> list[str]:
     """Name the artifacts a list holds, in its order.
 
     Returns:

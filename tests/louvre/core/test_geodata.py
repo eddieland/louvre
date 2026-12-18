@@ -3,6 +3,7 @@
 import contextlib
 import json
 import re
+from typing import Final
 from unittest import mock
 
 import pytest
@@ -14,7 +15,7 @@ from louvre.core import geodata, render
 from louvre.core.geodata import GeodataError, PlaceKind, check, page
 
 #: A point, a line, and an area, the second in focus by its status, and a ramp of one number.
-POLES = {
+POLES: Final = {
     "type": "FeatureCollection",
     "louvre": {
         "description": "One pole of three needs a crew.",
@@ -42,7 +43,7 @@ POLES = {
 }
 
 #: Any JSON value, nested a few deep.
-JSON = st.recursive(
+JSON: Final = st.recursive(
     st.none() | st.booleans() | st.integers() | st.floats(allow_nan=False) | st.text(max_size=8),
     lambda inner: st.lists(inner, max_size=4) | st.dictionaries(st.text(max_size=8), inner, max_size=4),
     max_leaves=20,

@@ -10,7 +10,7 @@ import os
 import re
 import time
 from collections.abc import Iterator, Sequence
-from typing import Any
+from typing import Any, Final
 
 import pytest
 from playwright.sync_api import Browser, BrowserContext, CDPSession, ConsoleMessage, FrameLocator, Page, expect
@@ -19,27 +19,27 @@ from louvre.core import style
 from tests.conftest import WRITES
 
 #: Run with the screen matrix: `1` or `update`.
-MODE = os.environ.get("LOUVRE_SCREENS", "")
+MODE: Final = os.environ.get("LOUVRE_SCREENS", "")
 #: A page an agent publishes: a passage that crosses an inline tag, and one that crosses a block.
-PAGE = (
+PAGE: Final = (
     "<!doctype html><html><head><title>Cache report</title></head><body><main>"
     "<h1>Cache report</h1><p>The cache is <em>slow under load</em>, because every miss takes the lock.</p>"
     "<p>We should shard it.</p><p>Then measure again.</p></main></body></html>"
 )
 
 #: Two PNGs, one pixel wide and two, base64-encoded as an agent publishes them.
-ONE_WIDE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII="
-TWO_WIDE = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAC0lEQVR4nGNggAIAAAkAAftSuKkAAAAASUVORK5CYII="
+ONE_WIDE: Final = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII="
+TWO_WIDE: Final = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAC0lEQVR4nGNggAIAAAkAAftSuKkAAAAASUVORK5CYII="
 #: How close two of a board's views are to be the same: the browser keeps a transform to a few decimal places.
-CLOSE = 0.001
+CLOSE: Final = 0.001
 #: How long a board may take to be drawn as a test expects, in seconds.
-DEADLINE = 5.0
+DEADLINE: Final = 5.0
 #: The board's least zoom (ui/src/lib/canvas.ts, MIN_SCALE).
-MIN_SCALE = 0.05
+MIN_SCALE: Final = 0.05
 #: How many frames' pages a phone draws live at most (ui/src/lib/canvas.ts, LIVE_COUNT).
-LIVE_COUNT = 2
+LIVE_COUNT: Final = 2
 #: How far past its frame a frame's shadows may reach on the canvas, in canvas pixels: the sheet's shadow's reach.
-SHADOW_REACH = 48
+SHADOW_REACH: Final = 48
 
 pytestmark = pytest.mark.skipif(MODE not in {"1", "update"}, reason="drives a browser: run `make screens`")
 

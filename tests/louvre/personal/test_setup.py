@@ -2,6 +2,7 @@ import socket
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from importlib.metadata import version
+from typing import Final
 from unittest import mock
 
 import pytest
@@ -13,9 +14,9 @@ from louvre.personal.home import Config, Home, PersonalError
 from louvre.personal.service import Kind
 from louvre.personal.setup import Options, Up
 
-VERSION = "1.2.3"
+VERSION: Final = "1.2.3"
 #: What connecting an agent answers, unless a test says otherwise.
-CONNECTED = Connected("MCP server")
+CONNECTED: Final = Connected("MCP server")
 
 
 @contextmanager

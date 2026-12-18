@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from typing import Final
 
 import psycopg
 import pytest
@@ -31,15 +32,15 @@ from louvre.web.settings import Settings
 from louvre.web.site import Site
 
 #: The variable that names the Postgres the tests use.
-TEST_DATABASE = "LOUVRE_TEST_DATABASE_URL"
+TEST_DATABASE: Final = "LOUVRE_TEST_DATABASE_URL"
 #: Where Louvre's pages are, in the tests' stores and apps.
-BASE_URL = "https://louvre.test"
+BASE_URL: Final = "https://louvre.test"
 #: How long the live app may take to start or stop, in seconds.
-LIVE_DEADLINE = 15.0
+LIVE_DEADLINE: Final = 15.0
 #: The header every write to the web app carries.
-WRITES = {"X-Louvre": "1"}
+WRITES: Final = {"X-Louvre": "1"}
 #: What an organization's owner might say on its deployment's pages (louvre.web.site), as the screens show it.
-OWNED = Site(
+OWNED: Final = Site(
     name="Acme Louvre",
     banner=(
         "Acme's Louvre, for work inside Acme. Read the [publishing policy](https://wiki.acme.test/louvre) before you"
@@ -56,7 +57,7 @@ OWNED = Site(
     ),
 )
 #: Every table the store writes, emptied before each test.
-TABLES = (
+TABLES: Final = (
     "presence",
     "reads",
     "files",

@@ -6,6 +6,7 @@ where Louvre is and what to do next. Piped or in CI it is the same lines, plain.
 
 import textwrap
 import webbrowser
+from typing import Final
 
 import click
 from rich.console import Console
@@ -18,9 +19,9 @@ from louvre.personal import home as home_
 from louvre.personal.home import DEFAULT_PORT, PersonalError
 
 #: How wide the column of steps' titles is.
-TITLE_WIDTH = 15
+TITLE_WIDTH: Final = 15
 #: Louvre's accent on a terminal, as on its pages.
-ACCENT = "bold magenta"
+ACCENT: Final = "bold magenta"
 
 
 @click.command()

@@ -20,29 +20,30 @@ import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from importlib.resources import files
+from typing import Final
 
 import psycopg
 from psycopg.rows import DictRow, dict_row
 from psycopg.sql import SQL
 
 #: The environment variables that name the database, the first set wins.
-URL_VARIABLES = ("DATABASE_URL", "POSTGRES_URL")
+URL_VARIABLES: Final = ("DATABASE_URL", "POSTGRES_URL")
 #: The advisory lock migrations take, and the one every write to the store takes (louvre.core.store).
-MIGRATE_LOCK = 0x10_0B_E1
+MIGRATE_LOCK: Final = 0x10_0B_E1
 #: A connection whose rows are dicts by column name.
 type Connection = psycopg.Connection[DictRow]
 #: How long one statement may run in a transaction serving a request, and how long it may wait for a lock: past either
 #: it is refused, rather than holding the request, and the server connection a pooler lent it, as long as it is let run.
-STATEMENT_TIMEOUT = "15s"
-LOCK_TIMEOUT = "5s"
+STATEMENT_TIMEOUT: Final = "15s"
+LOCK_TIMEOUT: Final = "5s"
 #: How long a process starting waits for another's migrations, which may take a while; they run with no statement limit.
-MIGRATE_LOCK_TIMEOUT = "60s"
+MIGRATE_LOCK_TIMEOUT: Final = "60s"
 #: What a statement or a lock past its limit raises: the database is too busy to answer now, and may soon be less so.
-BUSY = (psycopg.errors.QueryCanceled, psycopg.errors.LockNotAvailable)
+BUSY: Final = (psycopg.errors.QueryCanceled, psycopg.errors.LockNotAvailable)
 #: What Louvre says to a request refused as busy.
-BUSY_MESSAGE = "Louvre is busy: try again in a moment."
+BUSY_MESSAGE: Final = "Louvre is busy: try again in a moment."
 
-_MIGRATION = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
+_MIGRATION: Final = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 
 
 class NotConfiguredError(RuntimeError):

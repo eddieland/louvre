@@ -1,5 +1,7 @@
 """Checking a page against the house style's guide: what would break in Louvre as errors, the rest as warnings."""
 
+from typing import Final
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -8,7 +10,7 @@ from louvre.core import style
 from louvre.core.style.check import MAX_COORDINATES, Rule, Severity, check
 
 #: A page in the house style that follows the guide, with `{}` where a case puts its markup.
-PAGE = f"""<!doctype html>
+PAGE: Final = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -139,13 +141,13 @@ def test_a_page_names_its_files_by_their_paths_and_every_file_is_named() -> None
 
 
 #: A map as the guide has it: the kit, the map's key, and its basemap's credit, with `{}` where its drawing goes.
-MAP = (
+MAP: Final = (
     '<script src="/kit/louvre-map-1/map.js"></script><div class="l-map" id="map" role="img" aria-label="Sites"></div>'
     '<p class="l-key"><span class="l-focus">Over target</span><span>Under it</span></p>'
     '<p class="l-source">Basemap: Natural Earth; streets © OpenStreetMap contributors.</p>{}'
 )
 #: A map's drawing, from a file beside the page.
-DRAW = '<script>LouvreMap.draw("map", {data: "places.json"})</script>'
+DRAW: Final = '<script>LouvreMap.draw("map", {data: "places.json"})</script>'
 
 
 def test_a_map_loads_the_kit_credits_its_basemap_and_has_a_key() -> None:

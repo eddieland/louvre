@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from html import escape
 from itertools import pairwise
-from typing import assert_never
+from typing import Final, assert_never
 
 
 class Kind(StrEnum):
@@ -81,33 +81,33 @@ class Chart:
 
 
 #: The most series a chart has: more, and a reader cannot tell them apart.
-MOST_SERIES = 4
+MOST_SERIES: Final = 4
 #: The most labels a chart has.
-MOST_LABELS = 60
+MOST_LABELS: Final = 60
 #: The most notes a chart has: more, and none stands out.
-MOST_NOTES = 9
+MOST_NOTES: Final = 9
 #: The largest value a chart draws, either side of zero.
-LARGEST = 1e15
+LARGEST: Final = 1e15
 #: The chart's width, in SVG units: 440, so its text reads on a phone and a laptop.
-WIDTH = 440
+WIDTH: Final = 440
 #: About how wide a character of the chart's text is, in SVG units, to leave room for labels.
-_CHAR = 7.2
+_CHAR: Final = 7.2
 #: The most labels written under a line chart: more would overlap, so some are skipped.
-_WRITTEN = 7
+_WRITTEN: Final = 7
 #: The least space between two labels at the end of a line chart, in SVG units.
-_LABEL_GAP = 15
+_LABEL_GAP: Final = 15
 #: A row's height in a bar or dot chart.
-_ROW = 34
+_ROW: Final = 34
 #: The longest line of markup a figure has before it is broken, leaving room for the indent of a line broken off.
-_LINE = 112
+_LINE: Final = 112
 #: A hollow mark's fill and stroke width: a point a note is on, or a series beside the first in a dot chart.
-_HOLLOW = 'fill="var(--l-bg)" stroke-width="1.5"'
+_HOLLOW: Final = 'fill="var(--l-bg)" stroke-width="1.5"'
 #: A hairline's width where it joins marks.
-_THIN = 'stroke-width="1.5"'
+_THIN: Final = 'stroke-width="1.5"'
 #: A line chart's height, in SVG units.
-_LINE_HEIGHT = 196.0
+_LINE_HEIGHT: Final = 196.0
 #: Where a dot chart's first row starts, below its series' names.
-_DOT_TOP = 28.0
+_DOT_TOP: Final = 28.0
 
 
 def figure(chart: Chart) -> str:

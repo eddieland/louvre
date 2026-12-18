@@ -16,7 +16,7 @@ import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, StrictStr
 
@@ -83,7 +83,7 @@ def tool[R: BaseModel](
 
 
 #: Each kind of artifact the house style has a starter page for, and what it is for.
-_KINDS = " ".join(f"{kind}: {about}" for kind, about in style.KINDS.items())
+_KINDS: Final = " ".join(f"{kind}: {about}" for kind, about in style.KINDS.items())
 
 
 class _Request(BaseModel):
@@ -468,7 +468,7 @@ class PresenceSet(_Request):
     ] = int(presence.SAID_FOR.total_seconds())
 
 
-TOOLS = (
+TOOLS: Final = (
     tool(
         "artifact_publish",
         "Publish a page for people to read and comment on: a new artifact, or with artifact_id a new version of one, "

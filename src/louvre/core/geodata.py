@@ -14,18 +14,18 @@ import math
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, assert_never
+from typing import Annotated, Final, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, ValidationError
 
 from louvre.core import maps, style
 
 #: The content type, as RFC 7946 registers it.
-GEOJSON = "application/geo+json"
+GEOJSON: Final = "application/geo+json"
 #: The most features a version may have: each is a row of the page under the map, which a reader scrolls.
-MAX_FEATURES = 2_000
+MAX_FEATURES: Final = 2_000
 #: The geometry types RFC 7946 has, and how deep each one's positions are nested.
-_DEPTH: Mapping[str, int] = {
+_DEPTH: Final[Mapping[str, int]] = {
     "Point": 0,
     "MultiPoint": 1,
     "LineString": 1,
@@ -34,25 +34,25 @@ _DEPTH: Mapping[str, int] = {
     "MultiPolygon": 3,
 }
 #: Properties the map kit reads, which are not shown among a feature's properties.
-_KIT_PROPERTIES = frozenset({"focus", "mark"})
+_KIT_PROPERTIES: Final = frozenset({"focus", "mark"})
 #: How many numbers a position has: longitude and latitude, and an altitude if it has one.
-_POSITION = frozenset({2, 3})
+_POSITION: Final = frozenset({2, 3})
 #: The furthest a longitude and a latitude reach from zero, in degrees.
-_LONGITUDE = 180.0
-_LATITUDE = 90.0
+_LONGITUDE: Final = 180.0
+_LATITUDE: Final = 90.0
 #: How many numbers a box has: its west, south, east, and north.
-_BOX = 4
+_BOX: Final = 4
 #: The least and the most a point's accuracy may be, in metres: a reading less sure than this says nothing of a place.
-_LEAST_ACCURACY = 1
-MAX_ACCURACY = 50_000
+_LEAST_ACCURACY: Final = 1
+MAX_ACCURACY: Final = 50_000
 #: The earth's mean radius, in metres, as a feature's move is measured on it.
-_EARTH = 6_371_008.8
+_EARTH: Final = 6_371_008.8
 #: The eight ways a feature moves, clockwise from north, as a change says it.
-_TOWARD = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
+_TOWARD: Final = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
 #: How many features' labels the map's description for a screen reader names, before "and more".
-_NAMED = 10
+_NAMED: Final = 10
 #: The basemap's credit, under the map, as the house style's guide has it.
-_CREDIT = "Basemap: Natural Earth; streets © OpenStreetMap contributors."
+_CREDIT: Final = "Basemap: Natural Earth; streets © OpenStreetMap contributors."
 
 type Value = StrictStr | StrictInt | StrictFloat | StrictBool
 
@@ -231,9 +231,9 @@ class Place:
 
 
 #: The one layer a GeoJSON version has, as a feature's place names it.
-LAYER = "data"
+LAYER: Final = "data"
 #: The property the page gives each feature for the kit: its id, as a place names it.
-PLACE_ID = "louvre:id"
+PLACE_ID: Final = "louvre:id"
 
 
 @dataclass(frozen=True)
@@ -643,7 +643,7 @@ def _ramped(features: Sequence[Mapping[str, object]], look: Look) -> Iterator[fl
 
 
 def _key(features: Sequence[Mapping[str, object]], look: Look) -> str:
-    spans = []
+    spans: list[str] = []
     if look.key is not None:
         spans.append(f'<span class="l-focus">{html.escape(look.key.focus)}</span>')
         if look.key.rest:

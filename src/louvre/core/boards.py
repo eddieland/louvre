@@ -16,6 +16,7 @@ import secrets
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Final
 
 from louvre.core.store import (
     MAX_TITLE,
@@ -29,19 +30,19 @@ from louvre.core.store import (
 )
 
 #: The space between a published board's frames, in CSS pixels: wide enough for a frame's label above it.
-GAP = 160
+GAP: Final = 160
 #: The most frames a published board holds: no more artifacts than a page of the store's list, which finds them.
-MAX_FRAMES = 48
+MAX_FRAMES: Final = 48
 #: The most characters of a frame's label.
-MAX_LABEL = 60
+MAX_LABEL: Final = 60
 #: The narrowest and the widest a frame is shown, and the shortest and the tallest, in CSS pixels: a small phone's
 #: screen to a wide desktop's, and a page's height scrolled to several screens.
-MIN_WIDTH = 280
-MAX_WIDTH = 3840
-MIN_HEIGHT = 280
-MAX_HEIGHT = 8000
+MIN_WIDTH: Final = 280
+MAX_WIDTH: Final = 3840
+MIN_HEIGHT: Final = 280
+MAX_HEIGHT: Final = 8000
 #: The most boards a list holds: the newest.
-LIST_MOST = 50
+LIST_MOST: Final = 50
 
 
 @dataclass(frozen=True)

@@ -16,18 +16,18 @@ from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import assert_never
+from typing import Final, assert_never
 
 from louvre.personal.home import PersonalError
 
 #: The name the MCP server goes by in each agent's configuration.
-SERVER = "louvre"
+SERVER: Final = "louvre"
 #: Finds a program on PATH, as `shutil.which` does.
 type Which = Callable[[str], str | None]
 
-# This file is louvre/personal/agents.py; bundled files sit beside the top-level package, as the built UI does.
-_PACKAGE = Path(__file__).resolve().parent.parent
-_SKILLS = (_PACKAGE / "_data" / "skills", _PACKAGE.parent.parent / "skills")
+#: This file is louvre/personal/agents.py; bundled files sit beside the top-level package, as the built UI does.
+_PACKAGE: Final = Path(__file__).resolve().parent.parent
+_SKILLS: Final = (_PACKAGE / "_data" / "skills", _PACKAGE.parent.parent / "skills")
 
 
 class Agent(StrEnum):

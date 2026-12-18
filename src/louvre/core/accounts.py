@@ -8,27 +8,28 @@ for every call made with it: an agent's comment is `kind: agent`, on its person'
 import hashlib
 import re
 import secrets
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Final
 
 from louvre.core.db import Connection
 from louvre.core.store import Author, Permission, Scope, Via
 
 #: How long a session lasts after sign-in.
-SESSION_DAYS = 30
+SESSION_DAYS: Final = 30
 #: How old a token's last use may be before a call notes it again. An agent calls many times a minute; noting each call
 #: would make every read a write, and line an agent's parallel calls up on its token's row.
-USE_NOTED_EVERY = timedelta(minutes=1)
+USE_NOTED_EVERY: Final = timedelta(minutes=1)
 #: How a token's secret starts, so one is recognized in a config file or a leak scan.
-TOKEN_PREFIX = "lvt_"  # noqa: S105  (a prefix, not a secret)
+TOKEN_PREFIX: Final = "lvt_"  # noqa: S105  (a prefix, not a secret)
 #: A namespace: lowercase words joined by `.`, `-`, `_`, or `/`, such as `canopy/eddie`.
-NAMESPACE = re.compile(r"^[a-z0-9](?:[a-z0-9._/-]{0,62}[a-z0-9])?$")
+NAMESPACE: Final = re.compile(r"^[a-z0-9](?:[a-z0-9._/-]{0,62}[a-z0-9])?$")
 #: An agent's name, as its comments show it.
-AGENT_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9])?$")
+AGENT_NAME: Final = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9])?$")
 #: What a signed-in person may do: read every namespace, and comment on the web.
-PERSON_PERMISSIONS = frozenset({Permission.READ, Permission.COMMENT})
+PERSON_PERMISSIONS: Final = frozenset({Permission.READ, Permission.COMMENT})
 
 
 @dataclass(frozen=True)
@@ -246,11 +247,11 @@ def _list(value: object) -> list[object]:
     return [*value] if isinstance(value, list) else []
 
 
-def _account(row: dict[str, object]) -> Account:
+def _account(row: Mapping[str, object]) -> Account:
     return Account(str(row["id"]), str(row["login"]), str(row["display_name"]))
 
 
-def _token(row: dict[str, object]) -> Token:
+def _token(row: Mapping[str, object]) -> Token:
     def when(value: object) -> datetime | None:
         return value if isinstance(value, datetime) else None
 

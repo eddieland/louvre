@@ -8,11 +8,12 @@ they reach Vercel.
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
-# This file is louvre/core/explorations.py; bundled files sit beside the top-level package.
-_PACKAGE = Path(__file__).resolve().parent.parent
-_CANDIDATES = (_PACKAGE / "_data" / "explorations", _PACKAGE.parent.parent / "docs" / "ui-explorations")
-_TITLE = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+#: This file is louvre/core/explorations.py; bundled files sit beside the top-level package.
+_PACKAGE: Final = Path(__file__).resolve().parent.parent
+_CANDIDATES: Final = (_PACKAGE / "_data" / "explorations", _PACKAGE.parent.parent / "docs" / "ui-explorations")
+_TITLE: Final = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 
 
 @dataclass(frozen=True)

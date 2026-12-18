@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from typing import Final
 
 import pytest
 
@@ -12,9 +13,9 @@ from louvre.core.text import Anchor
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A report with a passage for each fix it proposes.
-REPORT = "<h1>Checkout</h1><p>Batch the tax quote.</p><p>Warm the pool.</p><p>Move the fraud check.</p>"
+REPORT: Final = "<h1>Checkout</h1><p>Batch the tax quote.</p><p>Warm the pool.</p><p>Move the fraud check.</p>"
 #: The options of the question asked on it: two on their passages, one on none.
-OPTIONS = (
+OPTIONS: Final = (
     Option("Batch the tax quote", "A day's work.", Anchor.of("Batch the tax quote.")),
     Option("Warm the pool", anchor=Anchor.of("Warm the pool.")),
     Option("Neither yet"),

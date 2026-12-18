@@ -17,7 +17,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from importlib.metadata import version
 from importlib.resources import files
-from typing import Any
+from typing import Any, Final
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -38,24 +38,24 @@ from louvre.web.caller import Conn, Database, Reader
 from louvre.web.settings import Settings
 
 #: Where Louvre's own server-made pages live, beside this module.
-PAGES = files("louvre.web") / "pages"
+PAGES: Final = files("louvre.web") / "pages"
 #: A version's file's own policy, opened alone: a sandbox, so an SVG runs no script, and nothing it may load.
-FILE_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+FILE_POLICY: Final = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
 #: The explorations' pages: their own files only, and fonts from Google, as the design study was made. Framed only by
 #: Louvre, as the design study's board frames them.
-PAGE_POLICY = (
+PAGE_POLICY: Final = (
     "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; frame-src 'self'; frame-ancestors 'self'"
 )
 #: The web UI's pages: its own scripts, styles, and fonts only, and artifacts only in a frame from Louvre itself.
-APP_POLICY = (
+APP_POLICY: Final = (
     "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; "
     "frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 )
 #: The header a write must carry, and its value.
-WRITE_HEADER = ("x-louvre", "1")
+WRITE_HEADER: Final = ("x-louvre", "1")
 #: The status each refusal is answered with.
-STATUS = {
+STATUS: Final = {
     Code.NOT_FOUND: 404,
     Code.OUT_OF_SCOPE: 403,
     Code.TOO_LONG: 413,
@@ -65,11 +65,11 @@ STATUS = {
     Code.CLOSED: 409,
 }
 #: The names a personal instance answers to: this machine's own, and no other.
-LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+LOCAL_HOSTS: Final = frozenset({"127.0.0.1", "localhost", "::1"})
 #: Headers every response carries: no guessing a type, and no referrer leaving with a link out of an artifact.
-_NO_SNIFF = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+_NO_SNIFF: Final = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 #: Paths the web UI never answers, so a mistyped API route is a 404, not the UI's page.
-_NOT_UI = ("api/", "auth/", "content/", "mcp", "directions", "style/", "kit/")
+_NOT_UI: Final = ("api/", "auth/", "content/", "mcp", "directions", "style/", "kit/")
 
 
 def create(settings: Settings | None = None) -> FastAPI:

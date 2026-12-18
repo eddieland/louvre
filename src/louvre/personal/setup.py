@@ -10,6 +10,7 @@ import time
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Final
 
 from louvre.core import accounts, db
 from louvre.core.accounts import Account
@@ -20,9 +21,9 @@ from louvre.personal.agents import Agent
 from louvre.personal.home import Config, Home, PersonalError
 
 #: How long the daemon may take to answer after it is started, in seconds: Postgres's first start is in it.
-START_DEADLINE = 90.0
+START_DEADLINE: Final = 90.0
 #: How many of the log's last lines a failed start shows.
-LOG_TAIL = 12
+LOG_TAIL: Final = 12
 
 #: Says what a step is doing now, for a spinner to show.
 type Say = Callable[[str], None]

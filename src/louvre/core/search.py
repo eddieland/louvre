@@ -12,23 +12,23 @@ so a passage Louvre quotes is one the database found.
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Self
+from typing import Final, Self
 
 from louvre.core.db import Connection
 
 #: The most characters a query may hold, and the most words.
-MAX_QUERY = 200
-MAX_WORDS = 8
+MAX_QUERY: Final = 200
+MAX_WORDS: Final = 8
 #: The most passages and comments quoted of each artifact found.
-QUOTED = 3
+QUOTED: Final = 3
 #: How many characters a passage quotes on either side of the words it was found by, and a comment.
-AROUND = 70
-AROUND_COMMENT = 160
+AROUND: Final = 70
+AROUND_COMMENT: Final = 160
 #: What stands for words a quote leaves out at either end.
-ELLIPSIS = "\N{HORIZONTAL ELLIPSIS}"
+ELLIPSIS: Final = "\N{HORIZONTAL ELLIPSIS}"
 
 #: What parts words.
-_SPACE = re.compile(r"\s+")
+_SPACE: Final = re.compile(r"\s+")
 #: A run of a quote: its text, and `hit` when it is a word the query found.
 type Run = dict[str, object]
 
@@ -108,7 +108,7 @@ class Query:
 
 
 #: A query of no words, which every artifact answers.
-EVERYTHING = Query(())
+EVERYTHING: Final = Query(())
 
 
 def found(conn: Connection, artifact_ids: Sequence[str], query: Query) -> dict[str, dict[str, object]]:

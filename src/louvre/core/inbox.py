@@ -14,23 +14,24 @@ version opened, or an older `seq`, leaves what was read as it was.
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from typing import Final
 
 from louvre.core.db import Connection, limited
 from louvre.core.store import Row, iso
 
 #: The most artifacts an inbox lists, the newest news first, and the most of each one's news it quotes.
-MOST = 50
-QUOTED = 3
+MOST: Final = 50
+QUOTED: Final = 3
 #: The changes that are news.
-NEWS = ("comment_created", "thread_resolved", "thread_reopened")
+NEWS: Final = ("comment_created", "thread_resolved", "thread_reopened")
 #: The artifacts a person takes part in: theirs, and those they or their agents commented on. `%(me)s` is the person.
-_MINE = (
+_MINE: Final = (
     "SELECT a.id FROM artifacts a WHERE a.owner_id = %(me)s AND a.deleted_at IS NULL"
     " UNION SELECT t.artifact_id FROM comments c JOIN threads t ON t.id = c.thread_id"
     " JOIN authors w ON w.id = c.author_id WHERE c.author_id = %(me)s OR w.on_behalf_of = %(me)s"
 )
 #: The changes on those artifacts the person has not read, by others: `artifact_id`, and the change's columns.
-_NEWS = (
+_NEWS: Final = (
     "SELECT t.artifact_id, ch.seq, ch.kind, ch.at, ch.thread_id, ch.comment_id, ch.author_id"
     " FROM mine m JOIN threads t ON t.artifact_id = m.id JOIN changes ch ON ch.thread_id = t.id"
     " LEFT JOIN reads r ON r.account_id = %(me)s AND r.artifact_id = m.id"

@@ -2,14 +2,15 @@
 
 import re
 from pathlib import Path
+from typing import Final
 
 from louvre.core import style
 from louvre.mcp.tools import TOOLS
 
 #: The repository's root in a checkout.
-ROOT = Path(__file__).resolve().parents[2]
+ROOT: Final = Path(__file__).resolve().parents[2]
 #: The skill for building artifacts.
-ARTIFACTS = ROOT / "skills" / "louvre-artifacts" / "SKILL.md"
+ARTIFACTS: Final = ROOT / "skills" / "louvre-artifacts" / "SKILL.md"
 
 
 def test_the_artifacts_skill_names_only_tools_louvre_serves() -> None:

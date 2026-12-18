@@ -11,15 +11,17 @@ session (REQUIREMENTS L7). A link goes only to the web, an address, or a path of
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Self
+from typing import Final, Self
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
 #: Inline Markdown only, with no raw HTML: what looks like a tag, a heading, or a list is shown as its text.
-_MARKDOWN = MarkdownIt("zero", {"html": False}).enable(["emphasis", "link", "backticks", "escape", "entity", "newline"])
+_MARKDOWN: Final = MarkdownIt("zero", {"html": False}).enable(
+    ["emphasis", "link", "backticks", "escape", "entity", "newline"],
+)
 #: The schemes a link may take; any other link is shown as its text alone. A path of Louvre's own is allowed beside.
-_SCHEMES = ("https://", "http://", "mailto:")
+_SCHEMES: Final = ("https://", "http://", "mailto:")
 
 #: One run of text, as the page draws it: its `text`, with `href` for a link, and `strong`, `em`, or `code` when set.
 type Run = dict[str, str | bool]

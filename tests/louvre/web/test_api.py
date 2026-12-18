@@ -1,6 +1,7 @@
 """The web UI's API: what a person reads and writes, held to who they are."""
 
 import json
+from typing import Final
 from unittest import mock
 
 import pytest
@@ -18,9 +19,9 @@ from louvre.web.site import Site
 from tests.conftest import BASE_URL, WRITES, MakeAgent, MakeWeb, lock_held, sign_in
 
 #: The query that lists the demo's namespace, which a list leaves out unless it names it.
-DEMO = {"namespace": "demo"}
+DEMO: Final = {"namespace": "demo"}
 #: A report, and the passage a thread is on.
-REPORT = "<h1>Report</h1><p>We will retry the fraud check twice before declining.</p>"
+REPORT: Final = "<h1>Report</h1><p>We will retry the fraud check twice before declining.</p>"
 
 
 @pytest.fixture

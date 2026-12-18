@@ -3,13 +3,14 @@
 import ast
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Final
 
 #: The repository's root in a checkout.
-ROOT = Path(__file__).resolve().parents[2]
+ROOT: Final = Path(__file__).resolve().parents[2]
 #: The package's source.
-PACKAGE = ROOT / "src" / "louvre"
+PACKAGE: Final = ROOT / "src" / "louvre"
 #: The one subpackage that may import click.
-CLI = PACKAGE / "cli"
+CLI: Final = PACKAGE / "cli"
 
 
 def test_only_the_cli_imports_click() -> None:

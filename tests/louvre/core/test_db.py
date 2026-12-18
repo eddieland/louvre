@@ -1,5 +1,6 @@
 import re
 from pathlib import Path
+from typing import Final
 from unittest import mock
 
 import psycopg
@@ -9,9 +10,9 @@ from louvre.core import db
 from tests.conftest import lock_held
 
 #: A lock the tests hold.
-KEY = 0x7E_57
+KEY: Final = 0x7E_57
 #: A session's advisory lock or unlock, which a pooler in transaction mode can leave held (D013).
-SESSION_LOCK = re.compile(r"pg_(?:try_)?advisory_(?:un)?lock(?:_shared)?\(")
+SESSION_LOCK: Final = re.compile(r"pg_(?:try_)?advisory_(?:un)?lock(?:_shared)?\(")
 
 
 def test_the_url_comes_from_either_variable_the_first_set_winning() -> None:

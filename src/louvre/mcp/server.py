@@ -12,7 +12,7 @@ import logging
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from importlib import metadata
-from typing import Any
+from typing import Any, Final
 
 import anyio
 import mcp_types as types
@@ -30,9 +30,9 @@ from louvre.mcp import style
 from louvre.mcp.tools import TOOLS, Tool
 
 #: The server's name, as `initialize` gives it.
-NAME = "louvre"
+NAME: Final = "louvre"
 #: What a client is told the server is for, when it connects: many put it in their model's instructions.
-INSTRUCTIONS = (
+INSTRUCTIONS: Final = (
     "Louvre hosts artifacts, pages people read and comment on: publish one with artifact_publish, read its threads "
     "with thread_list, and answer with comment_reply. When people must choose (a direction, whether to ship), ask "
     "them with decision_create, which they answer on the artifact's page by choosing, and read what they chose with "

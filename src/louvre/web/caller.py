@@ -9,7 +9,7 @@ demo seeded, the first time this process opens it.
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Annotated
+from typing import Annotated, Final
 
 from fastapi import Depends, HTTPException, Request
 
@@ -19,9 +19,9 @@ from louvre.core.store import Store
 from louvre.web.settings import Settings
 
 #: The cookie a session's secret is kept in.
-SESSION_COOKIE = "louvre_session"
+SESSION_COOKIE: Final = "louvre_session"
 #: What a request that needs the database is told when none is named.
-NOT_CONFIGURED = "No database is configured: set DATABASE_URL (docs/DEPLOY.md)."
+NOT_CONFIGURED: Final = "No database is configured: set DATABASE_URL (docs/DEPLOY.md)."
 
 
 class Database:

@@ -1,16 +1,20 @@
 import json
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Final
 
 import pytest
 
 from louvre.core.text import Anchor, collapse, locate, visible_text
 
 #: The cases louvre.core.text and the bridge both answer (ui/src/bridge/text.test.ts reads the same file).
-CASES = json.loads((Path(__file__).parents[2] / "fixtures" / "anchors.json").read_text(encoding="utf-8"))["cases"]
+CASES: Final = json.loads((Path(__file__).parents[2] / "fixtures" / "anchors.json").read_text(encoding="utf-8"))[
+    "cases"
+]
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
-def test_the_shared_cases(case: dict[str, object]) -> None:
+def test_the_shared_cases(case: Mapping[str, object]) -> None:
     html = case["html"]
     assert isinstance(html, list)
     text = visible_text("".join(str(line) for line in html))

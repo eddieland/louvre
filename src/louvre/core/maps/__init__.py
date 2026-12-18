@@ -19,35 +19,36 @@ import re
 from collections.abc import Mapping, Sequence
 from importlib.resources import files
 from importlib.resources.abc import Traversable
+from typing import Final
 
 #: Where Louvre serves every version of the kit, each under its name.
-ROOT = "/kit/"
+ROOT: Final = "/kit/"
 #: The kit's name and version, as a page names it: the version a new page loads.
-VERSION = "louvre-map-1"
+VERSION: Final = "louvre-map-1"
 #: Where Louvre serves the current kit: a page loads `map.js` from here.
-PATH = f"{ROOT}{VERSION}/"
+PATH: Final = f"{ROOT}{VERSION}/"
 
-_ROOT = files(__name__)
+_ROOT: Final = files(__name__)
 #: The prefix of every version's name, before its number.
-_PREFIX = "louvre-map-"
+_PREFIX: Final = "louvre-map-"
 #: Every version of the kit, in order, the current one among them: each directory beside this module named for one.
-VERSIONS: Sequence[str] = sorted(
+VERSIONS: Final[Sequence[str]] = sorted(
     (d.name for d in _ROOT.iterdir() if d.is_dir() and d.name.startswith(_PREFIX)),
     key=lambda name: int(name.removeprefix(_PREFIX)),
 )
 #: Where `kit.js` takes MapLibre's stylesheet, as a JavaScript string.
-_SLOT = '/* maplibre-gl.css */ ""'
+_SLOT: Final = '/* maplibre-gl.css */ ""'
 #: Each kind of file the kit serves, by its suffix, and its media type.
-_TYPES: Mapping[str, str] = {
+_TYPES: Final[Mapping[str, str]] = {
     ".js": "text/javascript",
     ".json": "application/json",
     ".pbf": "application/x-protobuf",
     ".txt": "text/plain",
 }
 #: A range of a font's glyphs, as MapLibre asks for one: 256 code points from a multiple of 256.
-_GLYPHS = re.compile(r"glyphs/(?P<font>[^/]+)/(?P<start>\d+)-(?P<end>\d+)\.pbf")
+_GLYPHS: Final = re.compile(r"glyphs/(?P<font>[^/]+)/(?P<start>\d+)-(?P<end>\d+)\.pbf")
 #: The range of glyphs every font the kit carries has.
-_FIRST_RANGE = "0-255.pbf"
+_FIRST_RANGE: Final = "0-255.pbf"
 
 
 def served(version: str, path: str) -> tuple[str, bytes] | None:
@@ -128,6 +129,6 @@ def _file(version: str, name: str) -> Traversable:
 
 
 #: Every version's files, by version and path under the version's: each one's media type and bytes.
-KITS: Mapping[str, Mapping[str, tuple[str, bytes]]] = _read_all()
+KITS: Final[Mapping[str, Mapping[str, tuple[str, bytes]]]] = _read_all()
 #: The current kit's files, by path under `PATH`.
-FILES = KITS[VERSION]
+FILES: Final = KITS[VERSION]

@@ -13,7 +13,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from enum import StrEnum
 from html.parser import HTMLParser
-from typing import override
+from typing import Final, override
 
 from louvre.core import maps
 from louvre.core.style import CSS, FONTS_PATH, STARTERS
@@ -81,57 +81,57 @@ class Finding:
 
 
 #: The widest a box may be set, in CSS pixels: a small phone's screen.
-PHONE = 360
+PHONE: Final = 360
 #: The most of the markup a finding quotes.
-EXCERPT = 80
+EXCERPT: Final = 80
 #: Attributes whose value is fetched, on any element.
-_FETCHED = frozenset({"src", "srcset", "poster", "data", "background", "xlink:href"})
+_FETCHED: Final = frozenset({"src", "srcset", "poster", "data", "background", "xlink:href"})
 #: Elements the policy loads from nowhere, inline or not at all: a script, a stylesheet, a frame, and a page's base.
-_NEVER_LOADED = frozenset({"script", "link", "iframe", "frame", "object", "embed", "base"})
+_NEVER_LOADED: Final = frozenset({"script", "link", "iframe", "frame", "object", "embed", "base"})
 #: Elements whose `href` is fetched; a link's (`a`, `area`) is followed only when a reader clicks it.
-_FETCHED_HREF = frozenset({"link", "image", "use", "feimage", "base"})
+_FETCHED_HREF: Final = frozenset({"link", "image", "use", "feimage", "base"})
 #: Scripts' ways out of the sandbox, which it refuses: a fetch from elsewhere than the page's own files, a socket, a
 #: stream, and a beacon. A fetch of a relative path reads one of the page's files.
-_NETWORK_API = re.compile(
+_NETWORK_API: Final = re.compile(
     r"\bfetch\s*\(\s*['\"`](?:[a-z][a-z0-9+.-]*:|/)|\b(?:WebSocket|EventSource|navigator\.sendBeacon)\b",
     re.IGNORECASE,
 )
-_STORAGE_API = re.compile(r"\b(localStorage|sessionStorage|indexedDB|document\.cookie)\b")
+_STORAGE_API: Final = re.compile(r"\b(localStorage|sessionStorage|indexedDB|document\.cookie)\b")
 #: In CSS: a URL, and an import, which loads a stylesheet from elsewhere.
-_CSS_URL = re.compile(r"url\(\s*['\"]?([^'\")]*)['\"]?\s*\)", re.IGNORECASE)
-_CSS_IMPORT = re.compile(r"@import\b[^;]*", re.IGNORECASE)
+_CSS_URL: Final = re.compile(r"url\(\s*['\"]?([^'\")]*)['\"]?\s*\)", re.IGNORECASE)
+_CSS_IMPORT: Final = re.compile(r"@import\b[^;]*", re.IGNORECASE)
 #: A URL's scheme, as `https:` or `mailto:`, and the schemes that load from the page itself.
-_SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:", re.IGNORECASE)
-_INLINE = ("data:", "blob:")
+_SCHEME: Final = re.compile(r"[a-z][a-z0-9+.-]*:", re.IGNORECASE)
+_INLINE: Final = ("data:", "blob:")
 #: In CSS: a width, or a minimum width, in pixels.
-_CSS_WIDTH = re.compile(r"(?<![-\w])(?:min-)?width\s*:\s*(\d+(?:\.\d+)?)px", re.IGNORECASE)
+_CSS_WIDTH: Final = re.compile(r"(?<![-\w])(?:min-)?width\s*:\s*(\d+(?:\.\d+)?)px", re.IGNORECASE)
 #: A color written out, rather than one of the style's custom properties.
-_FIXED_COLOR = re.compile(r"#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(", re.IGNORECASE)
+_FIXED_COLOR: Final = re.compile(r"#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(", re.IGNORECASE)
 #: SVG attributes that take a color.
-_COLOR_ATTRIBUTES = frozenset({"fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"})
+_COLOR_ATTRIBUTES: Final = frozenset({"fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"})
 #: Where Louvre serves a map kit, of any version; the script a new page loads, the current kit's; and every version's,
 #: which a page written with an earlier one still loads.
-_KITS = maps.ROOT
-_KIT_SCRIPT = f"{maps.PATH}map.js"
-_KIT_SCRIPTS = frozenset(f"{maps.ROOT}{version}/map.js" for version in maps.VERSIONS)
+_KITS: Final = maps.ROOT
+_KIT_SCRIPT: Final = f"{maps.PATH}map.js"
+_KIT_SCRIPTS: Final = frozenset(f"{maps.ROOT}{version}/map.js" for version in maps.VERSIONS)
 #: A map a script draws with the kit.
-_DRAW = re.compile(r"\bLouvreMap\s*\.\s*draw\s*\(")
+_DRAW: Final = re.compile(r"\bLouvreMap\s*\.\s*draw\s*\(")
 #: The most maps a page should draw: each holds a WebGL context, of which a phone keeps few, and the kit keeps one
 #: drawn at a time on a phone.
-MAX_MAPS = 1
+MAX_MAPS: Final = 1
 #: The most coordinates a page's scripts should give its maps inline, beyond which a phone draws them slowly.
-MAX_COORDINATES = 20_000
+MAX_COORDINATES: Final = 20_000
 #: A coordinate, longitude and latitude, as GeoJSON writes one.
-_COORDINATE = re.compile(r"\[\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*\]")
+_COORDINATE: Final = re.compile(r"\[\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*\]")
 #: Whose basemap the kit draws, which a page with a map credits in its words: Natural Earth's, and OpenStreetMap's
 #: streets, whose license asks for it.
-BASEMAP_CREDITS = ("Natural Earth", "OpenStreetMap")
+BASEMAP_CREDITS: Final = ("Natural Earth", "OpenStreetMap")
 #: The credit a page gives them, as the guide has it.
-BASEMAP_CREDIT = "Basemap: Natural Earth; streets © OpenStreetMap contributors."
+BASEMAP_CREDIT: Final = "Basemap: Natural Earth; streets © OpenStreetMap contributors."
 #: A string in a script, which may name one of the page's files, as the kit's `data: "places.json"` does.
-_QUOTED = re.compile(r"""(['"`])([^'"`\s]+)\1""")
+_QUOTED: Final = re.compile(r"""(['"`])([^'"`\s]+)\1""")
 #: The shortest run of a starter page's words that counts as left in: shorter ones, such as "Done", are any page's.
-_PLACEHOLDER_LENGTH = 16
+_PLACEHOLDER_LENGTH: Final = 16
 
 
 def check(page: str, files: AbstractSet[str] = frozenset()) -> list[Finding]:

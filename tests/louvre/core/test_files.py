@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable
+from typing import Final
 
 import pytest
 
@@ -12,14 +13,14 @@ from louvre.core.store import Code, Refused, Store
 from tests.conftest import MakeAgent
 
 #: The smallest PNG: one transparent pixel.
-PIXEL = bytes.fromhex(
+PIXEL: Final = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082",
 )
 #: A page that names its files.
-PAGE = '<h1>p95</h1><img src="p95.png" alt="p95 by day"><a href="data/regions.csv">The data</a>'
+PAGE: Final = '<h1>p95</h1><img src="p95.png" alt="p95 by day"><a href="data/regions.csv">The data</a>'
 #: Its files.
-FILES = (File("p95.png", Type.PNG, PIXEL), File("data/regions.csv", Type.CSV, b"region,p95\nus-east,410\n"))
+FILES: Final = (File("p95.png", Type.PNG, PIXEL), File("data/regions.csv", Type.CSV, b"region,p95\nus-east,410\n"))
 
 
 def refused(code: Code, call: Callable[[], object]) -> None:

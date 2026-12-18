@@ -24,6 +24,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from importlib.resources import files
+from typing import Final
 
 from louvre.core import explorations, style
 from louvre.core.accounts import Account, person_scope, upsert_account
@@ -36,30 +37,30 @@ from louvre.core.store import Author, Permission, Scope, Store, Via
 from louvre.core.text import Anchor
 
 #: The namespace the demo publishes in.
-NAMESPACE = "demo"
+NAMESPACE: Final = "demo"
 #: The demo's people, by login.
-PEOPLE = {
+PEOPLE: Final = {
     "ana": Account("demo:ana", "ana", "Ana Ruiz"),
     "sam": Account("demo:sam", "sam", "Sam Okafor"),
     "raj": Account("demo:raj", "raj", "Raj Patel"),
 }
 #: The agent's questions, as each is asked once.
-_FIXES = "Which fix ships first?"
-_SHIP = "Ship these notes with Thursday's release?"
-_CREW = "Which pole does tonight's crew fix first?"
+_FIXES: Final = "Which fix ships first?"
+_SHIP: Final = "Ship these notes with Thursday's release?"
+_CREW: Final = "Which pole does tonight's crew fix first?"
 #: The lock seeding takes: neither the migrations' nor the store's writes', which seeding itself takes.
-SEED_LOCK = MIGRATE_LOCK + 2
+SEED_LOCK: Final = MIGRATE_LOCK + 2
 #: The design study the board shows, and its directions, by file name, with the title each is published under.
-STUDY = "2026-10-23-directions"
-DIRECTIONS = {"gallery": "Direction: Gallery", "studio": "Direction: Studio", "margins": "Direction: Margins"}
+STUDY: Final = "2026-10-23-directions"
+DIRECTIONS: Final = {"gallery": "Direction: Gallery", "studio": "Direction: Studio", "margins": "Direction: Margins"}
 #: The origin the study's artifacts carry; each adds `direction`, its file's name.
-STUDY_ORIGIN = {"canopy.ticket": "LOUVRE-M1"}
+STUDY_ORIGIN: Final = {"canopy.ticket": "LOUVRE-M1"}
 #: The screens each direction is shown at on the board, left to right: a name, a label, a width and a height in CSS
 #: pixels.
-SCREENS = (("laptop", "Laptop, 1440", 1440, 900), ("phone", "Phone, 390", 390, 844))
+SCREENS: Final = (("laptop", "Laptop, 1440", 1440, 900), ("phone", "Phone, 390", 390, 844))
 #: The demo's one board: the design study, a row a direction, its laptop beside its phone: a shape a phone's screen
 #: and a laptop's both fit at a readable size.
-BOARD = Board(
+BOARD: Final = Board(
     id="design-study",
     title="Design study, 2026-10-23",
     namespace=NAMESPACE,
@@ -79,22 +80,22 @@ BOARD = Board(
 )
 #: canopy's studies, by their directory in canopy/, and the origin each one's artifacts carry; each adds `page`, its
 #: file's name.
-CANOPY_STYLE = "2026-10-08-style"
-CANOPY_STYLE_ORIGIN = {"canopy.repo": "canopy", "study": CANOPY_STYLE}
-CANOPY_STRUCTURE = "2026-10-19-structure"
-CANOPY_STRUCTURE_ORIGIN = {"canopy.repo": "canopy", "study": CANOPY_STRUCTURE}
+CANOPY_STYLE: Final = "2026-10-08-style"
+CANOPY_STYLE_ORIGIN: Final = {"canopy.repo": "canopy", "study": CANOPY_STYLE}
+CANOPY_STRUCTURE: Final = "2026-10-19-structure"
+CANOPY_STRUCTURE_ORIGIN: Final = {"canopy.repo": "canopy", "study": CANOPY_STRUCTURE}
 #: A frame of a canopy study's board: a page, its id the page's name, or a frame's id and the page it shows, for a
 #: page a board shows twice.
 type CanopyFrame = str | tuple[str, str]
 #: The style study's pages, a row a round: each drew the same Attention screen.
-CANOPY_STYLE_ROWS: Sequence[Sequence[CanopyFrame]] = (
+CANOPY_STYLE_ROWS: Final[Sequence[Sequence[CanopyFrame]]] = (
     ("0-today-instrument-panel", "a-terminal-ledger", "b-field-notes", "c-control-room", "d-calm-inbox"),
     ("e-ops-inbox-dark", "e-ops-inbox-light", "f-ledger-inbox-dark", "f-ledger-inbox-light"),
 )
 #: The structure study's pages: the app as it was, a row a direction of round three with its brief first, the
 #: comparison, then round four, Mailroom, as drawn and in canopy's own tokens. Its first three screens as drawn are
 #: Mailroom's in round three.
-CANOPY_STRUCTURE_ROWS: Sequence[Sequence[CanopyFrame]] = (
+CANOPY_STRUCTURE_ROWS: Final[Sequence[Sequence[CanopyFrame]]] = (
     ("today", "today-attention", "today-ticket", "today-run", "today-review", "today-memory"),
     *((d, f"{d}-inbox", f"{d}-ticket", f"{d}-run") for d in ("d1", "d2", "d3", "d4")),
     ("compare",),
@@ -140,26 +141,26 @@ def _frame(frame: CanopyFrame) -> tuple[str, str]:
     return (frame, frame) if isinstance(frame, str) else frame
 
 
-CANOPY_STYLE_BOARD = _canopy_board(
+CANOPY_STYLE_BOARD: Final = _canopy_board(
     "canopy-style",
     "canopy's style study, 2026-10-08",
     CANOPY_STYLE_ORIGIN,
     CANOPY_STYLE_ROWS,
 )
-CANOPY_STRUCTURE_BOARD = _canopy_board(
+CANOPY_STRUCTURE_BOARD: Final = _canopy_board(
     "canopy-structure",
     "canopy's structure study, 2026-10-19",
     CANOPY_STRUCTURE_ORIGIN,
     CANOPY_STRUCTURE_ROWS,
 )
 #: The demo's boards, in the order the catalogue lists them.
-BOARDS = (BOARD, CANOPY_STYLE_BOARD, CANOPY_STRUCTURE_BOARD)
+BOARDS: Final = (BOARD, CANOPY_STYLE_BOARD, CANOPY_STRUCTURE_BOARD)
 #: Where the demo's pages are kept.
-_FILES = files("louvre.core.demo")
+_FILES: Final = files("louvre.core.demo")
 #: A study page's links to Google's fonts, which an artifact's policy refuses: it loads nothing from the network.
-_FONT_LINK = re.compile(r"\s*<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>", re.IGNORECASE)
+_FONT_LINK: Final = re.compile(r"\s*<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>", re.IGNORECASE)
 #: A page's title, which a canopy study's artifact is published under.
-_TITLE = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+_TITLE: Final = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 
 
 def seed(conn: Connection, *, base_url: str = "") -> bool:
@@ -342,7 +343,7 @@ def _checkout(agent: Store, people: dict[str, Store]) -> None:
     agent.resolve(str(cache["thread_id"]), resolved=True)
 
 
-def _decisions(agent: Store, people: dict[str, Store]) -> bool:
+def _decisions(agent: Store, people: Mapping[str, Store]) -> bool:
     """Ask the agent's questions that it has not asked yet.
 
     Which of the report's fixes ships first, whether the notes ship, and which street pole a crew fixes first. Each

@@ -86,6 +86,9 @@ cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true 
 [dependency-groups]
 dev = [
     "actionlint-py>=1.7.12.25",
+    # Codemods that rewrite code to the conventions in AGENTS.md (`Final` constants, `#:` doc comments, general
+    # parameter types): `make fmt` applies them, `make lint` checks them.
+    "brash>=0.4.0",
     "editorconfig-checker>=3.11.1",
     # FastAPI's TestClient runs on it: the web app's tests call it in process.
     "httpx2>=2.13.1",

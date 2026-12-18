@@ -18,6 +18,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Final
 
 from louvre.core import geodata
 from louvre.core.store import (
@@ -36,17 +37,17 @@ from louvre.core.store import (
 from louvre.core.text import Anchor, locate
 
 #: The most characters of a question, an option's label, and its detail.
-MAX_QUESTION = 500
-MAX_LABEL = 120
-MAX_DETAIL = 500
+MAX_QUESTION: Final = 500
+MAX_LABEL: Final = 120
+MAX_DETAIL: Final = 500
 #: How many options a decision has, at least and at most.
-MIN_OPTIONS = 2
-MAX_OPTIONS = 12
+MIN_OPTIONS: Final = 2
+MAX_OPTIONS: Final = 12
 #: The most people a decision asks, and the most characters of a login.
-MAX_ASKED = 20
-MAX_LOGIN = 64
+MAX_ASKED: Final = 20
+MAX_LOGIN: Final = 64
 #: The most decisions a list holds: the newest.
-LIST_MOST = 100
+LIST_MOST: Final = 100
 
 
 class Event(StrEnum):

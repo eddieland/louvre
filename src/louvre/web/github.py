@@ -7,17 +7,17 @@ the token. The account id is GitHub's numeric user id, which a renamed login kee
 import json
 import urllib.parse
 import urllib.request
-from typing import cast
+from typing import Final, cast
 
 from louvre.core.accounts import Account
 
 #: Where a person is sent to approve Louvre.
-AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
+AUTHORIZE_URL: Final = "https://github.com/login/oauth/authorize"
 #: Where a code is traded for a token, and where the token's person is read.
-TOKEN_URL = "https://github.com/login/oauth/access_token"  # noqa: S105  (a URL, not a secret)
-USER_URL = "https://api.github.com/user"
+TOKEN_URL: Final = "https://github.com/login/oauth/access_token"  # noqa: S105  (a URL, not a secret)
+USER_URL: Final = "https://api.github.com/user"
 #: How long either call may take, in seconds.
-TIMEOUT = 10
+TIMEOUT: Final = 10
 
 
 class SignInError(Exception):

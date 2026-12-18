@@ -18,11 +18,12 @@ each face's variable WOFF2 (Latin, from Fontsource) beside its Open Font License
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from importlib.resources import files
+from typing import Final
 
 #: The style's name and version, as a page that uses it names it: the version handed to agents.
-VERSION = "louvre-1"
+VERSION: Final = "louvre-1"
 #: Where Louvre serves the style's fonts, which its stylesheet's `@font-face` rules name.
-FONTS_PATH = f"/style/{VERSION}/fonts/"
+FONTS_PATH: Final = f"/style/{VERSION}/fonts/"
 
 
 class Kind(StrEnum):
@@ -38,19 +39,19 @@ class Kind(StrEnum):
     MAP = "map"
 
 
-_ROOT = files(__name__)
-_FILES = _ROOT / VERSION
+_ROOT: Final = files(__name__)
+_FILES: Final = _ROOT / VERSION
 #: Every version of the style, the current one among them: each directory beside this module named for one.
-VERSIONS: Sequence[str] = sorted(d.name for d in _ROOT.iterdir() if d.is_dir() and d.name.startswith("louvre-"))
+VERSIONS: Final[Sequence[str]] = sorted(d.name for d in _ROOT.iterdir() if d.is_dir() and d.name.startswith("louvre-"))
 #: Where a starter page's file puts the stylesheet.
-_SLOT = "/* style.css */\n"
+_SLOT: Final = "/* style.css */\n"
 
 #: The stylesheet. Every class it styles starts `l-`, and the page's root takes `class="louvre"`.
-CSS = (_FILES / "style.css").read_text(encoding="utf-8")
+CSS: Final = (_FILES / "style.css").read_text(encoding="utf-8")
 #: The guide to using it, for an agent: what `style_get` returns beside the stylesheet.
-RULES = (_FILES / "rules.md").read_text(encoding="utf-8")
+RULES: Final = (_FILES / "rules.md").read_text(encoding="utf-8")
 #: What each kind of artifact is for, as an agent choosing one reads it.
-KINDS: Mapping[Kind, str] = {
+KINDS: Final[Mapping[Kind, str]] = {
     Kind.REPORT: "Findings, with the numbers behind them: a measurement, an investigation, a weekly review.",
     Kind.DECISION: "A choice between options, side by side, and the one recommended: a design or a vendor to pick.",
     Kind.PLAN: "What will be done, in steps, with its risks and open questions: a proposal, a migration, a rollout.",
@@ -58,7 +59,7 @@ KINDS: Mapping[Kind, str] = {
 }
 #: Every version's fonts, by version and file name: the faces each version's stylesheet names, which Louvre serves at
 #: that version's path for as long as a page may name them.
-FONTS_BY_VERSION: Mapping[str, Mapping[str, bytes]] = {
+FONTS_BY_VERSION: Final[Mapping[str, Mapping[str, bytes]]] = {
     version: {
         f.name: f.read_bytes()
         for f in sorted((_ROOT / version / "fonts").iterdir(), key=lambda f: f.name)
@@ -67,10 +68,10 @@ FONTS_BY_VERSION: Mapping[str, Mapping[str, bytes]] = {
     for version in VERSIONS
 }
 #: The current style's fonts, by file name.
-FONTS = FONTS_BY_VERSION[VERSION]
+FONTS: Final = FONTS_BY_VERSION[VERSION]
 #: A page to start from, by kind: the stylesheet inlined, and the components that kind uses, their words saying what
 #: goes there.
-STARTERS: Mapping[Kind, str] = {
+STARTERS: Final[Mapping[Kind, str]] = {
     kind: (_FILES / f"{kind}.html").read_text(encoding="utf-8").replace(_SLOT, CSS, 1) for kind in Kind
 }
 

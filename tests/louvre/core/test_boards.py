@@ -1,5 +1,8 @@
 """Boards: an agent publishes one of its artifacts, and each frame finds its artifact through the reader's store."""
 
+from collections.abc import Iterable
+from typing import Final
+
 import pytest
 
 from louvre.core import accounts
@@ -10,9 +13,9 @@ from louvre.core.text import Anchor
 from tests.conftest import MakeAgent
 
 #: A page for a frame to show.
-PAGE = "<h1>Direction</h1><p>Serif type, and generous space.</p>"
+PAGE: Final = "<h1>Direction</h1><p>Serif type, and generous space.</p>"
 #: A board of two frames on one artifact, and one on an artifact nobody published.
-BOARD = Board(
+BOARD: Final = Board(
     id="study",
     title="Study",
     namespace="canopy/sam",
@@ -193,7 +196,7 @@ def test_a_board_out_of_bounds_is_refused(
     agent: MakeAgent,
     published: str,
     title: str,
-    rows: list[list[tuple[str, str, int, int]]],
+    rows: Iterable[list[tuple[str, str, int, int]]],
     code: Code,
 ) -> None:
     framed = [[Framed(published if a == "a" else a, label, w, h) for a, label, w, h in row] for row in rows]
