@@ -40,7 +40,9 @@ Restart the agent, and ask it to publish a page to Louvre.
 artifacts, to have something to look at), `--no-agents`, and `--database-url`, for a Postgres of your own in place of
 the one Louvre runs. Arguments to the script go to it: `... | sh -s -- --port 9000`. What you choose is kept for the
 next `louvre up`. To upgrade, run the script again. `LOUVRE_VERSION` picks a release by its tag, or `main` to build
-from source, which needs git and Node 22.12 or later.
+from source, which needs git and Node 22.12 or later. Where the Node on PATH is older or missing and you have
+[nvm](https://github.com/nvm-sh/nvm), the script takes the newest Node nvm has, or installs Node 22 with it, for the
+build alone: your shells keep the Node they had.
 
 Everything of the instance's is in one directory, `~/.local/share/louvre` (`LOUVRE_HOME` names another): its
 configuration, its Postgres and database, its logs, and the tokens it minted. To remove it all:
