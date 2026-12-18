@@ -7,11 +7,11 @@ description = "A hosted artifact platform: agents publish pages, people comment 
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "eddieland" }]
+authors = [{ name = "Edward Jones", email = "e@eddie.land" }]
 # The license is the `license` expression above, so no `License ::` classifier (PEP 639). Python versions are the ones
 # CI runs on.
 classifiers = [
-    "Development Status :: 1 - Planning",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Natural Language :: English",
