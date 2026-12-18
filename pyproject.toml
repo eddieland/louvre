@@ -1,7 +1,9 @@
 [project]
-name = "louvre"
+# Its name on PyPI, where `louvre` is another project's. The `louvre` command and package keep theirs.
+name = "eddieland-louvre"
 # From the latest v* tag (D004): a tag is the only place a release's version is written.
 dynamic = ["version"]
+description = "A hosted artifact platform: agents publish pages, people comment on them, agents read the comments."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -15,8 +17,6 @@ classifiers = [
     "Natural Language :: English",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
-    # Makes PyPI refuse an upload; louvre is not published there.
-    "Private :: Do Not Upload",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.12",
@@ -70,9 +70,10 @@ packages = ["src/louvre"]
 [tool.hatch.build.targets.wheel.hooks.custom]
 path = "hatch_build.py"
 
-# ui/ ships as source; its dependencies and build output are not part of it.
+# ui/ ships as source; its dependencies and build output are not part of it. Nor are the screenshots, most of its
+# size on PyPI, or rumdl's cache.
 [tool.hatch.build.targets.sdist]
-exclude = ["ui/node_modules", "ui/dist", "ui/coverage"]
+exclude = ["ui/node_modules", "ui/dist", "ui/coverage", "docs/screenshots", ".rumdl_cache"]
 
 # The preview deployment: Vercel installs louvre from uv.lock and serves this app. vercel.json deploys main only, and
 # vercel-ignore.sh skips a build when nothing the app serves changed since the last deploy.

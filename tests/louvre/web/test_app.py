@@ -2,13 +2,13 @@
 
 import re
 from collections.abc import Iterator
-from importlib.metadata import version
 from pathlib import Path
 from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
 
+from louvre import version
 from louvre.core import maps, style
 from louvre.core.maps.streets import Streets
 from louvre.web import ui
@@ -24,7 +24,7 @@ def client() -> Iterator[TestClient]:
 
 
 def test_health_names_the_version(client: TestClient) -> None:
-    assert client.get("/healthz").json() == {"status": "ok", "version": version("louvre")}
+    assert client.get("/healthz").json() == {"status": "ok", "version": version()}
 
 
 def test_directions_lists_each_exploration_page(client: TestClient) -> None:

@@ -4,9 +4,9 @@
 #   curl -LsSf https://raw.githubusercontent.com/eddieland/louvre/main/install.sh | sh
 #
 # It needs uv (https://docs.astral.sh/uv/), and installs nothing else of its own accord but a Node, with the user's own
-# nvm, when a build from source needs one: louvre, with uv, as a tool of the user's own; then it runs `louvre up`, which
-# starts Louvre as a service and connects Claude Code and OpenCode to it. Nothing needs root. Arguments go to
-# `louvre up`: `... | sh -s -- --port 9000`. Run it again to upgrade.
+# nvm, when a build from source needs one: louvre, from PyPI with uv, as a tool of the user's own; then it runs
+# `louvre up`, which starts Louvre as a service and connects Claude Code and OpenCode to it. Nothing needs root.
+# Arguments go to `louvre up`: `... | sh -s -- --port 9000`. Run it again to upgrade.
 #
 #   LOUVRE_VERSION  a release's tag, such as v0.2.0, or `main` to build from source (needs git, and Node 22.12+,
 #                   which nvm, where the user has it, provides) [default: the latest release]
@@ -17,6 +17,8 @@
 set -eu
 
 REPO="eddieland/louvre"
+# louvre's name on PyPI, where `louvre` is another project's.
+PACKAGE="eddieland-louvre"
 PYTHON="3.12"
 # The Node a build from source needs: ui/package.json's engines.
 NODE_MAJOR=22
@@ -54,6 +56,7 @@ require_uv() {
 
 install_louvre() {
     if [ -n "${LOUVRE_SOURCE:-}" ]; then
+        forget_old_name
         quietly "louvre" uv tool install --quiet --force --python "$PYTHON" "$LOUVRE_SOURCE"
         ok "louvre" "from $LOUVRE_SOURCE"
         return
@@ -70,8 +73,9 @@ install_louvre() {
     fi
     case "$version" in
         v*)
-            # A release's wheel carries the web UI built, so the machine needs no Node.
-            source="https://github.com/$REPO/releases/download/$version/louvre-${version#v}-py3-none-any.whl"
+            # From PyPI, where its wheel carries the web UI built, so the machine needs no Node. A release is on PyPI
+            # before it is on GitHub.
+            source="$PACKAGE==${version#v}"
             from="$version"
             ;;
         *)
@@ -81,8 +85,18 @@ install_louvre() {
             from="$version, built from source"
             ;;
     esac
-    quietly "louvre" uv tool install --quiet --force --python "$PYTHON" "$source"
+    forget_old_name
+    # Refreshed, so a release published since uv last asked PyPI is found.
+    quietly "louvre" uv tool install --quiet --force --refresh-package "$PACKAGE" --python "$PYTHON" "$source"
     ok "louvre" "$from"
+}
+
+# Before it was on PyPI, louvre was installed as a tool named `louvre`, which also has the `louvre` command. `louvre up`
+# moves its service to the new one.
+forget_old_name() {
+    if uv tool list 2>/dev/null | grep -q '^louvre '; then
+        quietly "louvre" uv tool uninstall louvre
+    fi
 }
 
 # Building from source builds the web UI, which needs Node (ui/package.json's engines). With nvm, a Node too old or

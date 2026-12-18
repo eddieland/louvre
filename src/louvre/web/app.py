@@ -15,7 +15,6 @@ import hashlib
 import html
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from importlib.metadata import version
 from importlib.resources import files
 from typing import Any, Final
 
@@ -28,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.routing import Route
 
+from louvre import version
 from louvre.core import accounts, db, explorations, maps, style
 from louvre.core import files as version_files
 from louvre.core.maps.streets import Streets
@@ -78,7 +78,7 @@ def create(settings: Settings | None = None) -> FastAPI:
     Returns:
         The ASGI app, which Vercel imports from `vercel_app.py` and `louvre serve` runs locally.
     """
-    app = FastAPI(title="Louvre", version=version("louvre"), docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Louvre", version=version(), docs_url=None, redoc_url=None, openapi_url=None)
     settings = settings or Settings.from_environ()
     app.state.database = Database(settings)
     app.state.streets = Streets(settings.streets)
@@ -121,7 +121,7 @@ def create(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz")
     def health() -> dict[str, str]:
         """Liveness, with the version deployed."""
-        return {"status": "ok", "version": version("louvre")}
+        return {"status": "ok", "version": version()}
 
     @app.get("/app", include_in_schema=False)
     @app.get("/app/{path:path}", include_in_schema=False)
