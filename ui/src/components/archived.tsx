@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { archivedQuery, useRestore } from '@/lib/api'
+import { ApiError, archivedQuery, useRestore } from '@/lib/api'
 import type { ArchivedArtifact } from '@/lib/api'
 import { ago, count } from '@/lib/format'
 
@@ -39,6 +39,12 @@ function Row({ artifact }: { artifact: ArchivedArtifact }) {
                     {artifact.latest_version > 1 ? ` · ${count(artifact.latest_version, 'version')}` : ''} &middot;
                     archived {ago(artifact.archived_at)}
                 </p>
+                {restore.error ? (
+                    <p className="font-ui text-xs text-accent">
+                        Not restored:{' '}
+                        {restore.error instanceof ApiError ? restore.error.message : 'try again in a moment.'}
+                    </p>
+                ) : null}
             </div>
             <button
                 type="button"
