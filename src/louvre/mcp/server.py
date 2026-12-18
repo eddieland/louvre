@@ -11,7 +11,6 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
-from importlib import metadata
 from typing import Any, Final
 
 import anyio
@@ -24,6 +23,7 @@ from mcp.shared.exceptions import MCPError
 from pydantic import ValidationError
 from starlette.types import Receive, Scope, Send
 
+import louvre
 from louvre.core import db, presence
 from louvre.core.store import Code, Refused, Store
 from louvre.mcp import style
@@ -105,7 +105,7 @@ def server(open_store: OpenStore) -> Server[Any]:
 
     return Server(
         NAME,
-        version=metadata.version(NAME),
+        version=louvre.version(),
         instructions=INSTRUCTIONS,
         on_list_tools=list_tools,
         on_call_tool=call_tool,

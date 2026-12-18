@@ -1,12 +1,12 @@
 import socket
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
-from importlib.metadata import version
 from typing import Final
 from unittest import mock
 
 import pytest
 
+from louvre import version
 from louvre.core import accounts, db
 from louvre.personal import setup
 from louvre.personal.agents import Agent, Connected
@@ -184,4 +184,4 @@ def test_status_says_what_is_set_up_and_whether_it_answers(personal_home: Home) 
 def test_health_is_the_version_louvre_answers_with(live_app: str) -> None:
     port = int(live_app.rpartition(":")[2])
 
-    assert setup.health(Config(login="ana", name="Ana", namespace="ana", port=port)) == version("louvre")
+    assert setup.health(Config(login="ana", name="Ana", namespace="ana", port=port)) == version()

@@ -44,7 +44,9 @@ It installs `louvre` with uv, for you alone, starts it as a service at <http://1
 Code and OpenCode, where installed, to its MCP server, with the [louvre-artifacts](skills/README.md) skill. Then
 restart your agent and ask it to publish a page to Louvre.
 
-Nothing needs root, Docker, or a database of yours: Louvre runs a Postgres of its own, downloaded into its directory.
+It installs [`eddieland-louvre`](https://pypi.org/project/eddieland-louvre/) from PyPI; by hand, that is
+`uv tool install eddieland-louvre`, then `louvre up`. Nothing needs root, Docker, or a database of yours: Louvre runs a
+Postgres of its own, downloaded into its directory.
 `louvre status`, `louvre open`, and `louvre down` look after it, and running the line again upgrades it. The whole of
 it is [docs/DEPLOY.md](docs/DEPLOY.md#on-your-own-machine).
 

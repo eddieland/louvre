@@ -292,7 +292,7 @@ jobs:
           printf '#!/bin/sh\nexit 0\n' >"$RUNNER_TEMP/bin/opencode"
           chmod +x "$RUNNER_TEMP/bin/opencode"
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
-          PATH="$RUNNER_TEMP/bin:$PATH" LOUVRE_SOURCE="$(echo "$PWD"/dist/louvre-*.whl)" sh install.sh
+          PATH="$RUNNER_TEMP/bin:$PATH" LOUVRE_SOURCE="$(echo "$PWD"/dist/eddieland_louvre-*.whl)" sh install.sh
 
       - name: Reach it as a person and as an agent
         run: |

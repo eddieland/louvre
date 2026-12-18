@@ -13,9 +13,10 @@ no database to run. On Linux or macOS, with [uv](https://docs.astral.sh/uv/getti
 curl -LsSf https://raw.githubusercontent.com/eddieland/louvre/main/install.sh | sh
 ```
 
-The script installs `louvre` with uv from the latest release, as a tool of yours alone, and runs `louvre up`. uv is
-its one prerequisite: without it the script stops and says so, and installs nothing. Nothing needs root. `louvre up`
-then:
+The script installs `louvre` with uv from the latest release on PyPI, where it is
+[`eddieland-louvre`](https://pypi.org/project/eddieland-louvre/), as a tool of yours alone, and runs `louvre up`. uv is
+its one prerequisite: without it the script stops and says so, and installs nothing. Nothing needs root. The same by
+hand is `uv tool install eddieland-louvre`, then `louvre up`. `louvre up` then:
 
 1. **Downloads Postgres**, one pinned build for the machine (15 MB on Linux, 60 MB on macOS), from Maven Central,
    checked against a hash in Louvre's source, into Louvre's own directory. It listens on a socket only you can reach,

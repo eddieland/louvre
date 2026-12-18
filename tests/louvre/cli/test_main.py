@@ -1,11 +1,11 @@
 import os
-from importlib.metadata import version
 from unittest import mock
 
 import uvicorn
 from click.testing import CliRunner
 from fastapi import FastAPI
 
+from louvre import version
 from louvre.cli.main import cli
 from louvre.core.db import Connection
 
@@ -14,7 +14,7 @@ def test_version_prints_the_installed_version(runner: CliRunner) -> None:
     result = runner.invoke(cli, ["--version"], prog_name="louvre")
 
     assert result.exit_code == 0
-    assert result.stdout == f"louvre {version('louvre')}\n"
+    assert result.stdout == f"louvre {version()}\n"
 
 
 def test_help_names_the_program(runner: CliRunner) -> None:

@@ -2,11 +2,12 @@
 
 import click
 
+from louvre import DISTRIBUTION
 from louvre.cli import personal
 
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
-@click.version_option(package_name="louvre", message="%(prog)s %(version)s")
+@click.version_option(package_name=DISTRIBUTION, message="%(prog)s %(version)s")
 def cli() -> None:
     """Run louvre's commands."""
 
