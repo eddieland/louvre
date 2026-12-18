@@ -54,13 +54,13 @@ jobs:
         run: uv build && ls -l dist
 
       # install.sh asks PyPI for the tag's version, so a tag spelled other than as its version fails here, not on
-      # someone's machine.
+      # someone's machine. `uv build` also writes a .gitignore beside the two, which nothing publishes.
       - name: Check that both files carry the tag's version
         run: |
           version=${TAG#v}
           test -f "dist/eddieland_louvre-$version-py3-none-any.whl"
           test -f "dist/eddieland_louvre-$version.tar.gz"
-          [ "$(find dist -type f | wc -l)" = 2 ]
+          [ "$(find dist -type f ! -name .gitignore | wc -l)" = 2 ]
 
       # Before anything is published, so a tag with no section fails here. A prerelease, v1.0.0rc1, takes 1.0.0's. Each
       # paragraph goes on one line, since a release's notes show a line break where the file only wraps.
