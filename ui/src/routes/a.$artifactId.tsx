@@ -193,7 +193,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [places, setPlaces] = useState<Record<string, Place>>({})
     const [selection, setSelection] = useState<{ selected: Selected; top: number; left: number } | null>(null)
     const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
-    const [deleting, setDeleting] = useState(false)
+    const [archiving, setArchiving] = useState(false)
     const [locating, setLocating] = useState(false)
     // A thread opened from the comparison's summary, to scroll to once the page has placed its passage.
     const pendingScroll = useRef<string | null>(null)
@@ -921,9 +921,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             </main>
             {detail.owned ? (
                 <footer className="mx-auto max-w-295 px-5 pb-16 sm:px-8">
-                    {deleting ? (
+                    {archiving ? (
                         <p className="font-ui text-sm">
-                            Delete this artifact and its threads for everyone?{' '}
+                            Archive this artifact? It leaves every list, for everyone, until you restore it from the
+                            catalogue.{' '}
                             <button
                                 type="button"
                                 className="action action-primary"
@@ -933,15 +934,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                                     )
                                 }}
                             >
-                                Delete
+                                Archive
                             </button>{' '}
-                            <button type="button" className="action" onClick={() => setDeleting(false)}>
+                            <button type="button" className="action" onClick={() => setArchiving(false)}>
                                 Keep it
                             </button>
                         </p>
                     ) : (
-                        <button type="button" className="action" onClick={() => setDeleting(true)}>
-                            Delete this artifact
+                        <button type="button" className="action" onClick={() => setArchiving(true)}>
+                            Archive this artifact
                         </button>
                     )}
                 </footer>

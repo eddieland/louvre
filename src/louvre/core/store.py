@@ -629,7 +629,10 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         return {"seq": seq}
 
     def delete_artifact(self, artifact_id: str) -> dict[str, object]:
-        """Delete an artifact the scope's person owns, as a person does on the web; no tool deletes one.
+        """Archive an artifact the scope's person owns, as a person does on the web; no tool archives one.
+
+        An archived artifact is gone from every list and read, its versions, threads, and decisions kept, until its
+        owner restores it.
 
         Returns:
             Its id.
@@ -637,14 +640,67 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         Raises:
             Refused: `not_found` or `out_of_scope` for the artifact, `out_of_scope` when it is not the person's.
         """
-        if self.scope.via != Via.WEB or self.scope.account_id is None:
-            raise Refused(Code.READ_ONLY, "only a person deletes an artifact, on the web")
+        self._person("archives an artifact")
         with self.writing():
             artifact = self.artifact_row(artifact_id, locked=True)
             if artifact["owner_id"] != self.scope.account_id:
-                raise Refused(Code.OUT_OF_SCOPE, f"{artifact_id} is not yours to delete")
+                raise Refused(Code.OUT_OF_SCOPE, f"{artifact_id} is not yours to archive")
             self._conn.execute("UPDATE artifacts SET deleted_at = %s WHERE id = %s", (_now(), artifact_id))
         return {"artifact_id": artifact_id}
+
+    def restore_artifact(self, artifact_id: str) -> dict[str, object]:
+        """Restore an artifact the scope's person archived, as it was: its versions, threads, and decisions.
+
+        Returns:
+            Its id.
+
+        Raises:
+            Refused: `read_only` but for a person on the web; `not_found` for no archived artifact, or one purged;
+                `out_of_scope` for one outside the scope or not the person's.
+        """
+        self._person("restores an artifact")
+        with self.writing():
+            row = self._conn.execute(
+                f"SELECT * FROM artifacts WHERE id = %s AND deleted_at IS NOT NULL{_LOCKED}",  # noqa: S608  (constant)
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                raise Refused(Code.NOT_FOUND, f"no archived artifact {artifact_id!r}")
+            self.reaches(str(row["namespace"]), artifact_id)
+            if row["owner_id"] != self.scope.account_id:
+                raise Refused(Code.OUT_OF_SCOPE, f"{artifact_id} is not yours to restore")
+            self._conn.execute("UPDATE artifacts SET deleted_at = NULL WHERE id = %s", (artifact_id,))
+        return {"artifact_id": artifact_id}
+
+    def archived(self) -> dict[str, object]:
+        """List the artifacts the scope's person owns and has archived, the latest archived first.
+
+        Returns:
+            `{"artifacts": [...]}`, each its id, namespace, title, latest version, and when it was archived.
+
+        Raises:
+            Refused: `read_only` but for a person on the web.
+        """
+        self._person("lists the artifacts they archived")
+        with self.reading():
+            rows = self._conn.execute(
+                "SELECT a.id, a.namespace, a.title, a.latest_version, a.deleted_at FROM artifacts a"
+                " WHERE a.owner_id = %(owner)s AND a.deleted_at IS NOT NULL"
+                " AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) ORDER BY a.deleted_at DESC, a.n DESC",
+                {"owner": self.scope.account_id, **self.reach()},
+            ).fetchall()
+        return {
+            "artifacts": [
+                {
+                    "id": r["id"],
+                    "namespace": r["namespace"],
+                    "title": r["title"],
+                    "latest_version": r["latest_version"],
+                    "archived_at": iso(r["deleted_at"]),
+                }
+                for r in rows
+            ],
+        }
 
     def url(self, artifact_id: str, version: int) -> str:
         """Name the page a version is shown on.
@@ -796,6 +852,15 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             (author.id, author.display_name, author.kind, author.on_behalf_of),
         )
         return author.id
+
+    def _person(self, does: str) -> None:
+        """Hold the scope to a person on the web: only a person `does` that.
+
+        Raises:
+            Refused: `read_only` for any other scope.
+        """
+        if self.scope.via != Via.WEB or self.scope.account_id is None:
+            raise Refused(Code.READ_ONLY, f"only a person {does}, on the web")
 
     def _listed(
         self,

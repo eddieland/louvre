@@ -155,7 +155,7 @@ People's own presence, who else is reading, is not built: nobody has asked for i
 
 Built. `artifact_publish`, `artifact_read`, `artifact_list`, `thread_list`, `comment_feed`,
 `comment_reply`, `comment_create`, and `thread_resolve`, with the inputs, results, and refusal codes the contract
-names, so a skill written against canopy's local store works against Louvre unchanged. No tool deletes an artifact or
+names, so a skill written against canopy's local store works against Louvre unchanged. No tool archives an artifact or
 changes who may see it. Louvre's own tools, `style_get` and `style_check` (U6), the decisions' five (U7), and
 `presence_set` (U14), are added beside them and change none of them (D011).
 
@@ -198,7 +198,9 @@ it and `read_only` for a write its scopes lack. This bounds what an agent steere
 ### L6. People sign in, read, and comment
 
 Built. A signed-in person reads an artifact's versions and comments on its passages (`via: web`), edits and
-deletes their comments, and resolves threads. People, never tokens, delete an artifact or change who may see it.
+deletes their comments, and resolves threads. People, never tokens, archive an artifact or change who may see it.
+An artifact's owner archives it, and it leaves every list and read with its versions, threads, and decisions kept;
+they restore it, as it was, from under the catalogue.
 
 ### L7. An artifact's HTML is untrusted content
 

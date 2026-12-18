@@ -400,6 +400,20 @@ export interface InboxEntry {
     news: News[]
 }
 
+/** An artifact its owner archived: gone from every list until they restore it. */
+export interface ArchivedArtifact {
+    /** Its id. */
+    id: string
+    /** Its namespace. */
+    namespace: string
+    /** Its title. */
+    title: string
+    /** Its latest version. */
+    latest_version: number
+    /** When it was archived, as ISO 8601. */
+    archived_at: string
+}
+
 /** A signed-in person. */
 export interface Account {
     /** Their id, such as gh:583231. */
@@ -720,6 +734,24 @@ export function useDecisionWrites() {
             onSettled: settle,
         }),
     }
+}
+
+/** The artifacts the signed-in person archived, the latest archived first. */
+export const archivedQuery = queryOptions({
+    queryKey: ['archived'],
+    queryFn: () => request<{ artifacts: ArchivedArtifact[] }>('GET', '/api/archived'),
+})
+
+/** Restore an archived artifact, then read the archived and the lists again. */
+export function useRestore() {
+    const client = useQueryClient()
+    return useMutation({
+        mutationFn: (artifactId: string) => request('POST', `/api/artifacts/${encodeURIComponent(artifactId)}/restore`),
+        onSettled: async () => {
+            await client.invalidateQueries({ queryKey: archivedQuery.queryKey })
+            await client.invalidateQueries({ queryKey: ['artifacts'] })
+        },
+    })
 }
 
 /** The signed-in person's tokens. */

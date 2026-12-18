@@ -227,8 +227,20 @@ def create_thread(store: Reader, artifact_id: str, given: ThreadBody) -> dict[st
 
 @router.delete("/artifacts/{artifact_id}")
 def delete_artifact(store: Reader, artifact_id: str) -> dict[str, object]:
-    """Delete an artifact its person owns."""
+    """Archive an artifact its person owns, until they restore it."""
     return store.delete_artifact(artifact_id)
+
+
+@router.post("/artifacts/{artifact_id}/restore")
+def restore_artifact(store: Reader, artifact_id: str) -> dict[str, object]:
+    """Restore an artifact its person archived."""
+    return store.restore_artifact(artifact_id)
+
+
+@router.get("/archived")
+def archived(store: Reader) -> dict[str, object]:
+    """The artifacts the signed-in person owns and has archived, the latest archived first."""
+    return store.archived()
 
 
 @router.get("/boards")

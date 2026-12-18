@@ -302,7 +302,7 @@ def test_a_person_comments_but_does_not_publish(ana: Store) -> None:
     refused(Code.READ_ONLY, lambda: ana.publish(title="R", content_type="text/html", content=V1))
 
 
-def test_only_its_owner_deletes_an_artifact_and_then_it_is_gone(agent: MakeAgent, conn: Connection) -> None:
+def test_only_its_owner_archives_an_artifact_and_then_it_is_gone(agent: MakeAgent, conn: Connection) -> None:
     worker = agent()
     artifact = str(worker.publish(title="R", content_type="text/html", content=V1)["artifact_id"])
     sam = Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")))
@@ -314,6 +314,29 @@ def test_only_its_owner_deletes_an_artifact_and_then_it_is_gone(agent: MakeAgent
 
     refused(Code.NOT_FOUND, lambda: ana.read(artifact))
     assert ana.artifacts()["artifacts"] == []
+
+
+def test_only_its_owner_restores_an_archived_artifact_as_it_was(agent: MakeAgent, conn: Connection) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="R", content_type="text/html", content=V1)["artifact_id"])
+    sam = Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")))
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    thread = ana.comment(artifact, None, "Keep this.")["thread_id"]
+    refused(Code.NOT_FOUND, lambda: sam.restore_artifact(artifact))
+    sam.delete_artifact(artifact)
+
+    assert ana.archived() == {"artifacts": []}
+    [listed] = sam.archived()["artifacts"]  # type: ignore[misc]
+    assert (listed["id"], listed["title"], listed["latest_version"]) == (artifact, "R", 1)
+    refused(Code.READ_ONLY, lambda: worker.restore_artifact(artifact))
+    refused(Code.READ_ONLY, worker.archived)
+    refused(Code.OUT_OF_SCOPE, lambda: ana.restore_artifact(artifact))
+    sam.restore_artifact(artifact)
+
+    assert sam.archived() == {"artifacts": []}
+    assert ana.read(artifact)["artifact"]["id"] == artifact  # type: ignore[index]
+    assert [t["id"] for t in ana.threads(artifact)["threads"]] == [thread]  # type: ignore[union-attr]
+    refused(Code.NOT_FOUND, lambda: sam.restore_artifact(artifact))
 
 
 def test_a_list_pages_newest_first_with_what_the_web_shows(agent: MakeAgent, ana: Store) -> None:
