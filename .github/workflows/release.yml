@@ -2,7 +2,7 @@ name: Release
 
 # A v* tag's release: louvre's sdist and wheel, the web UI built into the wheel, published to PyPI as
 # eddieland-louvre, then the tag's release on GitHub with both attached. install.sh installs a release from PyPI, on a
-# machine with no Node. Pushing the tag is the whole release step (D004).
+# machine with no Node. The Tag workflow creates the tag, and that is the whole release step (D004).
 on:
   push:
     tags: ["v*"]
