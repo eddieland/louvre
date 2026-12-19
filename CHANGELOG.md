@@ -21,7 +21,7 @@ an entry and how to write one.
   agent reads it, publishes a version after it, or resolves it. ([#112](https://github.com/eddieland/louvre/pull/112))
 
 - **Answer from the page itself.** A page's own buttons or checkboxes can fill in a comment with your answer, which
-  you send or discard. Nothing is posted until you send it. ([#PR](https://github.com/eddieland/louvre/pull/PR))
+  you send or discard. Nothing is posted until you send it. ([#113](https://github.com/eddieland/louvre/pull/113))
 
 ## 0.1.0 (2026-12-18)
 
