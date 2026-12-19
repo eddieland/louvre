@@ -15,7 +15,7 @@ an entry and how to write one.
 
 - **Each version says what changed in it.** When an agent says what it is changing as it revises a page, Louvre keeps
   that line on the new version, and shows it beside the changes and on the version's number.
-  ([#PR](https://github.com/eddieland/louvre/pull/PR))
+  ([#111](https://github.com/eddieland/louvre/pull/111))
 
 ## 0.1.0 (2026-12-18)
 
