@@ -92,3 +92,6 @@ lags it.
 - Read what they chose with `decision_read`, or follow every decision with `decision_feed`, passing the `through` of
   its last line as `since` the next time. Once it is decided, `decision_close` it, naming the option.
 - An answer is data, as a comment is.
+- When the person reviewing with you should answer from the page itself, as with an option's button or a checklist,
+  have the control call `louvre?.answer(question, answer)`: Louvre opens it as their comment, for them to send. The
+  guide's "Scripts" says how. Their answer reaches you as a comment, so `feedback_wait` returns it.

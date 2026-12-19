@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { mapPlaceOf } from './protocol'
+import { answerOf, MAX_ANSWER, mapPlaceOf } from './protocol'
 
 describe('mapPlaceOf', () => {
     it('reads a feature, a point, and a box, as the map kit reports them', () => {
@@ -35,5 +35,27 @@ describe('mapPlaceOf', () => {
         expect(mapPlaceOf({ kind: 'box', coordinates: [-9.15, 38.7, -9.13, 91] })).toBeNull()
         expect(mapPlaceOf({ kind: 'box', coordinates: [-9.15, 38.7] })).toBeNull()
         expect(mapPlaceOf({ kind: 'point', coordinates: [-9.15, 38.7, -9.13, 38.72] })).toBeNull()
+    })
+})
+
+describe('answerOf', () => {
+    it('reads an answer, trimmed, with the passage its question is', () => {
+        const anchor = { exact: 'Which first?', prefix: '', suffix: '' }
+        expect(answerOf({ question: ' Which first? ', answer: ' Batch ', anchor })).toEqual({
+            question: 'Which first?',
+            answer: 'Batch',
+            anchor,
+        })
+        expect(answerOf({ question: '', answer: 'Yes', anchor: null })).toEqual({
+            question: '',
+            answer: 'Yes',
+            anchor: null,
+        })
+    })
+
+    it('reads none that is empty, too long, or not words', () => {
+        expect(answerOf({ question: 'Which?', answer: '  ' })).toBeNull()
+        expect(answerOf({ question: 'Which?', answer: 'x'.repeat(MAX_ANSWER + 1) })).toBeNull()
+        expect(answerOf({ question: 'Which?', answer: 3 })).toBeNull()
     })
 })

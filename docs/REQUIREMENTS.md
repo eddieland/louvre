@@ -191,6 +191,16 @@ in the thread (U14); **Done**, once an agent resolved the thread. An agent's rep
 the rest. Every step is what Louvre observes, and nothing is asked of the agent. Only when an agent last read the
 thread is kept; the rest is read from the thread, the versions, and presence, and a receipt is in no feed (D011).
 
+### U19. An artifact's own controls answer from the page
+
+Built (2026-12-18), at the operator's word, outside the milestones (issue #107, after
+[lavish-axi](https://github.com/kunchenguid/lavish-axi)'s feedback controls). A page whose controls collect an answer,
+such as options with buttons or a checklist, sends it with `louvre.answer(question, answer)`, which the bridge offers
+it. The answer becomes the reader's draft comment, on the question's words where the page has them, which they send or
+discard: the page's scripts are untrusted (L7), so nothing they send is posted, or reaches anyone, without the reader's
+own act. The house style's guide says how a page uses it; a choice several people make, counted, is still a decision
+(U7).
+
 ## The contract
 
 ### L1. Serve the artifacts contract's eight tools over MCP's streamable HTTP

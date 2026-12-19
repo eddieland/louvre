@@ -226,6 +226,12 @@ A page may run scripts, inline, in a sandbox: they cannot reach the reader's ses
   reader needs.
 - No `localStorage`, `sessionStorage`, or cookies: the sandbox refuses them, and a script that uses them throws.
 - Nothing that moves by itself: no autoplay, no carousel.
+- A control the reader answers with, such as an option's button, a checklist, or a value to pick, can send what they
+  chose: `louvre?.answer("Which direction first?", "B, the drawer")`. Louvre opens it in the margin as their comment,
+  on the question's words where the page has them, for them to send or discard; it posts nothing by itself. Answering
+  the same question again replaces what they have not sent. `louvre` is there only in Louvre, so call it as
+  `louvre?.answer` and keep the choice readable on the page too. To ask several people and count their choices, ask a
+  decision instead (`decision_create`).
 
 ## Revising
 

@@ -180,6 +180,16 @@ reads the artifact again as often as its threads, and every three seconds while 
 - **A reader of an older version**, chosen by its pill, stays on it; the toast says the new one is out, and the note
   under the toolbar links to it.
 
+## Answers
+
+An artifact's own controls, such as an option's button or a checklist, can answer from the page with
+`louvre.answer(question, answer)` (REQUIREMENTS U19). Louvre opens the answer as the reader's draft comment in the
+margin, on the question's words where the page has them, else on the whole page: "Your answer, from the page" in
+`muted` above the composer, which holds the question and the answer, for them to edit, send, or cancel. Nothing is
+posted until they send it. A new answer replaces an unsent one; a comment the reader is writing is never replaced, and
+a toast asks them to send or cancel it first. A reader who is not signed in, or reads an older version, is told so in a
+toast.
+
 ## Presence
 
 Which agents are at work on the artifact now, and at what (REQUIREMENTS U14). It is what is live on the page, so it is

@@ -3,7 +3,8 @@
 // The frame has an opaque origin, so its messages arrive from origin "null" and are sent to it with "*": the page
 // checks instead that a message came from its own frame's window, and that it has this shape. The artifact's own
 // scripts share the frame's window and can send the same messages; they can only say where a passage is or what was
-// selected, which the person still acts on themselves, so nothing a message says is trusted further than that.
+// selected, which the person still acts on themselves, so nothing a message says is trusted further than that. An
+// answer the page sends (louvre.answer) is only a draft the person sends or discards, never a comment by itself.
 
 import type { Anchor } from './text'
 
@@ -161,6 +162,22 @@ export type FromBridge =
     | { channel: typeof CHANNEL; type: 'click'; id: string | null }
     | { channel: typeof CHANNEL; type: 'hover'; id: string | null }
     | { channel: typeof CHANNEL; type: 'key'; key: Key }
+    | { channel: typeof CHANNEL; type: 'answer'; answer: Answer }
+
+/** The most characters of an answer's question that the page takes. */
+export const MAX_QUESTION = 300
+/** The most characters of an answer that the page takes, as many as a comment's (louvre.core.store.MAX_BODY). */
+export const MAX_ANSWER = 4000
+
+/** What an artifact's own control answered, for the person to send as a comment or discard. */
+export interface Answer {
+    /** What it answers, in the page's words; empty when it says none. */
+    question: string
+    /** The answer. */
+    answer: string
+    /** The question's words as a passage of the page, when they are on it, which the draft is on; else null. */
+    anchor: Anchor | null
+}
 
 /** The keys the page acts on, sent on while the frame has the focus. */
 export type Key = 'j' | 'k' | 'c' | 'Escape'
@@ -204,10 +221,30 @@ export function fromBridge(data: unknown): FromBridge | null {
             const key = KEYS.find((k) => k === message['key'])
             return key ? { channel: CHANNEL, type: 'key', key } : null
         }
+        case 'answer': {
+            const answer = answerOf(message['answer'])
+            return answer ? { channel: CHANNEL, type: 'answer', answer } : null
+        }
         default: {
             return null
         }
     }
+}
+
+/** Read an answer as the bridge reports one, or null when it is not one, or is empty or too long. */
+export function answerOf(value: unknown): Answer | null {
+    if (typeof value !== 'object' || value === null) {
+        return null
+    }
+    const { question, answer, anchor } = value as Record<string, unknown>
+    if (typeof question !== 'string' || typeof answer !== 'string') {
+        return null
+    }
+    const [q, a] = [question.trim(), answer.trim()]
+    if (!a || q.length > MAX_QUESTION || a.length > MAX_ANSWER) {
+        return null
+    }
+    return { question: q, answer: a, anchor: anchorOf(anchor) }
 }
 
 function finite(value: unknown): value is number {

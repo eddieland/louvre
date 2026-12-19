@@ -354,6 +354,24 @@ function start(): void {
         spots = spotsOf((event as CustomEvent<unknown>).detail)
         report()
     })
+    // An answer from the page's own controls: `louvre.answer(question, answer)`, or the event it sends. It becomes a
+    // draft in the margin the person sends or discards, on the question's words where they are on the page.
+    doc.addEventListener('louvre:answer', (event) => {
+        const { question, answer } = ((event as CustomEvent<unknown>).detail ?? {}) as Record<string, unknown>
+        if (typeof question !== 'string' || typeof answer !== 'string') {
+            return
+        }
+        const words = question.trim().replaceAll(/\s+/gu, ' ')
+        const at = words ? locate(read.text, { exact: words, prefix: '', suffix: '' }) : null
+        const anchor = at === null ? null : quote(read.text, at, at + words.length)
+        send({ channel: CHANNEL, type: 'answer', answer: { question: words, answer, anchor } })
+    })
+    Object.assign(globalThis, {
+        louvre: {
+            answer: (question: string, answer: string) =>
+                doc.dispatchEvent(new CustomEvent('louvre:answer', { detail: { question, answer } })),
+        },
+    })
     doc.addEventListener('louvre:click', (event) => {
         const { id } = ((event as CustomEvent<unknown>).detail ?? {}) as Record<string, unknown>
         send({ channel: CHANNEL, type: 'click', id: typeof id === 'string' ? id : null })
