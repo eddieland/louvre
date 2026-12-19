@@ -18,7 +18,7 @@ an entry and how to write one.
   ([#111](https://github.com/eddieland/louvre/pull/111))
 
 - **See what became of your comment.** Under a comment you are waiting on, Seen, Working, and Done light up as an
-  agent reads it, publishes a version after it, or resolves it. ([#PR](https://github.com/eddieland/louvre/pull/PR))
+  agent reads it, publishes a version after it, or resolves it. ([#112](https://github.com/eddieland/louvre/pull/112))
 
 ## 0.1.0 (2026-12-18)
 
