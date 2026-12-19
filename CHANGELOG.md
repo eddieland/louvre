@@ -11,7 +11,7 @@ an entry and how to write one.
 
 - **New versions come to the page you have open.** When the agent publishes a new version while you are reading, the
   page moves to it with what changed marked, without a reload. If you are writing a comment, or reading an older
-  version on purpose, you stay where you are and are told. ([#PR](https://github.com/eddieland/louvre/pull/PR))
+  version on purpose, you stay where you are and are told. ([#110](https://github.com/eddieland/louvre/pull/110))
 
 ## 0.1.0 (2026-12-18)
 
