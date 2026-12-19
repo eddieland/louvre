@@ -78,7 +78,8 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 
 - `/content/...` answers with a `sandbox` Content-Security-Policy and is framed without `allow-same-origin`, so its
   scripts run on an opaque origin and never see a session. Louvre adds one script, the bridge (`ui/src/bridge`), and
-  trusts nothing it says further than where a passage is or what was selected.
+  trusts nothing it says further than where a passage is, what was selected, or an answer the reader then sends
+  themselves.
 - The policy lets a page load from the network only what Louvre serves every page alike, at a version, with
   `Access-Control-Allow-Origin: *`, as an opaque origin's loads need: the house style's fonts, at
   `/style/<version>/fonts/` (settled by the operator, 2026-10-24), and the map kit, at `/kit/<version>/`, whose one

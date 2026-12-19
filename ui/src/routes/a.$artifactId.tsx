@@ -32,6 +32,7 @@ import {
 } from '@/lib/api'
 import type { Account, Decision, Detail, Thread, ThreadPlace } from '@/lib/api'
 import { changeMarks, featureMarks, featureNotes, notesOf, SUMMARY, tally } from '@/lib/changes'
+import { answerBody } from '@/lib/answers'
 import { passageId, rank } from '@/lib/decisions'
 import { follow, REVISING_POLL, revising } from '@/lib/follow'
 import { ago, count, provenancePair, roman, whereSaid } from '@/lib/format'
@@ -329,7 +330,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
     }
 
-    const startDraft = (anchor: Anchor | null, onMap: MapPlace | null = null) => {
+    const startDraft = (anchor: Anchor | null, onMap: MapPlace | null = null, body?: string) => {
         if (!writable) {
             return
         }
@@ -337,7 +338,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             // A comment goes on the page as it is: the comparison makes way for the threads.
             void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: here })
         }
-        setDraft({ id: 'draft', anchor, place: onMap, state: 'draft' })
+        setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...(body === undefined ? {} : { body }) })
         setActive('draft')
         setSelection(null)
     }
@@ -434,6 +435,18 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             }
             case 'key': {
                 onKey(message.key)
+                break
+            }
+            case 'answer': {
+                // An answer from the page's own controls is a draft the reader sends or discards, never a comment by
+                // itself; it waits for a comment the reader is writing, and replaces an answer not yet sent.
+                if (!writable) {
+                    setToast({ text: signedIn ? 'Answers go on the latest version.' : 'Sign in to send your answer.' })
+                } else if (draft && draft.body === undefined) {
+                    setToast({ text: 'Send or cancel your comment, then answer again.' })
+                } else {
+                    startDraft(message.answer.anchor, null, answerBody(message.answer))
+                }
                 break
             }
             default: {

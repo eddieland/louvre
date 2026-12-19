@@ -55,6 +55,8 @@ export interface Draft {
     place: MapPlace | null
     /** Always `draft`. */
     state: 'draft'
+    /** The words it starts with: an answer the page's own controls gave (ui/DESIGN.md, "Answers"). */
+    body?: string
 }
 
 /**
@@ -141,12 +143,17 @@ function Body(props: ThreadNoteProps) {
 }
 
 function DraftBody({ thread, onReply, onClose }: ThreadNoteProps) {
+    const body = thread.state === 'draft' ? thread.body : undefined
     return (
         <>
             {thread.anchor ? null : <span className="gone-note text-muted">On the whole page</span>}
+            {body ? <span className="gone-note text-muted">Your answer, from the page</span> : null}
             <Composer
+                // A new answer to the question replaces the words the last one started with.
+                key={body ?? ''}
                 placeholder={thread.anchor ? 'Comment on this passage' : 'Comment on the page'}
                 submitLabel="Comment"
+                initial={body}
                 focused
                 onSubmit={onReply}
                 onCancel={onClose}
