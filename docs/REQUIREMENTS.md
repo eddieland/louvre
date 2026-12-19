@@ -173,6 +173,14 @@ sooner while an agent says it is revising (U14), and moves a reader of the lates
 since the one they read marked (U8). A reader writing a comment, or reading an older version they chose, stays where
 they are and is told (ui/DESIGN.md, "Following").
 
+### U17. Each version says what its agent changed
+
+Built (2026-12-18), at the operator's word, outside the milestones (issue #108, after
+[lavish-axi](https://github.com/kunchenguid/lavish-axi)'s revisions legend). U8 marks what a new version changed, but not
+why. The note an agent gives `presence_set` as it revises (U14) is kept on the version it then publishes, and the page
+shows it beside a comparison and on the version's pill: the round's summary, in the agent's words. canopy's contract is
+unchanged: `artifact_publish` takes no note, and a version published without one shows none.
+
 ## The contract
 
 ### L1. Serve the artifacts contract's eight tools over MCP's streamable HTTP

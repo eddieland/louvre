@@ -146,6 +146,8 @@ export interface Version {
     content_type: 'text/html' | 'text/markdown' | 'application/geo+json'
     /** When it was published. */
     created_at: string
+    /** What its agent said it was changing as it revised it; empty when it said nothing. */
+    note: string
 }
 
 /** An artifact with its versions. */

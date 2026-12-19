@@ -158,7 +158,9 @@ margin are the page's own, and the artifact keeps its author's look.
   note, or tapping the feature, pans and zooms the map to it, wherever the map was. Both versions are drawn on the one
   map, rather than two maps side by side or swiped across: a phone draws one map at a time.
 - **The bar** under the toolbar names the earlier version as a row of roman pills, any earlier one to pick, and how
-  much changed, which activates the summary: on a map, the features too (`1 feature moved, 1 added, 1 removed`).
+  much changed, which activates the summary: on a map, the features too (`1 feature moved, 1 added, 1 removed`). After
+  it, in `ink`, what the agent said it was changing as it revised the later version, when it said something
+  (REQUIREMENTS U17); each version's pill shows that note on hover.
 - **Moving.** `j` and `k` step through the summary and the changes in page order; on a narrow screen each opens in
   the sheet, and the summary opens with the comparison. The toolbar's Open and All, and commenting on the page, wait
   until the comparison is left; selecting words and commenting leaves it, the comment on the page as it is.

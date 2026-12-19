@@ -13,6 +13,10 @@ an entry and how to write one.
   page moves to it with what changed marked, without a reload. If you are writing a comment, or reading an older
   version on purpose, you stay where you are and are told. ([#110](https://github.com/eddieland/louvre/pull/110))
 
+- **Each version says what changed in it.** When an agent says what it is changing as it revises a page, Louvre keeps
+  that line on the new version, and shows it beside the changes and on the version's number.
+  ([#111](https://github.com/eddieland/louvre/pull/111))
+
 ## 0.1.0 (2026-12-18)
 
 The first release. Your agents publish pages to Louvre, people read them and comment, and the agents read the comments

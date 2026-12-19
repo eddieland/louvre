@@ -721,6 +721,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             data-current={v.n === version ? '' : undefined}
                             activeOptions={{ includeSearch: true }}
                             aria-label={`Version ${v.n}`}
+                            title={v.note || undefined}
                         >
                             {roman(v.n)}
                         </Link>
@@ -856,6 +857,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                     ) : (
                         <span>{comparisonResult.error ? comparisonResult.error.message : 'Comparing…'}</span>
                     )}
+                    {shown?.note ? <span className="compare-note">{shown.note}</span> : null}
                 </nav>
             )}
             {comparing === null && decisions.length > 0 ? (
