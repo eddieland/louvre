@@ -75,6 +75,9 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **A note.** No box. The author's name in small caps, then the text, inline. An agent's comment adds "(Agent, for
   *person*)" in `muted` italics: it is never mistaken for a person's. The active thread gets an `accent` rule on its
   left; a hovered one too, and its passage lights.
+- **Receipts.** While a thread's newest comment is a person's, a line under it in Instrument Sans at 11 and `muted`
+  says what became of it: Seen, Working, Done (REQUIREMENTS U18). A step an agent reached is in `ink`, after a check in
+  `accent`; one not reached stays `muted`. Each says when on hover and to a screen reader. An agent's reply ends it.
 - **Actions** are text links in Instrument Sans: Reply (the primary, in `accent`), Cancel, Resolve. The reply field is
   a single line that grows, with a `faint` underline that turns `accent` on focus. Ctrl or Cmd Enter sends.
 - **Resolving** takes a thread out of the margin, with Undo in a toast for five seconds; "All" brings resolved threads

@@ -5,6 +5,7 @@ import { SignInLink } from '@/components/sign-in'
 import type { MapPlace } from '@/bridge/protocol'
 import type { Account, Comment, Thread } from '@/lib/api'
 import { ago, roman } from '@/lib/format'
+import { steps } from '@/lib/receipts'
 
 /** A thread as the margin shows it, and what the reader can do with it. */
 export interface ThreadNoteProps {
@@ -114,6 +115,20 @@ function Body(props: ThreadNoteProps) {
                     />
                 ))}
             </span>
+            {thread.receipt && thread.state === 'open' ? (
+                <span
+                    className="receipt"
+                    aria-label={steps(thread.receipt)
+                        .map((s) => s.said)
+                        .join('; ')}
+                >
+                    {steps(thread.receipt).map((s) => (
+                        <span key={s.label} title={s.said} data-reached={s.reached ? '' : undefined}>
+                            {s.label}
+                        </span>
+                    ))}
+                </span>
+            ) : null}
             {replying.length > 0 ? (
                 <span className="replying">
                     {replying.join(' and ')} {replying.length === 1 ? 'is' : 'are'} replying…

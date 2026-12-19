@@ -59,6 +59,18 @@ export interface Thread {
     comments: Comment[]
     /** Whether it has news for the signed-in person: a comment by another, or a resolving, since they last read it. */
     unread: boolean
+    /** What became of its newest comment, a person's: null when the newest is an agent's (louvre.core.receipts). */
+    receipt: Receipt | null
+}
+
+/** When an agent saw a person's comment, worked on it, and was done with it; null for a step not reached. */
+export interface Receipt {
+    /** When an agent read the thread since the comment. */
+    seen_at: string | null
+    /** When a version came since it, or an agent began replying. */
+    working_at: string | null
+    /** When an agent resolved the thread since it. */
+    done_at: string | null
 }
 
 /** A thread's place on a map, as the server keeps it: a feature by its layer and id, a point, or a box. */

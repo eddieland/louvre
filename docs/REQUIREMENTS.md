@@ -179,6 +179,16 @@ why. The note an agent gives `presence_set` as it revises (U14) is kept on the v
 shows it beside a comparison and on the version's pill: the round's summary, in the agent's words. canopy's contract is
 unchanged: `artifact_publish` takes no note, and a version published without one shows none.
 
+### U18. A person's comment shows what became of it
+
+Built (2026-12-18), at the operator's word, outside the milestones (issue #105, after
+[lavish-axi](https://github.com/kunchenguid/lavish-axi)'s delivery receipts). While a thread's newest comment is a
+person's, it shows three steps, each lit when an agent reached it: **Seen**, once an agent's `thread_list`,
+`comment_feed`, or `feedback_wait` read it; **Working**, once a version was published after it, or an agent is replying
+in the thread (U14); **Done**, once an agent resolved the thread. An agent's reply ends the receipt, as the reply says
+the rest. Every step is what Louvre observes, and nothing is asked of the agent. Only when an agent last read the
+thread is kept; the rest is read from the thread, the versions, and presence, and a receipt is in no feed (D011).
+
 ## The contract
 
 ### L1. Serve the artifacts contract's eight tools over MCP's streamable HTTP

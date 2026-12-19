@@ -20,7 +20,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, StrictStr
 
-from louvre.core import boards, geodata, presence, style, wait
+from louvre.core import boards, geodata, presence, receipts, style, wait
 from louvre.core import files as version_files
 from louvre.core.decisions import MAX_ASKED, MAX_DETAIL, MAX_LABEL, MAX_OPTIONS, MAX_QUESTION, MIN_OPTIONS, Decisions
 from louvre.core.decisions import Option as DecisionOption
@@ -526,7 +526,12 @@ TOOLS: Final = (
         "List an artifact's threads with their comments, and whether each thread's passage is found in a version or "
         "gone from it (passage_gone).",
         ThreadList,
-        lambda store, r: store.threads(r.artifact_id, state=r.state, version=r.version),
+        lambda store, r: _seen(
+            store,
+            found := store.threads(r.artifact_id, state=r.state, version=r.version),
+            found["threads"],
+            "id",
+        ),
     ),
     tool(
         "comment_feed",
@@ -534,7 +539,7 @@ TOOLS: Final = (
         '{"kind": "end", "through": SEQ}: pass that SEQ as since for the next page. A page without its end line is '
         "incomplete.",
         Feed,
-        lambda store, r: store.feed(r.origin, r.since, r.limit),
+        lambda store, r: _seen(store, found := store.feed(r.origin, r.since, r.limit), found, "thread_id"),
     ),
     tool(
         "comment_reply",
@@ -719,16 +724,32 @@ TOOLS: Final = (
         "artifact see you waiting for them meanwhile. Use it after publishing a version or answering, while a person "
         "is reviewing with you.",
         FeedbackWait,
-        lambda store, r: wait.Waiting(store).wait(
-            artifact_id=r.artifact_id,
-            origin=r.origin,
-            since=r.since,
-            decisions_since=r.decisions_since,
-            lasting=timedelta(seconds=r.seconds),
+        lambda store, r: _seen(
+            store,
+            found := wait.Waiting(store).wait(
+                artifact_id=r.artifact_id,
+                origin=r.origin,
+                since=r.since,
+                decisions_since=r.decisions_since,
+                lasting=timedelta(seconds=r.seconds),
+            ),
+            found["comments"],
+            "thread_id",
         ),
         completes=presence.Activity.WAITING,
     ),
 )
+
+
+def _seen[R: Mapping[str, object] | Sequence[object]](store: Store, read: R, listed: object, key: str) -> R:
+    """Note the threads an agent's call read, each a `key` of a dict in `listed`, for their receipts; pass `read` on.
+
+    Returns:
+        `read`, as it was.
+    """
+    if isinstance(listed, list):
+        receipts.saw(store, (str(x[key]) for x in listed if isinstance(x, dict) and x.get(key)))
+    return read
 
 
 def _checked(page: str, named: Iterable[str]) -> dict[str, object]:
