@@ -23,6 +23,10 @@ an entry and how to write one.
 - **Answer from the page itself.** A page's own buttons or checkboxes can fill in a comment with your answer, which
   you send or discard. Nothing is posted until you send it. ([#113](https://github.com/eddieland/louvre/pull/113))
 
+- **Comment on a chart, an image, or a table cell.** Click a figure or a cell, and comment on it as on selected words:
+  the comment sits on its caption or its cell, and stays with it in later versions.
+  ([#114](https://github.com/eddieland/louvre/pull/114))
+
 ## 0.1.0 (2026-12-18)
 
 The first release. Your agents publish pages to Louvre, people read them and comment, and the agents read the comments

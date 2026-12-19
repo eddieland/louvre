@@ -16,6 +16,7 @@
 
 import { CHANNEL, KEYS, mapPlaceOf } from './protocol'
 import type { Colors, FromBridge, MapChange, MapPlace, Mark, Place, Selected, ToBridge } from './protocol'
+import { CONTROLS, ELEMENTS, labelOf, wordsOf } from './elements'
 import { locate, quote, readText } from './text'
 import type { PageText } from './text'
 
@@ -79,7 +80,7 @@ function pickOf(detail: unknown): Selected | null {
     if (!finite(top) || !finite(bottom) || !finite(left) || !finite(right)) {
         return null
     }
-    return { anchor: { exact: words, prefix: '', suffix: '' }, place: read, top, bottom, left, right }
+    return { anchor: { exact: words, prefix: '', suffix: '' }, place: read, top, bottom, left, right, label: null }
 }
 
 /** Where the kit says each place's thread sits: on a map element, from its top, as the page last laid it out. */
@@ -396,7 +397,35 @@ function start(): void {
             bottom: box.bottom + scrollY,
             left: box.left,
             right: box.right,
+            label: null,
         }
+    }
+
+    // A click on a figure, an image, a chart, or a table cell selects its words, as a reader selecting them would: a
+    // cell's own, a figure's caption, or an SVG's text, quoted with the text either side, which tells two like cells
+    // apart (REQUIREMENTS U20). One with no words on the page passes on its label instead, for a comment on the page.
+    const elementSelected = (target: Element): Selected | null => {
+        if (target.closest(CONTROLS)) {
+            return null
+        }
+        const found = target.closest(ELEMENTS)
+        if (!found || own(found)) {
+            return null
+        }
+        const element = found.closest('svg') ?? found
+        const words = wordsOf(element)
+        const range = doc.createRange()
+        if (words) {
+            range.selectNodeContents(words)
+        }
+        const span = words ? read.span(range) : null
+        const box = element.getBoundingClientRect()
+        const at = { top: box.top + scrollY, bottom: box.bottom + scrollY, left: box.left, right: box.right }
+        if (span && span.end > span.start && span.end - span.start <= MAX_EXACT) {
+            return { anchor: quote(read.text, span.start, span.end), place: null, ...at, label: null }
+        }
+        const label = labelOf(element)
+        return label ? { anchor: null, place: null, ...at, label } : null
     }
 
     doc.addEventListener('click', (event) => {
@@ -412,6 +441,11 @@ function start(): void {
             send({ channel: CHANNEL, type: 'selection', selected: null })
         }
         const id = hit(event.clientX, event.clientY)
+        const element = id === null && event.target instanceof Element ? elementSelected(event.target) : null
+        if (element) {
+            picked = true
+            send({ channel: CHANNEL, type: 'selection', selected: element })
+        }
         const link = event.target instanceof Element ? event.target.closest('a[href]') : null
         if (id === null && link instanceof HTMLAnchorElement && !link.getAttribute('href')?.startsWith('#')) {
             // A link leaves the frame for a tab of its own, never replacing the artifact in Louvre's page.

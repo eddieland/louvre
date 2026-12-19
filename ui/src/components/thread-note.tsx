@@ -55,8 +55,10 @@ export interface Draft {
     place: MapPlace | null
     /** Always `draft`. */
     state: 'draft'
-    /** The words it starts with: an answer the page's own controls gave (ui/DESIGN.md, "Answers"). */
+    /** The words it starts with: an answer, or the label of an element with no words of its own. */
     body?: string
+    /** Whether it is an answer the page's own controls gave (ui/DESIGN.md, "Answers"), which a new one replaces. */
+    answer?: boolean
 }
 
 /**
@@ -143,11 +145,11 @@ function Body(props: ThreadNoteProps) {
 }
 
 function DraftBody({ thread, onReply, onClose }: ThreadNoteProps) {
-    const body = thread.state === 'draft' ? thread.body : undefined
+    const [body, answer] = thread.state === 'draft' ? [thread.body, thread.answer === true] : [undefined, false]
     return (
         <>
             {thread.anchor ? null : <span className="gone-note text-muted">On the whole page</span>}
-            {body ? <span className="gone-note text-muted">Your answer, from the page</span> : null}
+            {answer ? <span className="gone-note text-muted">Your answer, from the page</span> : null}
             <Composer
                 // A new answer to the question replaces the words the last one started with.
                 key={body ?? ''}

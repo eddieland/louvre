@@ -330,7 +330,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
     }
 
-    const startDraft = (anchor: Anchor | null, onMap: MapPlace | null = null, body?: string) => {
+    const startDraft = (
+        anchor: Anchor | null,
+        onMap: MapPlace | null = null,
+        start?: Pick<Draft, 'body' | 'answer'>,
+    ) => {
         if (!writable) {
             return
         }
@@ -338,9 +342,20 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             // A comment goes on the page as it is: the comparison makes way for the threads.
             void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: here })
         }
-        setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...(body === undefined ? {} : { body }) })
+        setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...start })
         setActive('draft')
         setSelection(null)
+    }
+
+    // Comment on what the reader selected: its words, or an element with none on the page, named on the whole page.
+    const commentOn = (selected: Selected) => {
+        if (selected.anchor) {
+            startDraft(selected.anchor, selected.place)
+        } else if (selected.label) {
+            startDraft(null, null, { body: `On “${selected.label}”: ` })
+        } else {
+            setToast({ text: 'That passage is too long to comment on; select less.' })
+        }
     }
 
     const close = () => {
@@ -397,8 +412,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const onKey = (key: string) => {
         if (key === 'Escape') {
             close()
-        } else if (key === 'c' && selection?.selected.anchor) {
-            startDraft(selection.selected.anchor, selection.selected.place)
+        } else if (key === 'c' && selection && (selection.selected.anchor || selection.selected.label)) {
+            commentOn(selection.selected)
         } else if (key === 'j') {
             step(1)
         } else if (key === 'k') {
@@ -442,10 +457,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 // itself; it waits for a comment the reader is writing, and replaces an answer not yet sent.
                 if (!writable) {
                     setToast({ text: signedIn ? 'Answers go on the latest version.' : 'Sign in to send your answer.' })
-                } else if (draft && draft.body === undefined) {
+                } else if (draft && !draft.answer) {
                     setToast({ text: 'Send or cancel your comment, then answer again.' })
                 } else {
-                    startDraft(message.answer.anchor, null, answerBody(message.answer))
+                    startDraft(message.answer.anchor, null, { body: answerBody(message.answer), answer: true })
                 }
                 break
             }
@@ -1014,13 +1029,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                     className="add"
                     style={{ top: `${selection.top}px`, left: `${selection.left}px` }}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                        if (selection.selected.anchor) {
-                            startDraft(selection.selected.anchor, selection.selected.place)
-                        } else {
-                            setToast({ text: 'That passage is too long to comment on; select less.' })
-                        }
-                    }}
+                    onClick={() => commentOn(selection.selected)}
                 >
                     comment
                 </button>
