@@ -160,7 +160,9 @@ with those changes as `comment_feed` and `decision_feed` give them and the curso
 timeout, at most five minutes, after which it waits again. Its own changes, and other agents', never end it. While it
 waits, the page shows it present (U14), waiting for comments, so the person knows their next one reaches it. The wait
 reads the feeds once a second, each read its own transaction, so it holds nothing between reads and runs on any
-instance (D010); and it is the agent's call to Louvre, so C1 holds.
+instance (D010); and it is the agent's call to Louvre, so C1 holds. It still holds a worker thread and a database
+connection for as long as it waits, so an instance serves as many waits at once as it has of either, about forty
+threads by default: room enough for a personal instance and a team's agents, and a cap to add if many more wait.
 
 ### U16. The open page follows the agent's new versions
 
