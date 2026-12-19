@@ -75,6 +75,7 @@ function thread(state: Thread['state'], comments: Comment[]): Thread {
         anchor_status: null,
         comments,
         unread: false,
+        receipt: null,
         place: null,
     }
 }

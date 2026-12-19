@@ -12,7 +12,7 @@ from anyio.from_thread import BlockingPortal, start_blocking_portal
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, TextContent, TextResourceContents
 
-from louvre.core import accounts, style
+from louvre.core import accounts, receipts, style
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions
 from louvre.core.presence import Presence
@@ -416,6 +416,17 @@ def test_feedback_wait_answers_with_a_persons_comment_and_leaves_its_agent_here(
     nothing = client.call("feedback_wait", artifact_id=artifact, since=found["since"], seconds=1)
     assert (nothing["comments"], nothing["timed_out"]) == ([], True)
     assert client.refused("feedback_wait", artifact_id=artifact, seconds=3600) == "invalid"
+
+
+def test_reading_a_persons_comment_over_mcp_shows_it_seen(client: Client, conn: Connection) -> None:
+    artifact = client.publish()["artifact_id"]
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    thread = str(ana.comment(artifact, None, "Ship it?")["thread_id"])
+    assert receipts.of(ana, artifact)[thread]["seen_at"] is None
+
+    client.call("thread_list", artifact_id=artifact)
+
+    assert receipts.of(ana, artifact)[thread]["seen_at"] is not None
 
 
 def test_a_board_leaves_its_frames_artifacts_without_its_agent(client: Client, conn: Connection) -> None:

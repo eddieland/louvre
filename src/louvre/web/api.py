@@ -11,7 +11,7 @@ from typing import Annotated, Final, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from louvre.core import accounts, boards, demo, explorations, geodata, inbox, presence, search, style
+from louvre.core import accounts, boards, demo, explorations, geodata, inbox, presence, receipts, search, style
 from louvre.core.decisions import MAX_OPTIONS, Decisions
 from louvre.core.store import MAX_BODY, MAX_EXACT, Code, Refused, iso
 from louvre.core.text import CONTEXT, Anchor
@@ -181,13 +181,15 @@ def threads(
 
     For a signed-in person, each thread says whether it has news for them (louvre.core.inbox), and `through` is the
     `seq` to mark the artifact read through once they have been shown: read before the threads, so it covers no
-    change the threads leave out.
+    change the threads leave out. A thread whose newest comment is a person's has its receipt (louvre.core.receipts).
     """
     through, fresh = (None, set[str]()) if account is None else inbox.unread(conn, account.id, artifact_id)
     found = store.threads(artifact_id, version=version)
     listed = _dicts(found["threads"])
+    shown = receipts.of(store, artifact_id)
     for thread in listed:
         thread["unread"] = thread["id"] in fresh
+        thread["receipt"] = shown.get(str(thread["id"]))
     _name_agents(conn, [c["author"] for t in listed for c in _dicts(t["comments"])])
     return {**found, "through": through}
 

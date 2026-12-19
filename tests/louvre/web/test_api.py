@@ -122,6 +122,8 @@ def test_a_thread_is_started_replied_to_resolved_and_edited(web: MakeWeb, publis
     assert [c["body"] for c in listed["comments"]] == ["Why twice?", "And how long between?"]
     assert listed["comments"][0]["author"]["display_name"] == "Ana Ruiz"
     assert listed["comments"][0]["via"] == "web"
+    # Its newest comment is Ana's, which no agent has read.
+    assert listed["receipt"] == {"seen_at": None, "working_at": None, "done_at": None}
 
     assert client.delete(f"/api/comments/{comment}", headers=WRITES).status_code == 200
     [after] = client.get(f"/api/artifacts/{published}/threads").json()["threads"]

@@ -474,6 +474,22 @@
             opacity: 0.35;
         }
     }
+    /* A person's comment's receipt: seen, working, done, each in ink once an agent reached it (ui/DESIGN.md). */
+    .receipt {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.375rem;
+        font-family: var(--font-ui);
+        font-size: 0.6875rem;
+        color: var(--muted);
+        & > [data-reached] {
+            color: var(--ink);
+            &::before {
+                content: '✓ ';
+                color: var(--accent);
+            }
+        }
+    }
     .replying {
         display: block;
         margin-top: 0.375rem;

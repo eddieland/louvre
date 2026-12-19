@@ -17,6 +17,9 @@ an entry and how to write one.
   that line on the new version, and shows it beside the changes and on the version's number.
   ([#111](https://github.com/eddieland/louvre/pull/111))
 
+- **See what became of your comment.** Under a comment you are waiting on, Seen, Working, and Done light up as an
+  agent reads it, publishes a version after it, or resolves it. ([#112](https://github.com/eddieland/louvre/pull/112))
+
 ## 0.1.0 (2026-12-18)
 
 The first release. Your agents publish pages to Louvre, people read them and comment, and the agents read the comments
