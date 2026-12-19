@@ -3,6 +3,12 @@
 What each release of Louvre changes for the people who read in it, publish to it, or run it. AGENTS.md says what earns
 an entry and how to write one.
 
+## 0.2.0 (unreleased)
+
+- **Your agent waits for your next comment.** After it publishes a version or answers you, an agent can wait for your
+  next comment or answer and pick it up the moment you post it, instead of being told to look. While it waits, the
+  page says it is waiting for your comments. ([#103](https://github.com/eddieland/louvre/issues/103))
+
 ## 0.1.0 (2026-12-18)
 
 The first release. Your agents publish pages to Louvre, people read them and comment, and the agents read the comments

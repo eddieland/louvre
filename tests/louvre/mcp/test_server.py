@@ -54,6 +54,7 @@ TOOLS: Final = [
     "map_publish",
     "board_publish",
     "presence_set",
+    "feedback_wait",
 ]
 
 
@@ -397,6 +398,24 @@ def test_presence_set_refuses_what_it_cannot_show(client: Client) -> None:
     assert client.refused("presence_set", artifact_id=artifact, activity="replying") == "invalid"
     assert client.refused("presence_set", artifact_id=artifact, activity="reading", seconds=3600) == "invalid"
     assert client.refused("presence_set", artifact_id="a_missing", activity="reading") == "not_found"
+
+
+def test_feedback_wait_answers_with_a_persons_comment_and_leaves_its_agent_here(
+    client: Client,
+    conn: Connection,
+) -> None:
+    artifact = client.publish()["artifact_id"]
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    ana.comment(artifact, None, "Ship it?")
+
+    found = client.call("feedback_wait", artifact_id=artifact, seconds=1)
+
+    assert [c["body"] for c in found["comments"]] == ["Ship it?"]
+    assert (found["decisions"], found["timed_out"]) == ([], False)
+    assert present(conn, artifact) == [("canopy worker", "here", "")]
+    nothing = client.call("feedback_wait", artifact_id=artifact, since=found["since"], seconds=1)
+    assert (nothing["comments"], nothing["timed_out"]) == ([], True)
+    assert client.refused("feedback_wait", artifact_id=artifact, seconds=3600) == "invalid"
 
 
 def test_a_board_leaves_its_frames_artifacts_without_its_agent(client: Client, conn: Connection) -> None:

@@ -25,6 +25,7 @@ describe('presence', () => {
         expect(doing(present('worker', 'here'), numberOf)).toBe('is here')
         expect(doing(present('worker', 'reading'), numberOf)).toBe('is reading')
         expect(doing(present('worker', 'revising'), numberOf)).toBe('is revising this page')
+        expect(doing(present('worker', 'waiting'), numberOf)).toBe('is waiting for your comments')
     })
 
     it('names the thread an agent replies in by its number, when the margin shows it', () => {

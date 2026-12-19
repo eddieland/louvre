@@ -1,0 +1,188 @@
+"""Waiting: one call returns when a person comments or answers on the artifact waited on, or at its timeout."""
+
+from collections.abc import Callable, Mapping
+from datetime import timedelta
+from typing import Any, Final
+
+import pytest
+
+from louvre.core import accounts
+from louvre.core.db import Connection
+from louvre.core.decisions import Decisions, Option
+from louvre.core.presence import Activity, Presence, noted
+from louvre.core.store import Code, Refused, Store
+from louvre.core.text import Anchor
+from louvre.core.wait import POLL_EVERY, Waiting
+from tests.conftest import BASE_URL, MakeAgent, person
+
+#: A page with a passage to comment on.
+PAGE: Final = "<h1>Checkout</h1><p>Batch the tax quote.</p>"
+#: The passage.
+PASSAGE: Final = Anchor.of("Batch the tax quote.")
+
+
+class Clock:
+    """A clock a wait tells time by, which moves only when the wait pauses, and runs `then` at its first pause."""
+
+    def __init__(self, then: Callable[[], object] = lambda: None) -> None:
+        """Start at zero, running `then` at the first pause."""
+        self.now = 0.0
+        self.pauses: list[float] = []
+        self._then: Callable[[], object] | None = then
+
+    def __call__(self) -> float:
+        """Tell the time.
+
+        Returns:
+            It, in seconds.
+        """
+        return self.now
+
+    def pause(self, seconds: float) -> None:
+        """Pause, moving the clock on by `seconds`, and run what was to happen meanwhile, the first time."""
+        self.pauses.append(seconds)
+        self.now += seconds
+        if self._then is not None:
+            then, self._then = self._then, None
+            then()
+
+
+def ana(conn: Connection) -> Store:
+    """The store as Ana, signed in on the web.
+
+    Returns:
+        It.
+    """
+    return Store(conn, accounts.person_scope(person(conn, "ana", "Ana Lima")), base_url=BASE_URL)
+
+
+@pytest.fixture
+def sam(agent: MakeAgent) -> Store:
+    """Sam's agent."""
+    return agent()
+
+
+@pytest.fixture
+def artifact(sam: Store) -> str:
+    """The page, published by Sam's agent."""
+    return str(sam.publish(title="Checkout", content_type="text/html", content=PAGE)["artifact_id"])
+
+
+def changes(found: Mapping[str, object], key: str) -> list[dict[str, Any]]:
+    """The changes a wait found, under `key`.
+
+    Returns:
+        Them.
+    """
+    listed = found[key]
+    assert isinstance(listed, list)
+    return listed
+
+
+def waiting(store: Store, clock: Clock) -> Waiting:
+    """Wait through `store` by `clock`.
+
+    Returns:
+        The waiting.
+    """
+    return Waiting(store, clock=clock, pause=clock.pause)
+
+
+def test_a_comment_already_there_returns_at_once(conn: Connection, sam: Store, artifact: str) -> None:
+    ana(conn).comment(artifact, PASSAGE, "Measured?")
+    clock = Clock()
+
+    found = waiting(sam, clock).wait(artifact_id=artifact)
+
+    [comment] = changes(found, "comments")
+    assert (comment["kind"], comment["body"], comment["author"]["kind"]) == ("comment_created", "Measured?", "person")
+    assert found["decisions"] == []
+    assert found["since"] == comment["seq"]
+    assert found["timed_out"] is False
+    assert clock.pauses == []
+
+
+def test_a_comment_made_while_it_waits_ends_the_wait(conn: Connection, sam: Store, artifact: str) -> None:
+    clock = Clock(lambda: ana(conn).comment(artifact, PASSAGE, "Measured?"))
+
+    found = waiting(sam, clock).wait(artifact_id=artifact, lasting=timedelta(seconds=30))
+
+    assert [c["body"] for c in found["comments"]] == ["Measured?"]  # type: ignore[attr-defined]
+    assert clock.pauses == [POLL_EVERY.total_seconds()]
+
+
+def test_nothing_coming_times_out_with_the_cursors_moved_past_what_it_read(sam: Store, artifact: str) -> None:
+    sam.comment(artifact, PASSAGE, "Batching saves a call.")
+    clock = Clock()
+
+    found = waiting(sam, clock).wait(artifact_id=artifact, lasting=timedelta(seconds=3))
+
+    assert (found["comments"], found["decisions"], found["timed_out"]) == ([], [], True)
+    # Its own comment never ends a wait, and the next one starts past it.
+    assert found["since"] == 1
+    assert clock.now == 3
+
+
+def test_the_next_wait_starts_where_the_last_ended(conn: Connection, sam: Store, artifact: str) -> None:
+    ana(conn).comment(artifact, PASSAGE, "Measured?")
+    first = waiting(sam, Clock()).wait(artifact_id=artifact)
+
+    again = waiting(sam, Clock()).wait(
+        artifact_id=artifact,
+        since=int(str(first["since"])),
+        lasting=timedelta(seconds=1),
+    )
+
+    assert again["timed_out"] is True
+
+
+def test_a_comment_on_another_artifact_does_not_end_a_wait_on_this_one(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    other = str(sam.publish(title="Search", content_type="text/markdown", content="Index nightly.")["artifact_id"])
+    ana(conn).comment(other, None, "Why nightly?")
+
+    found = waiting(sam, Clock()).wait(artifact_id=artifact, lasting=timedelta(seconds=2))
+
+    assert found["timed_out"] is True
+    everywhere = waiting(sam, Clock()).wait(lasting=timedelta(seconds=2))
+    assert [c["body"] for c in everywhere["comments"]] == ["Why nightly?"]  # type: ignore[attr-defined]
+
+
+def test_an_answer_to_a_decision_ends_the_wait(conn: Connection, sam: Store, artifact: str) -> None:
+    asked = str(
+        Decisions(sam).ask(artifact, "Which first?", [Option("Batch"), Option("Pool")], asked=["ana"])["decision_id"],
+    )
+    Decisions(ana(conn)).answer(asked, ["o2"], "The pool.")
+
+    found = waiting(sam, Clock()).wait(artifact_id=artifact)
+
+    [answered] = changes(found, "decisions")
+    assert (answered["kind"], answered["choices"], answered["note"]) == ("decision_answered", ["o2"], "The pool.")
+    assert found["comments"] == []
+    assert found["decisions_since"] == answered["seq"]
+
+
+def test_people_see_the_agent_waiting_until_the_wait_is_done(conn: Connection, sam: Store, artifact: str) -> None:
+    reader = Presence(ana(conn))
+    seen: list[object] = []
+    clock = Clock(lambda: seen.extend(p["activity"] for p in reader.present(artifact)))
+
+    waiting(sam, clock).wait(artifact_id=artifact, lasting=timedelta(seconds=2))
+    # The MCP server notes the call once it returns, as completing the wait.
+    noted(sam, completes=Activity.WAITING)
+
+    assert seen == ["waiting"]
+    assert [p["activity"] for p in reader.present(artifact)] == ["here"]
+
+
+def test_a_wait_on_an_artifact_out_of_reach_is_refused(conn: Connection, agent: MakeAgent, artifact: str) -> None:
+    elsewhere = agent(namespace="canopy/other")
+
+    with pytest.raises(Refused) as caught:
+        waiting(elsewhere, Clock()).wait(artifact_id=artifact)
+
+    assert caught.value.code == Code.OUT_OF_SCOPE
+    del conn

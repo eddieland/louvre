@@ -149,6 +149,19 @@ working after it stopped: a stale "working" is worse than none. The page reads p
 shown, since Louvre runs stateless (D010) and keeps no stream open; a presence is the moment's, in no feed and no inbox.
 People's own presence, who else is reading, is not built: nobody has asked for it.
 
+### U15. An agent reviewing with a person waits for them in one call
+
+Built (2026-12-18), at the operator's word, outside the milestones: the review loop in a personal instance, one person
+and their agent, should be tight before Louvre is offered to anyone (issue #103, after
+[lavish-axi](https://github.com/kunchenguid/lavish-axi)'s long poll). An agent that has published, or answered, waits
+for the person's next word with `feedback_wait`, a tool of Louvre's (D011), rather than paging the feeds: one call that
+returns as soon as a person comments, replies, resolves or reopens a thread, or answers a decision on the artifact,
+with those changes as `comment_feed` and `decision_feed` give them and the cursors to pass again, or with nothing at its
+timeout, at most five minutes, after which it waits again. Its own changes, and other agents', never end it. While it
+waits, the page shows it present (U14), waiting for comments, so the person knows their next one reaches it. The wait
+reads the feeds once a second, each read its own transaction, so it holds nothing between reads and runs on any
+instance (D010); and it is the agent's call to Louvre, so C1 holds.
+
 ## The contract
 
 ### L1. Serve the artifacts contract's eight tools over MCP's streamable HTTP
@@ -157,7 +170,7 @@ Built. `artifact_publish`, `artifact_read`, `artifact_list`, `thread_list`, `com
 `comment_reply`, `comment_create`, and `thread_resolve`, with the inputs, results, and refusal codes the contract
 names, so a skill written against canopy's local store works against Louvre unchanged. No tool archives an artifact or
 changes who may see it. Louvre's own tools, `style_get` and `style_check` (U6), the decisions' five (U7), and
-`presence_set` (U14), are added beside them and change none of them (D011).
+`presence_set` (U14), and `feedback_wait` (U15), are added beside them and change none of them (D011).
 
 ### L2. Versions keep their threads, and anchors are words, never positions
 

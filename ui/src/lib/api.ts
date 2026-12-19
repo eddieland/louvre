@@ -617,7 +617,7 @@ export function threadsQuery(id: string, version: number) {
 }
 
 /** What an agent present on an artifact is doing there (louvre.core.presence.Activity). */
-export type Activity = 'here' | 'reading' | 'revising' | 'replying'
+export type Activity = 'here' | 'reading' | 'revising' | 'replying' | 'waiting'
 
 /** An agent at work on an artifact now. */
 export interface Present {
