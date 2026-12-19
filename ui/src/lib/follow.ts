@@ -17,7 +17,7 @@ export interface Reading {
     now: number
     /** Whether the reader chose a version to read, rather than the latest. */
     pinned: boolean
-    /** Whether the reader is writing a comment, which a move would take away. */
+    /** Whether the reader is writing a comment, or has a thread open to reply in, which a move would take away. */
     writing: boolean
 }
 

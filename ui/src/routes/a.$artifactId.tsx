@@ -510,7 +510,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 params: { artifactId: artifact.id },
                 search: { ...framed, changes: was },
             })
-        const next = follow({ was, now, pinned, writing: draft !== null })
+        // A thread open in the margin holds its reply field, which the comparison would take away, as a draft's.
+        const next = follow({ was, now, pinned, writing: draft !== null || active !== null })
         if (next === 'compare') {
             showChanges()
             setToast({ text: `Version ${roman(now)} is here, its changes marked.` })
