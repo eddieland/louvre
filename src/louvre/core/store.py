@@ -312,7 +312,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         """List an artifact's versions, oldest first.
 
         Returns:
-            The artifact, each version's number, content type, and time, and whether the scope's person owns it.
+            The artifact, each version's number, content type, time, and the note its agent gave as it revised it, and
+            whether the scope's person owns it.
 
         Raises:
             Refused: `not_found` or `out_of_scope` for the artifact.
@@ -320,13 +321,13 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         with self.reading():
             artifact = self.artifact_row(artifact_id)
             rows = self._conn.execute(
-                "SELECT artifact_id, n, content_type, sha256, created_at FROM versions WHERE artifact_id = %s"
+                "SELECT artifact_id, n, content_type, sha256, created_at, note FROM versions WHERE artifact_id = %s"
                 " ORDER BY n",
                 (artifact_id,),
             ).fetchall()
         return {
             "artifact": _artifact_json(artifact),
-            "versions": [_version_json(row) for row in rows],
+            "versions": [{**_version_json(row), "note": row["note"]} for row in rows],
             "owned": self.scope.account_id is not None and artifact["owner_id"] == self.scope.account_id,
         }
 

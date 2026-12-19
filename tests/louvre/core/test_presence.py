@@ -262,3 +262,37 @@ def test_a_note_and_a_time_are_held_to_their_bounds(agent: MakeAgent, artifact: 
     refused(Code.TOO_LONG, lambda: said.say(artifact, Activity.READING, note="x" * (MAX_NOTE + 1)))
     refused(Code.INVALID, lambda: said.say(artifact, Activity.READING, lasting=MOST_FOR + timedelta(seconds=1)))
     refused(Code.INVALID, lambda: said.say(artifact, Activity.READING, lasting=timedelta(seconds=1)))
+
+
+def test_what_an_agent_said_it_was_revising_is_the_note_of_the_version_it_published(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    store = agent()
+    call(store, lambda s: Presence(s).say(artifact, Activity.REVISING, note="Batched the quote"))
+    call(
+        store,
+        lambda s: s.publish(
+            title="Checkout",
+            content_type="text/html",
+            content=PAGE + "<p>v2</p>",
+            artifact_id=artifact,
+        ),
+        Activity.REVISING,
+    )
+    # A version published saying nothing first has no note, and a later note never lands on an earlier version.
+    call(store, lambda s: s.publish(title="Checkout", content_type="text/html", content=PAGE, artifact_id=artifact))
+
+    notes = [v["note"] for v in reader_store(conn).versions(artifact)["versions"]]  # type: ignore[union-attr]
+
+    assert notes == ["", "Batched the quote", ""]
+
+
+def reader_store(conn: Connection) -> Store:
+    """The store as Ana reads it, signed in on the web.
+
+    Returns:
+        It.
+    """
+    return Store(conn, accounts.person_scope(person(conn, "ana", "Ana Lima")), base_url=BASE_URL)

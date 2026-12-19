@@ -498,6 +498,10 @@
         & > .action {
             font-size: inherit;
         }
+        /* What the agent said it changed in this round, in its own words. */
+        & > .compare-note {
+            color: var(--ink);
+        }
     }
 
     /*

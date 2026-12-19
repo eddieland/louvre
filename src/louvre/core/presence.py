@@ -5,7 +5,8 @@ its id or by a thread or a decision on it, keeps the agent present there for `NO
 written against canopy's contract alone shows where it works. One that says more calls `presence_set`: it is
 reading, revising, or replying in a thread, with a line of note, for as long as it names; its calls keep it present
 meanwhile, and the call that does what it said, a version published or a comment written, brings it back to `here`,
-as an assistant's "is thinking" clears when it answers. Saying it is done ends its presence at once.
+as an assistant's "is thinking" clears when it answers; the note it gave revising stays, on the version it published.
+Saying it is done ends its presence at once.
 
 Nothing outlives its expiry: a read leaves out a presence past it, and the next call writes over it afresh, so no page
 says an agent is working after it has stopped. Every time is the database's, so every instance of the app agrees on
@@ -59,6 +60,15 @@ def noted(store: Store, completes: Activity | None = None) -> None:
     # Once the call did what was said, or the presence expired, it starts again as here.
     again = "(p.expires_at <= now() OR p.activity = %(completes)s)"
     with store.writing():
+        if completes == Activity.REVISING:
+            # What it said it was changing is the version's note: the round's summary, as the versions list says it.
+            store.connection.execute(
+                "UPDATE versions v SET note = p.note FROM presence p JOIN artifacts a ON a.id = p.artifact_id"
+                " WHERE p.author_id = %(author)s AND p.activity = %(revising)s AND p.expires_at > now()"
+                " AND p.note <> '' AND a.id = ANY(%(ids)s) AND v.artifact_id = a.id AND v.n = a.latest_version"
+                " AND v.note = ''",
+                {"author": author.id, "revising": Activity.REVISING.value, "ids": sorted(store.named)},
+            )
         store.connection.execute(
             "INSERT INTO presence AS p (artifact_id, author_id, display_name, on_behalf_of, activity, note,"  # noqa: S608  (constant SQL; values are bound)
             " thread_id, since, seen_at, expires_at)"
