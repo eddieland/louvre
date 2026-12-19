@@ -24,6 +24,7 @@ import {
     DEMO_NAMESPACE,
     presenceQuery,
     sessionQuery,
+    THREADS_POLL,
     threadsQuery,
     useArchive,
     useMarkRead,
@@ -32,6 +33,7 @@ import {
 import type { Account, Decision, Detail, Thread, ThreadPlace } from '@/lib/api'
 import { changeMarks, featureMarks, featureNotes, notesOf, SUMMARY, tally } from '@/lib/changes'
 import { passageId, rank } from '@/lib/decisions'
+import { follow, REVISING_POLL, revising } from '@/lib/follow'
 import { ago, count, provenancePair, roman, whereSaid } from '@/lib/format'
 import { clearSelection, showPlace } from '@/lib/frame'
 import { GAP, place } from '@/lib/layout'
@@ -116,7 +118,8 @@ export const Route = createFileRoute('/a/$artifactId')({
 
 function ArtifactPage() {
     const { artifactId } = Route.useParams()
-    const detail = useQuery(artifactQuery(artifactId))
+    // Read again while the page is shown, so a version an agent publishes comes to it (ui/DESIGN.md, "Following").
+    const detail = useQuery({ ...artifactQuery(artifactId), refetchInterval: THREADS_POLL })
     const session = useQuery(sessionQuery)
     if (detail.error) {
         const missing = detail.error instanceof ApiError && detail.error.status === 404
@@ -174,6 +177,12 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const threads = threadsResult.data?.threads ?? []
     // The agents at work on it now, read again every few seconds while the page is shown.
     const present = useQuery(presenceQuery(artifact.id)).data?.present ?? []
+    // While an agent says it is revising, the artifact is read again sooner, so its new version comes as it lands.
+    useQuery({
+        ...artifactQuery(artifact.id),
+        refetchInterval: revising(present) ? REVISING_POLL : false,
+        refetchIntervalInBackground: false,
+    })
     const writes = useThreadWrites(artifact.id)
     const { artifact: markRead } = useMarkRead()
     // Open decisions first, those awaiting the reader before the rest, each group newest first.
@@ -192,7 +201,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [draft, setDraft] = useState<Draft | null>(null)
     const [places, setPlaces] = useState<Record<string, Place>>({})
     const [selection, setSelection] = useState<{ selected: Selected; top: number; left: number } | null>(null)
-    const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
+    const [toast, setToast] = useState<{ text: string; undo?: () => void; label?: string } | null>(null)
     const [archiving, setArchiving] = useState(false)
     const archive = useArchive()
     const [locating, setLocating] = useState(false)
@@ -473,6 +482,34 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     }, [toast])
 
     usePageTitle(artifact.title)
+
+    // A new version, published while the page is open: a reader of the latest moves to it, its changes since the
+    // version they read marked; one who chose a version, or is writing, is told, and stays.
+    const followed = useRef(artifact.latest_version)
+    const onVersion = useEffectEvent(() => {
+        const was = followed.current
+        const now = artifact.latest_version
+        followed.current = Math.max(was, now)
+        const pinned = search.v !== undefined
+        const showChanges = () =>
+            void navigate({
+                to: '/a/$artifactId',
+                params: { artifactId: artifact.id },
+                search: { ...framed, changes: was },
+            })
+        const next = follow({ was, now, pinned, writing: draft !== null })
+        if (next === 'compare') {
+            showChanges()
+            setToast({ text: `Version ${roman(now)} is here, its changes marked.` })
+        } else if (next === 'say') {
+            setToast(
+                pinned
+                    ? { text: `Version ${roman(now)} is out.` }
+                    : { text: `Version ${roman(now)} is here.`, undo: showChanges, label: 'Show changes' },
+            )
+        }
+    })
+    useEffect(() => onVersion())
 
     // Opened at a decision, from the list of decisions or an agent's link: scroll to it once it has loaded.
     const scrolledTo = useRef<string | null>(null)
@@ -984,7 +1021,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                                 setToast(null)
                             }}
                         >
-                            Undo
+                            {toast.label ?? 'Undo'}
                         </button>
                     ) : null}
                 </output>

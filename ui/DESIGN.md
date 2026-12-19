@@ -163,6 +163,18 @@ margin are the page's own, and the artifact keeps its author's look.
   the sheet, and the summary opens with the comparison. The toolbar's Open and All, and commenting on the page, wait
   until the comparison is left; selecting words and commenting leaves it, the comment on the page as it is.
 
+## Following
+
+An agent revises a page while its reader has it open, so the page follows its latest version (REQUIREMENTS U16): it
+reads the artifact again as often as its threads, and every three seconds while an agent says it is revising.
+
+- **A reader of the latest** is moved to the new version as it lands, comparing it with the one they were reading
+  (`?changes=N`, "Changes"), and a toast says so: "Version III is here, its changes marked."
+- **A reader writing a comment** stays where they are, the draft kept, and the toast offers "Show changes"; the comment
+  goes on the latest version, as every comment does.
+- **A reader of an older version**, chosen by its pill, stays on it; the toast says the new one is out, and the note
+  under the toolbar links to it.
+
 ## Presence
 
 Which agents are at work on the artifact now, and at what (REQUIREMENTS U14). It is what is live on the page, so it is

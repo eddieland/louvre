@@ -9,6 +9,10 @@ an entry and how to write one.
   next comment or answer and pick it up the moment you post it, instead of being told to look. While it waits, the
   page says it is waiting for your comments. ([#109](https://github.com/eddieland/louvre/pull/109))
 
+- **New versions come to the page you have open.** When the agent publishes a new version while you are reading, the
+  page moves to it with what changed marked, without a reload. If you are writing a comment, or reading an older
+  version on purpose, you stay where you are and are told. ([#PR](https://github.com/eddieland/louvre/pull/PR))
+
 ## 0.1.0 (2026-12-18)
 
 The first release. Your agents publish pages to Louvre, people read them and comment, and the agents read the comments

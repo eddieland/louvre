@@ -162,6 +162,15 @@ waits, the page shows it present (U14), waiting for comments, so the person know
 reads the feeds once a second, each read its own transaction, so it holds nothing between reads and runs on any
 instance (D010); and it is the agent's call to Louvre, so C1 holds.
 
+### U16. The open page follows the agent's new versions
+
+Built (2026-12-18), at the operator's word, outside the milestones (issue #104, after
+[lavish-axi](https://github.com/kunchenguid/lavish-axi)'s live reload). A person reading an artifact while its agent
+revises it sees each new version as it lands, without reloading: the page reads the artifact again while it is shown,
+sooner while an agent says it is revising (U14), and moves a reader of the latest to the new version with what changed
+since the one they read marked (U8). A reader writing a comment, or reading an older version they chose, stays where
+they are and is told (ui/DESIGN.md, "Following").
+
 ## The contract
 
 ### L1. Serve the artifacts contract's eight tools over MCP's streamable HTTP
