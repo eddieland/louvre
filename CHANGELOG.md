@@ -25,7 +25,7 @@ an entry and how to write one.
 
 - **Comment on a chart, an image, or a table cell.** Click a figure or a cell, and comment on it as on selected words:
   the comment sits on its caption or its cell, and stays with it in later versions.
-  ([#PR](https://github.com/eddieland/louvre/pull/PR))
+  ([#114](https://github.com/eddieland/louvre/pull/114))
 
 ## 0.1.0 (2026-12-18)
 
