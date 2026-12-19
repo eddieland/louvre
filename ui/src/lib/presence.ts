@@ -9,6 +9,7 @@ const DOING: Record<Present['activity'], string> = {
     reading: 'is reading',
     revising: 'is revising this page',
     replying: 'is replying',
+    waiting: 'is waiting for your comments',
 }
 
 /** Say what an agent present on an artifact is doing, after its name: `is revising this page`. */

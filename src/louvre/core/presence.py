@@ -43,6 +43,8 @@ class Activity(StrEnum):
     REVISING = "revising"
     #: Writing a reply in one of its threads.
     REPLYING = "replying"
+    #: Waiting for a person's comment or answer, in a call that returns when one comes (louvre.core.wait).
+    WAITING = "waiting"
 
 
 def noted(store: Store, completes: Activity | None = None) -> None:

@@ -1,7 +1,7 @@
 """The tools agents call: the contract's eight, and Louvre's own beside them.
 
-Louvre's own are the style's, the decisions' five, `files_publish`, `map_publish`, `board_publish`, and
-`presence_set`.
+Louvre's own are the style's, the decisions' five, `files_publish`, `map_publish`, `board_publish`, `presence_set`,
+and `feedback_wait`.
 
 Each is a request and what the store does with it. A tool's arguments are validated against its request, whose JSON
 schema is its input schema; the store then does the call, held to its scope. What a tool returns is JSON: one object,
@@ -20,7 +20,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, StrictStr
 
-from louvre.core import boards, geodata, presence, style
+from louvre.core import boards, geodata, presence, style, wait
 from louvre.core import files as version_files
 from louvre.core.decisions import MAX_ASKED, MAX_DETAIL, MAX_LABEL, MAX_OPTIONS, MAX_QUESTION, MIN_OPTIONS, Decisions
 from louvre.core.decisions import Option as DecisionOption
@@ -468,6 +468,32 @@ class PresenceSet(_Request):
     ] = int(presence.SAID_FOR.total_seconds())
 
 
+class FeedbackWait(_Request):
+    """Wait for a person's comment or answer."""
+
+    artifact_id: Annotated[
+        StrictStr | None,
+        Field(description="The artifact to wait on; people reading it see you waiting. Every one in reach if omitted."),
+    ] = None
+    origin: OriginFilter = None
+    since: Annotated[
+        StrictInt,
+        Field(description="comment_feed's cursor: the since this wait's last answer gave, or that feed's through."),
+    ] = 0
+    decisions_since: Annotated[
+        StrictInt,
+        Field(description="decision_feed's cursor, likewise: the decisions_since the last answer gave."),
+    ] = 0
+    seconds: Annotated[
+        StrictInt,
+        Field(
+            ge=1,
+            le=int(wait.MOST_WAIT.total_seconds()),
+            description="The most to wait before answering with nothing; call again then.",
+        ),
+    ] = int(wait.WAIT_FOR.total_seconds())
+
+
 TOOLS: Final = (
     tool(
         "artifact_publish",
@@ -683,6 +709,24 @@ TOOLS: Final = (
         ),
         # What it says is the presence; noting the call as well would bring back an agent that said it was done.
         noted=False,
+    ),
+    tool(
+        "feedback_wait",
+        "Wait for people's feedback on an artifact, in one call rather than paging the feeds: it returns as soon as a "
+        "person comments, replies, resolves or reopens a thread, or answers a decision there, or after seconds with "
+        "nothing (timed_out). comments and decisions are those changes, as comment_feed and decision_feed give them; "
+        "pass since and decisions_since back to the next wait. Your own changes never end it. People reading the "
+        "artifact see you waiting for them meanwhile. Use it after publishing a version or answering, while a person "
+        "is reviewing with you.",
+        FeedbackWait,
+        lambda store, r: wait.Waiting(store).wait(
+            artifact_id=r.artifact_id,
+            origin=r.origin,
+            since=r.since,
+            decisions_since=r.decisions_since,
+            lasting=timedelta(seconds=r.seconds),
+        ),
+        completes=presence.Activity.WAITING,
     ),
 )
 
