@@ -152,7 +152,15 @@ export interface Selected {
     left: number
     /** Its right edge, from the frame's left. */
     right: number
+    /**
+     * For an element the reader clicked that has no words on the page to quote, such as an image without a caption,
+     * its own label (its alt, aria-label, or title), for a comment on the whole page to name it; null otherwise.
+     */
+    label: string | null
 }
+
+/** The most characters of an element's label the page takes. */
+export const MAX_LABEL = 200
 
 /** What the bridge tells the page. */
 export type FromBridge =
@@ -263,11 +271,12 @@ function selectedOf(value: unknown): Selected | null {
     if (typeof value !== 'object' || value === null) {
         return null
     }
-    const { anchor, place, top, bottom, left, right } = value as Record<string, unknown>
+    const { anchor, place, top, bottom, left, right, label } = value as Record<string, unknown>
     if (!finite(top) || !finite(bottom) || !finite(left) || !finite(right)) {
         return null
     }
-    return { anchor: anchorOf(anchor), place: mapPlaceOf(place), top, bottom, left, right }
+    const named = typeof label === 'string' && label.trim() && label.length <= MAX_LABEL ? label.trim() : null
+    return { anchor: anchorOf(anchor), place: mapPlaceOf(place), top, bottom, left, right, label: named }
 }
 
 /** Read a place on a map as the bridge reports it, or null when it is not one. */

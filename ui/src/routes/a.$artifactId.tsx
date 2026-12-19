@@ -330,7 +330,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
     }
 
-    const startDraft = (anchor: Anchor | null, onMap: MapPlace | null = null, body?: string) => {
+    const startDraft = (
+        anchor: Anchor | null,
+        onMap: MapPlace | null = null,
+        start?: Pick<Draft, 'body' | 'answer'>,
+    ) => {
         if (!writable) {
             return
         }
@@ -338,7 +342,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             // A comment goes on the page as it is: the comparison makes way for the threads.
             void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: here })
         }
-        setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...(body === undefined ? {} : { body }) })
+        setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...start })
         setActive('draft')
         setSelection(null)
     }
@@ -442,10 +446,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 // itself; it waits for a comment the reader is writing, and replaces an answer not yet sent.
                 if (!writable) {
                     setToast({ text: signedIn ? 'Answers go on the latest version.' : 'Sign in to send your answer.' })
-                } else if (draft && draft.body === undefined) {
+                } else if (draft && !draft.answer) {
                     setToast({ text: 'Send or cancel your comment, then answer again.' })
                 } else {
-                    startDraft(message.answer.anchor, null, answerBody(message.answer))
+                    startDraft(message.answer.anchor, null, { body: answerBody(message.answer), answer: true })
                 }
                 break
             }
@@ -1016,6 +1020,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                     onClick={() => {
                         if (selection.selected.anchor) {
                             startDraft(selection.selected.anchor, selection.selected.place)
+                        } else if (selection.selected.label) {
+                            // An element with no words on the page: a comment on the page, naming it.
+                            startDraft(null, null, { body: `On “${selection.selected.label}”: ` })
                         } else {
                             setToast({ text: 'That passage is too long to comment on; select less.' })
                         }

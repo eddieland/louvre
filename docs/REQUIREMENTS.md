@@ -199,6 +199,16 @@ discard: the page's scripts are untrusted (L7), so nothing they send is posted, 
 own act. The house style's guide says how a page uses it; a choice several people make, counted, is still a decision
 (U7).
 
+### U20. Comments on a figure, an image, a chart, or a table cell
+
+Built (2026-12-18), at the operator's word, outside the milestones (issue #106, after
+[lavish-axi](https://github.com/kunchenguid/lavish-axi)'s element notes). A click on such an element of an HTML artifact
+selects the words it is quoted by: a cell's own, with the text either side, which tells two like cells apart; a
+figure's caption; or an SVG's text. The thread is on those words, as every anchor is (L2), so it carries over to a new
+version by them, and canopy's readers read it unchanged. An element with no words on the page, such as an image without
+a caption, takes a thread on the whole page that names it by its label; its alt text is not in the page's text, which
+both sides read alike (D008), so it cannot be quoted. The house style's guide asks for a caption on every figure.
+
 ## The contract
 
 ### L1. Serve the artifacts contract's eight tools over MCP's streamable HTTP

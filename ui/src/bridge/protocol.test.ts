@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { answerOf, MAX_ANSWER, mapPlaceOf } from './protocol'
+import { answerOf, fromBridge, MAX_ANSWER, MAX_LABEL, mapPlaceOf } from './protocol'
 
 describe('mapPlaceOf', () => {
     it('reads a feature, a point, and a box, as the map kit reports them', () => {
@@ -57,5 +57,21 @@ describe('answerOf', () => {
         expect(answerOf({ question: 'Which?', answer: '  ' })).toBeNull()
         expect(answerOf({ question: 'Which?', answer: 'x'.repeat(MAX_ANSWER + 1) })).toBeNull()
         expect(answerOf({ question: 'Which?', answer: 3 })).toBeNull()
+    })
+})
+
+function selection(selected: object) {
+    return fromBridge({ channel: 'louvre:bridge/1', type: 'selection', selected })
+}
+
+describe('a selection', () => {
+    const at = { top: 1, bottom: 2, left: 3, right: 4 }
+
+    it("reads an element's label, trimmed, and none too long or empty", () => {
+        expect(selection({ ...at, anchor: null, place: null, label: ' The drawer ' })).toMatchObject({
+            selected: { label: 'The drawer' },
+        })
+        expect(selection({ ...at, label: 'x'.repeat(MAX_LABEL + 1) })).toMatchObject({ selected: { label: null } })
+        expect(selection({ ...at, label: ' ' })).toMatchObject({ selected: { label: null } })
     })
 })

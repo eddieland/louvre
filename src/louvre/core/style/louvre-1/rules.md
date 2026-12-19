@@ -52,6 +52,9 @@ words still stand.
 - Say what you do not know, and how sure you are.
 - Put every word a reader should see in the page, as text: not only in an image, a tooltip, or a closed `<details>`.
   What is hidden cannot be read at a glance or quoted in a comment.
+- Give every figure, chart, and image a `<figcaption>` that says what it shows. A click on a figure, or a table's
+  cell, comments on its caption's words, or the cell's, so a figure without one can be commented on only as a whole
+  page.
 - Never put in a secret, a token, a password, or a person's private data. No tool deletes an artifact.
 
 ## Components
