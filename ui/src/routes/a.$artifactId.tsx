@@ -347,6 +347,17 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         setSelection(null)
     }
 
+    // Comment on what the reader selected: its words, or an element with none on the page, named on the whole page.
+    const commentOn = (selected: Selected) => {
+        if (selected.anchor) {
+            startDraft(selected.anchor, selected.place)
+        } else if (selected.label) {
+            startDraft(null, null, { body: `On “${selected.label}”: ` })
+        } else {
+            setToast({ text: 'That passage is too long to comment on; select less.' })
+        }
+    }
+
     const close = () => {
         setDraft(null)
         setActive(null)
@@ -401,8 +412,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const onKey = (key: string) => {
         if (key === 'Escape') {
             close()
-        } else if (key === 'c' && selection?.selected.anchor) {
-            startDraft(selection.selected.anchor, selection.selected.place)
+        } else if (key === 'c' && selection && (selection.selected.anchor || selection.selected.label)) {
+            commentOn(selection.selected)
         } else if (key === 'j') {
             step(1)
         } else if (key === 'k') {
@@ -1018,16 +1029,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                     className="add"
                     style={{ top: `${selection.top}px`, left: `${selection.left}px` }}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                        if (selection.selected.anchor) {
-                            startDraft(selection.selected.anchor, selection.selected.place)
-                        } else if (selection.selected.label) {
-                            // An element with no words on the page: a comment on the page, naming it.
-                            startDraft(null, null, { body: `On “${selection.selected.label}”: ` })
-                        } else {
-                            setToast({ text: 'That passage is too long to comment on; select less.' })
-                        }
-                    }}
+                    onClick={() => commentOn(selection.selected)}
                 >
                     comment
                 </button>

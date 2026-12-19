@@ -89,7 +89,7 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **On a figure or a cell.** A click on a figure, an image, a chart, or a table's cell, not on a link or a control,
   selects its words as a reader selecting them would: a cell's own, a figure's caption, or an SVG's text (REQUIREMENTS
   U20), and shows "comment" level with it. One with no words on the page, such as an image without a caption, opens a
-  thread on the whole page that starts by naming it from its label: On "The new drawer":.
+  thread on the whole page that starts by naming it from its label: On “The new drawer”:.
 - **On a map.** On GeoJSON Louvre draws, a tap on a feature, or off every feature on a point, is a selection too, and
   shows "comment" level with it. A place's thread is marked on the map by a disc ringed in `accent` with its number,
   filled `accent` while hovered or active, `muted` when resolved, and its note sits level with the disc. Its quote is
