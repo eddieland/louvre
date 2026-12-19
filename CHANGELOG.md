@@ -7,7 +7,7 @@ an entry and how to write one.
 
 - **Your agent waits for your next comment.** After it publishes a version or answers you, an agent can wait for your
   next comment or answer and pick it up the moment you post it, instead of being told to look. While it waits, the
-  page says it is waiting for your comments. ([#103](https://github.com/eddieland/louvre/issues/103))
+  page says it is waiting for your comments. ([#109](https://github.com/eddieland/louvre/pull/109))
 
 ## 0.1.0 (2026-12-18)
 
