@@ -234,7 +234,7 @@ first: each value in Instrument Sans at 13 in `ink`, with a `faint` underline th
 and how many artifacts carry it in `muted`, wrapping as they need. A pair is a link to the catalogue filtered by it,
 so with agents giving each artifact its `repo`, one tap lists one project's. Louvre interprets no key: it offers the
 pairs it holds. The inbox offers the same, from its entries, without counts, and filtered says so with "Everything
-new", the way back.
+new", the way back; "Mark all read" waits for the whole inbox.
 
 **Filtered by origin.** Where an artifact came from, in its header, links to the catalogue filtered by it
 (`?origin=`, the pairs as JSON): every artifact from its ticket, in the demo's catalogue for one of the demo's. The

@@ -43,7 +43,10 @@ export function holds(origin: Record<string, string>, filter: Record<string, str
     return Object.entries(filter).every(([key, value]) => origin[key] === value)
 }
 
-/** The origin pairs a list of origins carries, with how many carry each, the most first, then by key and value. */
+/**
+ * The origin pairs a list of origins carries, with how many carry each, the most first, then by key and value: at most
+ * as many as the catalogue offers (louvre.core.store.MOST_ORIGINS).
+ */
 export function originsOf(
     origins: Record<string, string>[],
     most = 8,

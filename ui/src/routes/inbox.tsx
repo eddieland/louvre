@@ -56,7 +56,8 @@ function Inbox() {
                     <h1 id="inbox-title" className="title">
                         Inbox
                     </h1>
-                    {entries.length > 0 ? (
+                    {/* Everything read marks every entry, so it waits for the whole inbox, not a filtered one. */}
+                    {entries.length > 0 && origin === undefined ? (
                         <button type="button" className="action" disabled={all.isPending} onClick={() => all.mutate()}>
                             Mark all read
                         </button>
