@@ -114,16 +114,21 @@ def said(found: Mapping[str, object]) -> str:
     counts = " and ".join(n for n in (_count(comments, "comment"), _count(answers, "answer")) if not n.startswith("0 "))
     lines = [f"Louvre: people left {counts} that no agent has read."]
     for thread in threads:
-        on = f'"{thread["artifact_title"]}" ({thread["artifact_id"]}, thread {thread["thread_id"]})'
+        on = f'"{thread.get("artifact_title")}" ({thread.get("artifact_id")}, thread {thread.get("thread_id")})'
         passage = thread.get("passage")
         where = f' on "{_quoted(str(passage))}"' if passage else ""
-        lines.extend(f"- {on}: {c['name']}{where}: {_quoted(str(c['body']))}" for c in _dicts(thread.get("comments")))
+        lines.extend(
+            f"- {on}: {c.get('name')}{where}: {_quoted(str(c.get('body')))}" for c in _dicts(thread.get("comments"))
+        )
     for decision in decisions:
-        on = f'"{decision["artifact_title"]}" ({decision["artifact_id"]}, decision {decision["decision_id"]})'
+        title, artifact, decided = (decision.get(k) for k in ("artifact_title", "artifact_id", "decision_id"))
+        on = f'"{title}" ({artifact}, decision {decided})'
         for answer in _dicts(decision.get("answers")):
             choices = ", ".join(str(c) for c in _list(answer.get("choices")))
             note = f". {_quoted(str(answer['note']))}" if answer.get("note") else ""
-            lines.append(f'- {on}: {answer["name"]} answered "{_quoted(str(decision["question"]))}": {choices}{note}')
+            lines.append(
+                f'- {on}: {answer.get("name")} answered "{_quoted(str(decision.get("question")))}": {choices}{note}',
+            )
     unlisted = sum(int(str(n)) for n in left.values())
     if unlisted:
         lines.append(f"- and {unlisted} more: call feedback_pending again for them.")
