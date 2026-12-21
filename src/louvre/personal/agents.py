@@ -364,14 +364,23 @@ def _session_start(command: Sequence[str]) -> Change:
 
 
 def _ours(group: object) -> bool:
-    # A hook group `louvre up` added runs `louvre pending`, or `python -m louvre pending`.
+    # A hook group `louvre up` added runs `louvre pending` by the program's own name, or `python -m louvre pending`.
     if not isinstance(group, dict):
         return False
     hooks = group.get("hooks")
     return isinstance(hooks, list) and any(
-        isinstance(hook, dict) and " pending --agent " in str(hook.get("command", "")) and "louvre" in str(hook)
-        for hook in hooks
+        isinstance(hook, dict) and _runs_pending(str(hook.get("command", ""))) for hook in hooks
     )
+
+
+def _runs_pending(command: str) -> bool:
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        return False
+    program = [*argv[:1], *argv[1:3]] if argv[1:2] == ["-m"] else argv[:1]
+    louvre = Path(program[0]).name == "louvre" if len(program) == 1 else program[1:] == ["-m", "louvre"]
+    return louvre and argv[len(program) : len(program) + 2] == ["pending", "--agent"]
 
 
 def _done(skills: Collection[str], *, shared: bool = False, check: bool = False) -> str:

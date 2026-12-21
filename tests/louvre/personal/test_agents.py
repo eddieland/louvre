@@ -217,3 +217,20 @@ def test_vs_codes_configuration_with_comments_is_left_alone(tmp_path: Path) -> N
 
     assert connected.done.startswith("no MCP server, ")
     assert str(mcp) in connected.left
+
+
+def test_a_hook_of_the_persons_own_that_mentions_louvre_is_kept(tmp_path: Path) -> None:
+    settings = tmp_path / ".claude" / "settings.json"
+    settings.parent.mkdir()
+    theirs = {"hooks": [{"type": "command", "command": "echo 'louvre pending --agent x'"}]}
+    settings.write_text(json.dumps({"hooks": {"SessionStart": [theirs]}}), "utf-8")
+    done = agents.subprocess.CompletedProcess[str]([], 0, "", "")
+    with (
+        mock.patch.object(agents.subprocess, "run", autospec=True, return_value=done),
+        mock.patch.object(agents.Path, "home", autospec=True, return_value=tmp_path),
+    ):
+        agents.connect(Agent.CLAUDE_CODE, URL, SECRET, which={}.get)
+
+    starts = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+    assert starts[0] == theirs
+    assert starts[1]["hooks"][0]["command"].endswith("-m louvre pending --agent 'Claude Code' --hook plain")
