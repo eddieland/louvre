@@ -55,6 +55,7 @@ TOOLS: Final = [
     "board_publish",
     "presence_set",
     "feedback_wait",
+    "feedback_pending",
 ]
 
 
@@ -416,6 +417,38 @@ def test_feedback_wait_answers_with_a_persons_comment_and_leaves_its_agent_here(
     nothing = client.call("feedback_wait", artifact_id=artifact, since=found["since"], seconds=1)
     assert (nothing["comments"], nothing["timed_out"]) == ([], True)
     assert client.refused("feedback_wait", artifact_id=artifact, seconds=3600) == "invalid"
+
+
+def test_feedback_pending_finds_what_people_said_while_no_agent_ran_and_sees_it(
+    client: Client,
+    conn: Connection,
+) -> None:
+    artifact = client.publish(origin={"repo": "eddieland/louvre"})["artifact_id"]
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    thread = str(ana.comment(artifact, None, "Ship it?")["thread_id"])
+
+    found = client.call("feedback_pending", origin={"repo": "eddieland/louvre"})
+
+    assert [(t["thread_id"], [c["body"] for c in t["comments"]]) for t in found["threads"]] == [(thread, ["Ship it?"])]
+    assert (found["since"], found["decisions_since"]) == (1, 0)
+    assert receipts.of(ana, artifact)[thread]["seen_at"] is not None
+    assert client.call("feedback_pending")["threads"] == []
+    assert client.call("feedback_pending", origin={"repo": "eddieland/canopy"})["threads"] == []
+
+
+def test_reading_a_decisions_answers_over_mcp_sees_them(client: Client, conn: Connection) -> None:
+    artifact = client.publish()["artifact_id"]
+    asked = client.call(
+        "decision_create",
+        artifact_id=artifact,
+        question="Ship it?",
+        options=[{"label": "Ship"}, {"label": "Wait"}],
+    )["decision_id"]
+    Decisions(Store(conn, accounts.person_scope(person(conn, "ana")))).answer(asked, ["o1"])
+
+    client.call("decision_read", decision_id=asked)
+
+    assert client.call("feedback_pending")["decisions"] == []
 
 
 def test_reading_a_persons_comment_over_mcp_shows_it_seen(client: Client, conn: Connection) -> None:

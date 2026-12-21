@@ -1,7 +1,7 @@
 """The tools agents call: the contract's eight, and Louvre's own beside them.
 
 Louvre's own are the style's, the decisions' five, `files_publish`, `map_publish`, `board_publish`, `presence_set`,
-and `feedback_wait`.
+`feedback_wait`, and `feedback_pending`.
 
 Each is a request and what the store does with it. A tool's arguments are validated against its request, whose JSON
 schema is its input schema; the store then does the call, held to its scope. What a tool returns is JSON: one object,
@@ -20,7 +20,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, StrictStr
 
-from louvre.core import boards, geodata, presence, receipts, style, wait
+from louvre.core import boards, geodata, pending, presence, receipts, style, wait
 from louvre.core import files as version_files
 from louvre.core.decisions import MAX_ASKED, MAX_DETAIL, MAX_LABEL, MAX_OPTIONS, MAX_QUESTION, MIN_OPTIONS, Decisions
 from louvre.core.decisions import Option as DecisionOption
@@ -494,6 +494,12 @@ class FeedbackWait(_Request):
     ] = int(wait.WAIT_FOR.total_seconds())
 
 
+class FeedbackPending(_Request):
+    """List what people said that no agent has read."""
+
+    origin: OriginFilter = None
+
+
 TOOLS: Final = (
     tool(
         "artifact_publish",
@@ -629,7 +635,7 @@ TOOLS: Final = (
         "Read a decision: its question, its options each with how many chose it, who was asked and who answered, "
         "each answer with its note, and whether it is closed and on which option.",
         DecisionRead,
-        lambda store, r: Decisions(store).read(r.decision_id),
+        lambda store, r: _answers_seen(store, found := Decisions(store).read(r.decision_id), [found], "id"),
     ),
     tool(
         "decision_close",
@@ -644,7 +650,12 @@ TOOLS: Final = (
         "decision_answered (an answer, or an answer changed, with its choices and note), and decision_closed. The "
         'last line is {"kind": "end", "through": SEQ}: pass that SEQ as since for the next page.',
         DecisionFeed,
-        lambda store, r: Decisions(store).feed(r.origin, r.since, r.limit),
+        lambda store, r: _answers_seen(
+            store,
+            found := Decisions(store).feed(r.origin, r.since, r.limit),
+            [e for e in found if isinstance(e, dict) and e.get("kind") == "decision_answered"],
+            "decision_id",
+        ),
     ),
     tool(
         "files_publish",
@@ -724,19 +735,36 @@ TOOLS: Final = (
         "artifact see you waiting for them meanwhile. Use it after publishing a version or answering, while a person "
         "is reviewing with you.",
         FeedbackWait,
-        lambda store, r: _seen(
+        lambda store, r: _answers_seen(
             store,
-            found := wait.Waiting(store).wait(
-                artifact_id=r.artifact_id,
-                origin=r.origin,
-                since=r.since,
-                decisions_since=r.decisions_since,
-                lasting=timedelta(seconds=r.seconds),
+            _seen(
+                store,
+                found := wait.Waiting(store).wait(
+                    artifact_id=r.artifact_id,
+                    origin=r.origin,
+                    since=r.since,
+                    decisions_since=r.decisions_since,
+                    lasting=timedelta(seconds=r.seconds),
+                ),
+                found["comments"],
+                "thread_id",
             ),
-            found["comments"],
-            "thread_id",
+            found["decisions"],
+            "decision_id",
         ),
         completes=presence.Activity.WAITING,
+    ),
+    tool(
+        "feedback_pending",
+        "List what people said that no agent has read: each thread whose newest comment is a person's that no agent "
+        "has read, with those comments, and each open decision with answers no agent has read, newest first, on the "
+        "artifacts whose origin holds the pairs given, or every one in reach. since and decisions_since are the feeds' "
+        "cursors now: pass them to feedback_wait after. Call it when you start work on artifacts published before, as "
+        "in a new session, since people comment after the agent that published has gone. Reading them is seeing them.",
+        FeedbackPending,
+        lambda store, r: pending.pending(store, r.origin),
+        # It names no artifact: an agent reading what waits is not at work on each.
+        noted=False,
     ),
 )
 
@@ -749,6 +777,22 @@ def _seen[R: Mapping[str, object] | Sequence[object]](store: Store, read: R, lis
     """
     if isinstance(listed, list):
         receipts.saw(store, (str(x[key]) for x in listed if isinstance(x, dict) and x.get(key)))
+    return read
+
+
+def _answers_seen[R: Mapping[str, object] | Sequence[object]](
+    store: Store,
+    read: R,
+    listed: object,
+    key: str,
+) -> R:
+    """Note the decisions whose answers an agent's call read, each a `key` of a dict in `listed`; pass `read` on.
+
+    Returns:
+        `read`, as it was.
+    """
+    if isinstance(listed, list):
+        receipts.saw_answers(store, (str(x[key]) for x in listed if isinstance(x, dict) and x.get(key)))
     return read
 
 

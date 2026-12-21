@@ -9,7 +9,7 @@ from click.testing import CliRunner
 
 from louvre.cli.main import cli
 from louvre.core.db import Connection
-from louvre.personal import service, setup
+from louvre.personal import pickup, service, setup
 from louvre.personal.agents import Agent, Connected
 from louvre.personal.home import Config, Home, PersonalError
 from louvre.personal.service import Kind
@@ -157,3 +157,33 @@ def test_open_and_the_daemon_need_an_instance_set_up(runner: CliRunner, personal
     assert (opened.exit_code, daemon.exit_code) == (1, 1)
     assert "run `louvre up`" in opened.stderr
     assert "run `louvre up`" in daemon.stderr
+
+
+def test_pending_says_what_waits_and_nothing_when_nothing_does(runner: CliRunner, personal_home: Home) -> None:
+    personal_home.save(Config(port=9111, login="eddie", name="Eddie", namespace="eddie"))
+    personal_home.save_tokens({"OpenCode": "lv_o"})
+    waiting = {
+        "threads": [
+            {"thread_id": "t", "artifact_id": "a", "artifact_title": "Plan", "comments": [{"name": "E", "body": "Hm"}]},
+        ],
+        "since": 1,
+        "decisions_since": 0,
+    }
+    with (
+        mock.patch.dict(os.environ, {"LOUVRE_HOME": str(personal_home.root)}),
+        mock.patch.object(pickup, "ask", autospec=True, side_effect=[waiting, {"threads": [], "decisions": []}]) as ask,
+    ):
+        said = runner.invoke(cli, ["pending", "--origin", "repo=eddieland/louvre"], prog_name="louvre")
+        nothing = runner.invoke(cli, ["pending"], prog_name="louvre")
+
+    assert said.exit_code == 0, said.output
+    assert said.stdout.startswith("Louvre: people left 1 comment that no agent has read.\n")
+    assert ask.call_args_list[0].args == (pickup.Reach("http://127.0.0.1:9111", "lv_o"), {"repo": "eddieland/louvre"})
+    assert (nothing.exit_code, nothing.stdout) == (0, "")
+
+
+def test_pending_refuses_an_origin_that_is_no_pair(runner: CliRunner) -> None:
+    result = runner.invoke(cli, ["pending", "--origin", "repo"], prog_name="louvre")
+
+    assert result.exit_code == 2
+    assert "'repo' is not KEY=VALUE" in result.stderr

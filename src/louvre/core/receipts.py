@@ -9,32 +9,53 @@ has a receipt of three steps, each the time it happened or None, every one obser
 - **done**: an agent wrote in the thread since it, or resolved it.
 
 A later step implies the earlier, so a step reached is never shown unreached before it. A receipt is the moment's view,
-derived on reading; it is in no feed (D011), and only when a thread was last seen is kept, on the thread.
+derived on reading; it is in no feed (D011), and only when a thread was last seen is kept, on the thread. A decision
+keeps when an agent last read its answers the same way (`saw_answers`), so the next session finds those none has read
+(louvre.core.pending).
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime
+from typing import LiteralString
 
 from louvre.core.store import Row, Store, Via, iso
 
 
-def saw(store: Store, thread_ids: Iterable[str]) -> None:
+def saw(store: Store, thread_ids: Iterable[str], through: Mapping[str, datetime] | None = None) -> None:
     """Note that an agent's call, through `store`, read the threads `thread_ids`; a person's notes nothing.
 
     A thread is written only when a person has commented in it since an agent last saw it, so reading over and over
-    writes nothing.
+    writes nothing. A thread is seen up to the newest comment its call read where `through` gives it, else up to now,
+    which can pass a comment written while the call ran: `pending`, which finds unread threads by this mark alone,
+    gives it.
     """
-    author = store.scope.author
-    ids = sorted(set(thread_ids))
-    if store.scope.via != Via.MCP or author.kind != "agent" or not ids:
-        return
-    with store.writing():
-        store.connection.execute(
-            "UPDATE threads t SET seen_at = now() WHERE t.id = ANY(%s) AND (t.seen_at IS NULL OR t.seen_at < ("
-            " SELECT max(c.created_at) FROM comments c JOIN authors w ON w.id = c.author_id"
-            " WHERE c.thread_id = t.id AND w.kind = 'person'))",
-            (ids,),
-        )
+    _mark(
+        store,
+        thread_ids,
+        through,
+        "UPDATE threads t SET seen_at = coalesce(r.at, now()) FROM unnest(%s::text[], %s::timestamptz[]) AS r(id, at)"
+        " WHERE t.id = r.id AND (t.seen_at IS NULL OR t.seen_at < coalesce(r.at, now()) AND t.seen_at < ("
+        " SELECT max(c.created_at) FROM comments c JOIN authors w ON w.id = c.author_id"
+        " WHERE c.thread_id = t.id AND w.kind = 'person'))",
+    )
+
+
+def saw_answers(store: Store, decision_ids: Iterable[str], through: Mapping[str, datetime] | None = None) -> None:
+    """Note that an agent's call, through `store`, read the answers to the decisions `decision_ids`, as `saw` does.
+
+    A decision is written only when a person has answered it since an agent last saw it, and is seen up to the newest
+    answer its call read where `through` gives it, else up to now. A feed's page can mark a decision seen past an
+    answer on a later page; the agent paging it holds the cursor that reaches that answer.
+    """
+    _mark(
+        store,
+        decision_ids,
+        through,
+        "UPDATE decisions d SET seen_at = coalesce(r.at, now())"
+        " FROM unnest(%s::text[], %s::timestamptz[]) AS r(id, at)"
+        " WHERE d.id = r.id AND (d.seen_at IS NULL OR d.seen_at < coalesce(r.at, now()) AND d.seen_at < ("
+        " SELECT max(x.answered_at) FROM answers x WHERE x.decision_id = d.id))",
+    )
 
 
 def of(store: Store, artifact_id: str) -> dict[str, dict[str, str | None]]:
@@ -108,3 +129,13 @@ def _first(times: Iterable[datetime]) -> datetime | None:
 def _time(value: object) -> datetime:
     assert isinstance(value, datetime)  # noqa: S101  (a timestamptz column reads as a datetime)
     return value
+
+
+def _mark(store: Store, ids: Iterable[str], through: Mapping[str, datetime] | None, update: LiteralString) -> None:
+    """Run `update` over `ids`, each with the time `through` gives it or none, for an agent's call over MCP."""
+    found = sorted(set(ids))
+    if store.scope.via != Via.MCP or store.scope.author.kind != "agent" or not found:
+        return
+    times = through or {}
+    with store.writing():
+        store.connection.execute(update, (found, [times.get(i) for i in found]))

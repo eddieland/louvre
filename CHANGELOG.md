@@ -23,6 +23,10 @@ an entry and how to write one.
 - **Answer from the page itself.** A page's own buttons or checkboxes can fill in a comment with your answer, which
   you send or discard. Nothing is posted until you send it. ([#113](https://github.com/eddieland/louvre/pull/113))
 
+- **Comments you leave while no agent is running are picked up.** An agent starting new work on your pages can ask
+  Louvre what you said since an agent last read them, and `louvre pending` says the same at your terminal, or nothing
+  when nothing waits. Your comments' receipts read Seen once it has. ([#122](https://github.com/eddieland/louvre/pull/122))
+
 - **Comment on a chart, an image, or a table cell.** Click a figure or a cell, and comment on it as on selected words:
   the comment sits on its caption or its cell, and stays with it in later versions.
   ([#114](https://github.com/eddieland/louvre/pull/114))

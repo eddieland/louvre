@@ -28,4 +28,7 @@ that work, whichever agent it is, without the person pasting it back.
 Accept: the operator comments on two artifacts while no agent runs; a new session in the project, in OpenCode and in
 Copilot alike, says on its own that two comments wait, reads them, and the receipts read Seen.
 
-Status: proposed 2026-12-21, for the operator to order or strike; not started. Issues: [#116](https://github.com/eddieland/louvre/issues/116), [#117](https://github.com/eddieland/louvre/issues/117).
+Status: in progress since 2026-12-21. `feedback_pending` and `louvre pending` are built (#116); each agent's adapter
+is next (#117).
+
+Issues: [#116](https://github.com/eddieland/louvre/issues/116), [#117](https://github.com/eddieland/louvre/issues/117).

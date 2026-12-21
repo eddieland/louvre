@@ -91,7 +91,7 @@ def purge(days: int, *, yes: bool) -> None:
         )
 
 
-for command in (personal.up, personal.down, personal.status, personal.open_, personal.daemon):
+for command in (personal.up, personal.down, personal.status, personal.open_, personal.pending, personal.daemon):
     cli.add_command(command)
 
 
