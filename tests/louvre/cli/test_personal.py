@@ -208,3 +208,27 @@ def test_pending_as_a_hook_never_fails_a_session_and_speaks_copilots_json(
     assert json.loads(said.stdout)["additionalContext"].startswith("Louvre: people left 1 comment")
     assert (nothing.exit_code, nothing.stdout) == (0, "{}\n")
     assert (down.exit_code, down.stdout, down.stderr) == (0, "", "louvre pending: did not answer\n")
+
+
+def test_pair_prints_a_link_and_its_code_and_revoke_signs_out(runner: CliRunner, personal_home: Home) -> None:
+    personal_home.save(Config(port=9111, login="eddie", name="Eddie", namespace="eddie", listen=("100.64.0.7",)))
+    link = "http://100.64.0.7:9111/pair?code=abc"
+    with (
+        mock.patch.dict(os.environ, {"LOUVRE_HOME": str(personal_home.root)}),
+        mock.patch.object(setup, "start_pairing", autospec=True, return_value=[link]),
+        mock.patch.object(setup, "unpair", autospec=True, return_value=2),
+    ):
+        paired = runner.invoke(cli, ["pair"], prog_name="louvre")
+        revoked = runner.invoke(cli, ["pair", "--revoke"], prog_name="louvre")
+
+    assert paired.exit_code == 0, paired.output
+    assert link in paired.stdout
+    assert "█" in paired.stdout
+    assert "Signed out 2 browsers" in revoked.stdout
+
+
+def test_up_refuses_listen_with_local_only(runner: CliRunner) -> None:
+    result = runner.invoke(cli, ["up", "--listen", "100.64.0.7", "--local-only"], prog_name="louvre")
+
+    assert result.exit_code == 2
+    assert "opposite" in result.stderr

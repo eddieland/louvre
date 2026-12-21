@@ -19,6 +19,8 @@ from louvre.core.store import Author, Permission, Scope, Via
 
 #: How long a session lasts after sign-in.
 SESSION_DAYS: Final = 30
+#: How long a pairing link works, once, before it expires (`start_pairing`).
+PAIRING_FOR: Final = timedelta(minutes=10)
 #: How old a token's last use may be before a call notes it again. An agent calls many times a minute; noting each call
 #: would make every read a write, and line an agent's parallel calls up on its token's row.
 USE_NOTED_EVERY: Final = timedelta(minutes=1)
@@ -120,6 +122,58 @@ def session_account(conn: Connection, secret: str) -> Account | None:
 def end_session(conn: Connection, secret: str) -> None:
     """Sign a session out."""
     conn.execute("DELETE FROM sessions WHERE token_hash = %s", (_hash(secret),))
+
+
+def start_pairing(conn: Connection, account_id: str) -> str:
+    """Make a pairing code for a personal instance's owner, which signs in one browser, once, within `PAIRING_FOR`.
+
+    Returns:
+        The code, for the link `louvre pair` prints.
+    """
+    code = secrets.token_urlsafe(24)
+    conn.execute(
+        "INSERT INTO pairings (code_hash, account_id, expires_at) VALUES (%s, %s, %s)",
+        (_hash(code), account_id, datetime.now(UTC) + PAIRING_FOR),
+    )
+    return code
+
+
+def pair(conn: Connection, code: str) -> str | None:
+    """Use a pairing code: once, before it expires.
+
+    Returns:
+        The id of the account it signs in, or None for a code unknown, used, or expired.
+    """
+    row = conn.execute(
+        "UPDATE pairings SET used_at = now() WHERE code_hash = %s AND used_at IS NULL AND expires_at > now()"
+        " RETURNING account_id",
+        (_hash(code),),
+    ).fetchone()
+    return None if row is None else str(row["account_id"])
+
+
+def paired(conn: Connection, account_id: str) -> int:
+    """Count a person's signed-in browsers: on a personal instance, those paired.
+
+    Returns:
+        How many sessions are live.
+    """
+    row = conn.execute(
+        "SELECT count(*) AS n FROM sessions WHERE account_id = %s AND expires_at > now()",
+        (account_id,),
+    ).fetchone()
+    return 0 if row is None else int(str(row["n"]))
+
+
+def unpair(conn: Connection, account_id: str) -> int:
+    """Sign every browser of a person's out, and void their pairing codes not yet used.
+
+    Returns:
+        How many sessions were ended.
+    """
+    conn.execute("DELETE FROM pairings WHERE account_id = %s", (account_id,))
+    ended = conn.execute("DELETE FROM sessions WHERE account_id = %s", (account_id,))
+    return ended.rowcount
 
 
 def mint(conn: Connection, account: Account, name: str, namespace: str, scopes: AbstractSet[str]) -> tuple[Token, str]:

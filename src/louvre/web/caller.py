@@ -1,7 +1,8 @@
 """Who a request is from, and the store it reaches: the dependencies every route of the API and the content shares.
 
-A signed-in person is named by the session cookie and reads every namespace; on a personal instance every request is
-its owner's. Without either, a request reads the demo's
+A signed-in person is named by the session cookie and reads every namespace; on a personal instance every request to
+this machine's own address is its owner's, and on another address it names (`listen`) only a browser it paired.
+Without either, a request reads the demo's
 namespace when the demo is on, and nothing otherwise. The database is opened once a request, and migrated, with the
 demo seeded, the first time this process opens it.
 """
@@ -20,6 +21,8 @@ from louvre.web.settings import Settings
 
 #: The cookie a session's secret is kept in.
 SESSION_COOKIE: Final = "louvre_session"
+#: The names this machine's own address goes by: a personal instance's owner's, with no sign-in.
+LOCAL_HOSTS: Final = frozenset({"127.0.0.1", "localhost", "::1"})
 #: What a request that needs the database is told when none is named.
 NOT_CONFIGURED: Final = "No database is configured: set DATABASE_URL (docs/DEPLOY.md)."
 
@@ -92,16 +95,34 @@ def connection(found: Annotated[Database, Depends(database)]) -> Iterator[db.Con
 type Conn = Annotated[db.Connection, Depends(connection)]
 
 
+def at_home(request: Request, settings: Settings) -> bool:
+    """Say whether a request came to this machine's own address, where a personal instance is its owner's.
+
+    By its Host, and when the instance answers at other addresses too, by the address it came to: a request to the
+    tailnet's address that names 127.0.0.1 as its Host is no more its owner's for that.
+
+    Returns:
+        True for a request to 127.0.0.1, `::1`, or localhost, by name and by address.
+    """
+    if request.url.hostname not in LOCAL_HOSTS:
+        return False
+    server = request.scope.get("server")
+    return not settings.listen or (isinstance(server, tuple) and bool(server) and server[0] in LOCAL_HOSTS)
+
+
 def viewer(request: Request, conn: Conn, found: Annotated[Database, Depends(database)]) -> Account | None:
-    """Find who is signed in: a personal instance's owner, always, or whoever the session cookie names.
+    """Find who is signed in: a personal instance's owner, at home or in a browser paired, or whom the cookie names.
 
     Returns:
         Their account, or None for nobody.
     """
-    if found.settings.owner is not None:
-        return found.settings.owner
+    owner = found.settings.owner
+    if owner is not None and at_home(request, found.settings):
+        return owner
     secret = request.cookies.get(SESSION_COOKIE)
-    return None if not secret else accounts.session_account(conn, secret)
+    account = None if not secret else accounts.session_account(conn, secret)
+    # On a personal instance only its owner is ever signed in: a session of anyone else's is none.
+    return account if owner is None or account == owner else None
 
 
 #: Who is signed in, if anyone.

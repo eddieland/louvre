@@ -185,3 +185,58 @@ def test_health_is_the_version_louvre_answers_with(live_app: str) -> None:
     port = int(live_app.rpartition(":")[2])
 
     assert setup.health(Config(login="ana", name="Ana", namespace="ana", port=port)) == version()
+
+
+@pytest.mark.parametrize(
+    ("given", "listened"),
+    [("100.64.0.7", "100.64.0.7"), ("[FD7A::1]", "fd7a::1"), ("Mac.Tail1234.ts.net", "mac.tail1234.ts.net")],
+)
+def test_an_address_to_listen_at_is_spelled_as_requests_name_it(given: str, listened: str) -> None:
+    assert setup.listened(given) == listened
+
+
+@pytest.mark.parametrize(
+    ("given", "said"),
+    [
+        ("0.0.0.0", "every address"),  # noqa: S104  (refused, as the test says)
+        ("::", "every address"),
+        ("127.0.0.1", "own address"),
+        ("localhost", "own address"),
+        ("box.localhost", "own address"),
+        ("not an address!", "not an address"),
+    ],
+)
+def test_an_address_louvre_will_not_listen_at_is_refused(given: str, said: str) -> None:
+    with pytest.raises(PersonalError, match=said):
+        setup.listened(given)
+
+
+def test_a_name_is_held_to_what_it_resolves_to() -> None:
+    loopback = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.1.1", 0))]
+    with (
+        mock.patch.object(setup.socket, "getaddrinfo", autospec=True, return_value=loopback),
+        pytest.raises(PersonalError, match="own address"),
+    ):
+        setup.listened("mybox")
+
+
+def test_a_pairing_link_signs_in_one_browser_once_and_revoking_signs_every_one_out(
+    personal_home: Home,
+    database_url: str,
+    conn: db.Connection,
+) -> None:
+    config = Config(login="ana", name="Ana", namespace="ana", port=9000, database_url=database_url)
+    with pytest.raises(PersonalError, match="--listen"):
+        setup.start_pairing(personal_home, config)
+    away = config.model_copy(update={"listen": ("100.64.0.7",)})
+
+    [link] = setup.start_pairing(personal_home, away)
+    code = link.partition("?code=")[2]
+
+    assert link.startswith("http://100.64.0.7:9000/pair?code=")
+    assert accounts.pair(conn, code) == "local:ana"
+    assert accounts.pair(conn, code) is None
+    accounts.start_session(conn, "local:ana")
+    assert accounts.paired(conn, "local:ana") == 1
+    assert setup.unpair(personal_home, away) == 1
+    assert accounts.paired(conn, "local:ana") == 0

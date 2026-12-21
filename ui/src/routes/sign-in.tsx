@@ -32,8 +32,9 @@ function SignInPage() {
     const { data: session } = useQuery(sessionQuery)
     usePageTitle('Sign in')
     const navigate = useNavigate()
-    const personal = session?.personal ?? false
-    // A personal instance is its owner's already, with no sign-in to set up: on to the page they were after.
+    // A personal instance is its owner's already, with no sign-in to set up, but on an address away from its machine
+    // before its browser is paired: on to the page they were after.
+    const personal = (session?.personal ?? false) && Boolean(session?.account)
     useEffect(() => {
         if (personal) {
             void navigate({ href: next ?? '/', replace: true })

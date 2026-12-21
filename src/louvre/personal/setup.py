@@ -4,13 +4,17 @@ Every step can be run again: `louvre up` on an instance that is up keeps its dat
 on the code now installed, and connects whichever agents have been installed since. That makes it the upgrade too.
 """
 
+import ipaddress
 import json
+import re
 import socket
 import time
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
+
+import psycopg
 
 from louvre.core import accounts, db
 from louvre.core.accounts import Account
@@ -25,6 +29,10 @@ START_DEADLINE: Final = 90.0
 #: How many of the log's last lines a failed start shows.
 LOG_TAIL: Final = 12
 
+#: A name an address may go by, such as a machine's on a tailnet: letters, digits, hyphens, and dots between.
+_HOSTNAME: Final = re.compile(
+    r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$",
+)
 #: Says what a step is doing now, for a spinner to show.
 type Say = Callable[[str], None]
 
@@ -39,6 +47,8 @@ class Options:
     demo: bool | None = None
     #: Whether to connect the agents installed on this machine.
     agents: bool = True
+    #: The other addresses to answer at, beside 127.0.0.1; empty for none; None to keep those it has.
+    listen: Sequence[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -98,7 +108,7 @@ class Up:
         Returns:
             Its URL.
         """
-        return self.settled().database_url or postgres.server(self.home).url
+        return database_url(self.home, self.settled())
 
     def _external(self) -> bool:
         before = self.home.load()
@@ -115,6 +125,8 @@ class Up:
             "demo": self.options.demo,
         }
         config = config.model_copy(update={key: value for key, value in asked.items() if value is not None})
+        if self.options.listen is not None:
+            config = config.model_copy(update={"listen": tuple(listened(a) for a in self.options.listen)})
         if not accounts.NAMESPACE.match(config.namespace):
             raise PersonalError("a namespace is lowercase letters, digits, and . _ - /, such as canopy/you")
         self.home.prepare()
@@ -140,8 +152,12 @@ class Up:
         config = self.settled()
         say("Stopping the daemon that runs")
         service.stop(self.home, self.kind)
-        if not _free(config.port):
-            raise PersonalError(f"port {config.port} is taken by another program: pass --port with a free one")
+        for address in ("127.0.0.1", *config.listen):
+            if not _free(config.port, address):
+                raise PersonalError(
+                    f"port {config.port} on {address} is taken, or {address} is not this machine's: pass --port with "
+                    "a free one, or --listen with an address of this machine's",
+                )
         say("Starting the daemon")
         service.start(self.home, self.kind)
         return self.kind.described
@@ -184,10 +200,100 @@ class Up:
             scope = None if kept is None else accounts.token_scope(conn, kept)
             if kept is not None and scope is not None and scope.home == config.namespace:
                 return kept
-            owner = accounts.upsert_account(conn, Account(f"local:{config.login}", config.login, config.name))
-            _, secret = accounts.mint(conn, owner, agent.value, config.namespace, {p.value for p in Permission})
+            owner_ = accounts.upsert_account(conn, owner(config))
+            _, secret = accounts.mint(conn, owner_, agent.value, config.namespace, {p.value for p in Permission})
         self.home.save_tokens({**tokens, agent.value: secret})
         return secret
+
+
+def database_url(home: Home, config: Config) -> str:
+    """Find an instance's database: the one configured, or the one Louvre runs.
+
+    Returns:
+        Its URL.
+    """
+    return config.database_url or postgres.server(home).url
+
+
+def listened(address: str) -> str:
+    """Check an address `--listen` names: one of this machine's, by an IP address or a name, never every one.
+
+    Returns:
+        It, as requests will name it: lowercase, an IPv6 address without brackets.
+
+    Raises:
+        PersonalError: It is no address, or it is this machine's loopback, which louvre answers at already, or every
+            address at once.
+    """
+    named = address.strip().lower().removeprefix("[").removesuffix("]").removesuffix(".")
+    try:
+        ips = [ipaddress.ip_address(named)]
+    except ValueError:
+        if not _HOSTNAME.match(named):
+            raise PersonalError(
+                f"{address!r} is not an address: give an IP address or a name, such as 100.64.0.7",
+            ) from None
+        if named == "localhost" or named.endswith(".localhost"):
+            raise PersonalError(f"{address} is this machine's own address, which louvre answers at already") from None
+        # A name is held to what it stands for now, where it resolves: one of the loopback's, or of every address, is
+        # refused as they are.
+        ips = _resolved(named)
+    else:
+        named = str(ips[0])
+    for ip in ips:
+        if ip.is_unspecified:
+            raise PersonalError(
+                f"{address} is every address at once: name the one to answer at, such as your tailnet's",
+            )
+        if ip.is_loopback:
+            raise PersonalError(f"{address} is this machine's own address, which louvre answers at already")
+    return named
+
+
+def _resolved(name: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    try:
+        found = socket.getaddrinfo(name, None)
+    except OSError:
+        return []
+    # An IPv6 address may carry its zone after a %.
+    return [ipaddress.ip_address(str(info[4][0]).partition("%")[0]) for info in found]
+
+
+def owner(config: Config) -> Account:
+    """Name the instance's owner's account, as its daemon and its tokens do.
+
+    Returns:
+        It.
+    """
+    return Account(f"local:{config.login}", config.login, config.name)
+
+
+def start_pairing(home: Home, config: Config) -> list[str]:
+    """Make a pairing link for each address the instance answers at away from its machine: one use, soon expired.
+
+    Returns:
+        The links, one an address, all for the one code.
+
+    Raises:
+        PersonalError: It answers at no other address, so there is nothing to pair.
+    """
+    if not config.listen:
+        raise PersonalError("louvre answers only on this machine: run `louvre up --listen ADDRESS` first")
+    with db.connect(database_url(home, config)) as conn:
+        db.migrate(conn)
+        code = accounts.start_pairing(conn, accounts.upsert_account(conn, owner(config)).id)
+    return [f"{url}/pair?code={code}" for url in config.away]
+
+
+def unpair(home: Home, config: Config) -> int:
+    """Sign out every browser paired with the instance, and void each pairing link not yet used.
+
+    Returns:
+        How many browsers were signed out.
+    """
+    with db.connect(database_url(home, config)) as conn:
+        db.migrate(conn)
+        return accounts.unpair(conn, owner(config).id)
 
 
 @dataclass(frozen=True)
@@ -202,6 +308,8 @@ class Status:
     version: str | None
     #: The agents a token was minted for.
     agents: Sequence[str]
+    #: How many browsers are paired with it, away from its machine; None when that could not be read.
+    paired: int | None = None
 
 
 def status(home: Home, kind: service.Kind | None = None) -> Status:
@@ -212,13 +320,23 @@ def status(home: Home, kind: service.Kind | None = None) -> Status:
     """
     kind = service.detect() if kind is None else kind
     config = home.load()
+    version = None if config is None else health(config)
     return Status(
         config=config,
         kind=kind,
         running=service.running(home, kind),
-        version=None if config is None else health(config),
+        version=version,
         agents=sorted(home.tokens()),
+        paired=None if config is None or not config.listen or version is None else _paired(home, config),
     )
+
+
+def _paired(home: Home, config: Config) -> int | None:
+    try:
+        with db.connect(database_url(home, config)) as conn:
+            return accounts.paired(conn, owner(config).id)
+    except psycopg.Error:
+        return None
 
 
 def health(config: Config) -> str | None:
@@ -236,11 +354,11 @@ def health(config: Config) -> str | None:
     return str(answer["version"]) if isinstance(answer, dict) and answer.get("status") == "ok" else None
 
 
-def _free(port: int) -> bool:
-    with socket.socket() as probe:
+def _free(port: int, address: str = "127.0.0.1") -> bool:
+    with socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET) as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            probe.bind(("127.0.0.1", port))
+            probe.bind((address, port))
         except OSError:
             return False
     return True

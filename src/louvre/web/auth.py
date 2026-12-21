@@ -113,6 +113,31 @@ def dev_sign_in(conn: Conn, found: Annotated[Database, Depends(database)], given
     return _signed_in(conn, account, settings, Response(status_code=204))
 
 
+class PairBody(BaseModel):
+    """A pairing code, from the link `louvre pair` printed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: Annotated[str, Field(min_length=1, max_length=64)]
+
+
+@router.post("/pair")
+def pair(conn: Conn, found: Annotated[Database, Depends(database)], given: PairBody) -> Response:
+    """Sign this browser in as a personal instance's owner, by a pairing code: once, before it expires."""
+    owner = found.settings.owner
+    if owner is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Only a personal instance pairs."})
+    if accounts.pair(conn, given.code) != owner.id:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "forbidden",
+                "message": "This pairing link was used already, or has expired. Run louvre pair again for a new one.",
+            },
+        )
+    return _signed_in(conn, owner, found.settings, Response(status_code=204))
+
+
 @router.post("/sign-out")
 def sign_out(request: Request, found: Annotated[Database, Depends(database)]) -> Response:
     """End the session."""

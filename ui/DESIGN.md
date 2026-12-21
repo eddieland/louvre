@@ -212,6 +212,14 @@ stopped, so it shows nothing it cannot vouch for: no "last seen", and no agent w
   what it does, and nothing on each poll that changes nothing.
 - **Live.** The page reads presence again every ten seconds while it is shown, and not while its tab is hidden.
 
+## Pairing
+
+A personal instance, at an address away from its machine (docs/DEPLOY.md), shows its catalogue's "Sign in to read",
+saying to run `louvre pair` on that machine and open its link here. The link opens `/pair`, a notice in the sign-in
+column: what pairing does and how it is undone, and one button, "Pair this browser", since a link a chat app opens to
+preview it must pair nothing. Pairing goes to the catalogue; a link used or expired says so, in `accent`, under the
+button.
+
 ## Catalogue
 
 The list of artifacts is a reading column, at most 760 px: a title in Fraunces, newest first, each entry parted from

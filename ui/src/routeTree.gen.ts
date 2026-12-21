@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DecisionsRouteImport } from './routes/decisions'
 import { Route as DemoRouteImport } from './routes/demo'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as PairRouteImport } from './routes/pair'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as AArtifactIdRouteImport } from './routes/a.$artifactId'
@@ -37,6 +38,11 @@ const DemoRoute = DemoRouteImport.update({
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PairRoute = PairRouteImport.update({
+  id: '/pair',
+  path: '/pair',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/decisions': typeof DecisionsRoute
   '/demo': typeof DemoRoute
   '/inbox': typeof InboxRoute
+  '/pair': typeof PairRoute
   '/sign-in': typeof SignInRoute
   '/tokens': typeof TokensRoute
   '/a/$artifactId': typeof AArtifactIdRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByTo {
   '/decisions': typeof DecisionsRoute
   '/demo': typeof DemoRoute
   '/inbox': typeof InboxRoute
+  '/pair': typeof PairRoute
   '/sign-in': typeof SignInRoute
   '/tokens': typeof TokensRoute
   '/a/$artifactId': typeof AArtifactIdRoute
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   '/decisions': typeof DecisionsRoute
   '/demo': typeof DemoRoute
   '/inbox': typeof InboxRoute
+  '/pair': typeof PairRoute
   '/sign-in': typeof SignInRoute
   '/tokens': typeof TokensRoute
   '/a/$artifactId': typeof AArtifactIdRoute
@@ -106,6 +115,7 @@ export interface FileRouteTypes {
     | '/decisions'
     | '/demo'
     | '/inbox'
+    | '/pair'
     | '/sign-in'
     | '/tokens'
     | '/a/$artifactId'
@@ -117,6 +127,7 @@ export interface FileRouteTypes {
     | '/decisions'
     | '/demo'
     | '/inbox'
+    | '/pair'
     | '/sign-in'
     | '/tokens'
     | '/a/$artifactId'
@@ -128,6 +139,7 @@ export interface FileRouteTypes {
     | '/decisions'
     | '/demo'
     | '/inbox'
+    | '/pair'
     | '/sign-in'
     | '/tokens'
     | '/a/$artifactId'
@@ -140,6 +152,7 @@ export interface RootRouteChildren {
   DecisionsRoute: typeof DecisionsRoute
   DemoRoute: typeof DemoRoute
   InboxRoute: typeof InboxRoute
+  PairRoute: typeof PairRoute
   SignInRoute: typeof SignInRoute
   TokensRoute: typeof TokensRoute
   AArtifactIdRoute: typeof AArtifactIdRoute
@@ -175,6 +188,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pair': {
+      id: '/pair'
+      path: '/pair'
+      fullPath: '/pair'
+      preLoaderRoute: typeof PairRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -220,6 +240,7 @@ const rootRouteChildren: RootRouteChildren = {
   DecisionsRoute: DecisionsRoute,
   DemoRoute: DemoRoute,
   InboxRoute: InboxRoute,
+  PairRoute: PairRoute,
   SignInRoute: SignInRoute,
   TokensRoute: TokensRoute,
   AArtifactIdRoute: AArtifactIdRoute,
