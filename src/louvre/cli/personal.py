@@ -155,7 +155,8 @@ def pending(agent: str | None, pairs: tuple[str, ...]) -> None:
     """Say what people said that no agent has read: comments and answers left while no agent was there.
 
     Prints nothing when nothing waits, so an agent can run it as a session starts. It asks as one of your agents, so
-    what it prints is seen: the comments' receipts read Seen. LOUVRE_URL and LOUVRE_TOKEN name another instance.
+    what it finds is seen once it is read: the comments' receipts read Seen, and a second run does not print them
+    again, even when the first one's output was lost. LOUVRE_URL and LOUVRE_TOKEN name another instance.
     """
     from louvre.personal import pickup  # noqa: PLC0415  (as in `up`)
 

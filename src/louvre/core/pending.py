@@ -58,8 +58,9 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
         ).fetchone()
     found_threads = [_thread(t, comments) for t in threads]
     found_decisions = [_decision(d, answers) for d in decisions]
-    receipts.saw(store, (str(t["thread_id"]) for t in found_threads))
-    receipts.saw_answers(store, (str(d["decision_id"]) for d in found_decisions))
+    # Seen up to what was read, not now: a comment or answer written since this read is still to find.
+    receipts.saw(store, *_newest(threads, "thread_id", "person_at"))
+    receipts.saw_answers(store, *_newest(decisions, "decision_id", "answered_at"))
     assert cursors is not None  # noqa: S101  (an aggregate answers one row)
     return {
         "threads": found_threads,
@@ -140,6 +141,11 @@ def _decision(decision: Row, answers: Sequence[Row]) -> dict[str, object]:
             if a["decision_id"] == decision["decision_id"] and (seen_at is None or _after(a["answered_at"], seen_at))
         ],
     }
+
+
+def _newest(rows: Sequence[Row], key: str, at: str) -> tuple[list[str], dict[str, datetime]]:
+    times = {str(r[key]): r[at] for r in rows}
+    return list(times), {k: v for k, v in times.items() if isinstance(v, datetime)}
 
 
 def _more(rows: Sequence[Row]) -> int:

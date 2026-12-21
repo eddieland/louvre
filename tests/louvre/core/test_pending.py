@@ -82,6 +82,30 @@ def test_only_a_persons_words_since_an_agent_read_or_wrote_wait(conn: Connection
     assert [c["body"] for c in found["comments"]] == ["Against what?"]
 
 
+def test_what_was_read_is_seen_up_to_its_newest_and_what_came_after_still_waits(conn: Connection, sam: Store) -> None:
+    artifact = publish(sam)
+    thread = str(ana(conn).comment(artifact, PASSAGE, "Measured?")["thread_id"])
+    asked = str(Decisions(sam).ask(artifact, "Ship it?", [Option("Ship"), Option("Wait")])["decision_id"])
+    Decisions(ana(conn)).answer(asked, ["o1"])
+    read = conn.execute(
+        "SELECT (SELECT max(created_at) FROM comments) AS comment_at,"
+        " (SELECT max(answered_at) FROM answers) AS answer_at",
+    ).fetchone()
+    assert read is not None
+    # Written after a call read the thread and the decision, before it noted them seen.
+    ana(conn).reply(thread, "Against what?")
+    Decisions(ana(conn)).answer(asked, ["o2"], "After the audit.")
+
+    receipts.saw(sam, [thread], {thread: read["comment_at"]})
+    receipts.saw_answers(sam, [asked], {asked: read["answer_at"]})
+
+    found = pending(sam)
+    [waiting] = listed(found, "threads")
+    assert [c["body"] for c in waiting["comments"]] == ["Against what?"]
+    [answered] = listed(found, "decisions")
+    assert [a["note"] for a in answered["answers"]] == ["After the audit."]
+
+
 def test_a_person_reading_notes_nothing_seen(conn: Connection, sam: Store) -> None:
     artifact = publish(sam)
     thread = str(ana(conn).comment(artifact, None, "Ship it?")["thread_id"])
