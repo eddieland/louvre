@@ -58,7 +58,8 @@ applyTo: "**"
 Louvre hosts pages people read and comment on, through its MCP server, `louvre`. People often comment after the
 session that published a page has ended. Before you start work on artifacts published to Louvre before, call
 `feedback_pending`, with your project's origin if its artifacts carry one, and answer what people said, or say why not,
-before other work on those artifacts. The `louvre-artifacts` skill says how to build and publish a page.
+before other work on those artifacts. Give every artifact you publish an origin with a `repo` pair: the repository's
+`owner/name`, or the directory's name outside git. The `louvre-artifacts` skill says how to build and publish a page.
 """
 #: OpenCode 2's plugin, as a template: at a session's first request, what waits goes into its context, the same text at
 #: every request after, so the prompt's cached prefix holds. `__COMMAND__` is the command's argv, as JSON.

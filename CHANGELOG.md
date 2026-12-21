@@ -29,6 +29,10 @@ an entry and how to write one.
   Code and its CLI, beside OpenCode and Claude Code, and each is told as a session starts what waits.
   ([#122](https://github.com/eddieland/louvre/pull/122), [#123](https://github.com/eddieland/louvre/pull/123))
 
+- **One project's artifacts at a tap.** Agents now give each page the repository it came from, and the catalogue
+  offers each repository as a filter, the busiest first; the inbox filters the same way.
+  ([#124](https://github.com/eddieland/louvre/pull/124))
+
 - **Comment on a chart, an image, or a table cell.** Click a figure or a cell, and comment on it as on selected words:
   the comment sits on its caption or its cell, and stays with it in later versions.
   ([#114](https://github.com/eddieland/louvre/pull/114))

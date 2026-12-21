@@ -55,6 +55,10 @@ lags it.
   Only Louvre serves files: a page with files shows them only there.
 - `artifact_publish` with a `title` that says the finding, the `content_type`, and the `content`. It returns a `url`:
   give it to whoever asked for the page.
+- Give every artifact you make an `origin` with a `repo` pair: the repository you work in, as `owner/name` from its
+  remote (`eddieland/louvre`), or the directory's name outside git, beside any pairs your workflow keeps. People find
+  a project's artifacts together by it, and you pass it to `feedback_pending` and `feedback_wait` to hear only of
+  your project's.
 - A revision is a new version of the same artifact: publish with its `artifact_id`. Keep a passage's words where they
   still hold, so its comments stay on it.
 - Read comments with `thread_list`. Reply in a thread with `comment_reply` saying what you changed, then

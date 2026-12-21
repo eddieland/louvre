@@ -46,6 +46,8 @@ MAX_ORIGIN_VALUE: Final = 256
 #: How many artifacts a page of a list holds, and the most changes a page of the feed may.
 LIST_PAGE: Final = 50
 MAX_FEED: Final = 200
+#: The most origin pairs a catalogue offers as filters (`Store.origins`).
+MOST_ORIGINS: Final = 8
 #: The lock a write takes just before it takes a `seq`, so that `seq` commits in order (`Store.in_order`). Not the
 #: migrations' lock, so a write never waits on one.
 WRITE_LOCK: Final = MIGRATE_LOCK + 1
@@ -307,6 +309,36 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                 shown["found"] = {"title": words.runs(str(row["title"])), **inside}
             listed.append(shown)
         return {"artifacts": listed, "next_cursor": _next(rows, more)}
+
+    def origins(
+        self,
+        namespace: str | None = None,
+        leave_out: AbstractSet[str] = frozenset(),
+        most: int = MOST_ORIGINS,
+    ) -> list[dict[str, object]]:
+        """List the origin pairs the artifacts the scope reaches carry, the most used first, as a catalogue's filters.
+
+        Louvre interprets no key: a pair is offered as the artifacts carry it, such as `repo` and the repository.
+
+        Args:
+            namespace: The one namespace to look in, or None for every one the scope reaches.
+            leave_out: Namespaces not to look in, such as the demo's in a catalogue of people's work.
+            most: The most pairs to list.
+
+        Returns:
+            At most `most` pairs, each its `key`, its `value`, and how many artifacts carry it, `artifacts`: the most
+            first, then by key and value.
+        """
+        with self.reading():
+            rows = self._conn.execute(
+                "SELECT o.key, o.value, count(*) AS artifacts FROM artifacts a, jsonb_each_text(a.origin) o"
+                " WHERE a.deleted_at IS NULL AND (%(all)s OR a.namespace = ANY(%(namespaces)s))"
+                " AND (%(namespace)s::text IS NULL OR a.namespace = %(namespace)s)"
+                " AND NOT a.namespace = ANY(%(leave_out)s)"
+                " GROUP BY o.key, o.value ORDER BY artifacts DESC, o.key, o.value LIMIT %(most)s",
+                {"namespace": namespace, "leave_out": sorted(leave_out), "most": most} | self.reach(),
+            ).fetchall()
+        return [{"key": r["key"], "value": r["value"], "artifacts": r["artifacts"]} for r in rows]
 
     def versions(self, artifact_id: str) -> dict[str, object]:
         """List an artifact's versions, oldest first.
