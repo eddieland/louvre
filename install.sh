@@ -5,7 +5,8 @@
 #
 # It needs uv (https://docs.astral.sh/uv/), and installs nothing else of its own accord but a Node, with the user's own
 # nvm, when a build from source needs one: louvre, from PyPI with uv, as a tool of the user's own; then it runs
-# `louvre up`, which starts Louvre as a service and connects Claude Code and OpenCode to it. Nothing needs root.
+# `louvre up`, which starts Louvre as a service and connects OpenCode, Copilot, and Claude Code to it. Nothing needs
+# root.
 # Arguments go to `louvre up`: `... | sh -s -- --port 9000`. Run it again to upgrade.
 #
 #   LOUVRE_VERSION  a release's tag, such as v0.2.0, or `main` to build from source (needs git, and Node 22.12+,

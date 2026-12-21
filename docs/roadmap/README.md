@@ -71,7 +71,7 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M12. Comments on places](M12-places.md): built, for the operator to accept: features, points, and boxes.
 - [M13. Maps reviewed](M13-maps-reviewed.md): built, for the operator to accept: on one map, not swiped.
 - [M14. What is built, accepted by use](M14-accepted.md): proposed; the operator's, not started.
-- [M15. Feedback picked up in the next session](M15-pickup.md): in progress; the tool and the command built (#116, #117).
+- [M15. Feedback picked up in the next session](M15-pickup.md): built, for the operator to accept (#116, #117).
 - [M16. Artifacts by project](M16-projects.md): proposed; not started (#118).
 - [M17. A personal instance, away from its machine](M17-away-from-desk.md): proposed; not started (#119).
 - [M18. An agent learns how its page ran](M18-page-errors.md): proposed; not started (#120).

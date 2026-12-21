@@ -25,7 +25,9 @@ an entry and how to write one.
 
 - **Comments you leave while no agent is running are picked up.** An agent starting new work on your pages can ask
   Louvre what you said since an agent last read them, and `louvre pending` says the same at your terminal, or nothing
-  when nothing waits. Your comments' receipts read Seen once it has. ([#122](https://github.com/eddieland/louvre/pull/122))
+  when nothing waits. Your comments' receipts read Seen once it has. `louvre up` now connects GitHub Copilot, in VS
+  Code and its CLI, beside OpenCode and Claude Code, and each is told as a session starts what waits.
+  ([#122](https://github.com/eddieland/louvre/pull/122), [#123](https://github.com/eddieland/louvre/pull/123))
 
 - **Comment on a chart, an image, or a table cell.** Click a figure or a cell, and comment on it as on selected words:
   the comment sits on its caption or its cell, and stays with it in later versions.
