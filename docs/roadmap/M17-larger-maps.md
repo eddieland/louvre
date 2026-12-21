@@ -19,5 +19,5 @@ Accept: an agent publishes a layer of a hundred thousand features as a file besi
 phone and a laptop, taps a feature, and comments on it, and a new version keeps the thread; a city's street tiles,
 read by two people, leave Louvre for OpenFreeMap once.
 
-Status: proposed 2026-11-07, for the operator to order or strike; not started. Raised on the concrete reason M11
+Status: proposed 2026-12-21, for the operator to order or strike; not started. Raised on the concrete reason M11
 names: a version holds 2,000 features, and a trace or an asset register holds more.

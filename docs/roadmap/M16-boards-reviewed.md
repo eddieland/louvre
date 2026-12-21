@@ -13,10 +13,12 @@ as M13 did on maps, and people asking decisions as agents do.
 - People ask decisions on the web as agents do (Open): from passages they select on an artifact, or frames on a
   board, naming who it asks; an agent reads it over MCP as any decision, and whoever asked closes it.
 - The kit's and the bridge's halves report a pin as they report a tap, and Louvre trusts them no further (D008).
+- A board is archived and restored by its owner as an artifact is (L6), and `louvre purge` takes it with the rest; its
+  frames' artifacts stay. M3 lists this as not built.
 
 Accept: on a phone and a laptop, the operator answers a decision whose options are a board's frames, pins a comment on
-a frame, which an agent reads over MCP with its words, and asks a decision on the web that an agent reads from
-`decision_feed` and closes.
+a frame, which an agent reads over MCP with its words, asks a decision on the web that an agent reads from
+`decision_feed` and closes, and archives the board, whose artifacts stay.
 
-Status: proposed 2026-11-07, for the operator to order or strike; not started. Whether a pin is wanted at all, or a
+Status: proposed 2026-12-21, for the operator to order or strike; not started. Whether a pin is wanted at all, or a
 frame's words are enough, is the operator's to settle first (`ui/DESIGN.md`).
