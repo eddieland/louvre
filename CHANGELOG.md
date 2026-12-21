@@ -6,7 +6,7 @@ an entry and how to write one.
 ## 0.2.0 (unreleased)
 
 - **What Louvre is, and how to say it.** A new About page, linked from the foot of every list, says why Louvre is
-  named for a museum, how to pronounce it, and what it is for.
+  named for a museum, how to pronounce it, and what it is for. ([#127](https://github.com/eddieland/louvre/pull/127))
 
 - **Your agent waits for your next comment.** After it publishes a version or answers you, an agent can wait for your
   next comment or answer and pick it up the moment you post it, instead of being told to look. While it waits, the
