@@ -4,8 +4,10 @@
 set -eu
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"
-url="$(jq -r .mcp.louvre.url "$config")"
-authorization="$(jq -r .mcp.louvre.headers.Authorization "$config")"
+# OpenCode 2's shape, `mcp.servers`, which `louvre up` writes for a new configuration, or 1's.
+server='(.mcp.servers.louvre // .mcp.louvre)'
+url="$(jq -r "$server.url" "$config")"
+authorization="$(jq -r "$server.headers.Authorization" "$config")"
 
 call() {
     curl -fsS "$url" -H "Authorization: $authorization" -H "Content-Type: application/json" \
