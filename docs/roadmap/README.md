@@ -41,7 +41,8 @@ anyone else, and it is not offered to anyone until the loop is good. So the orde
 
 1. **Settle what is built** (M14): the operator's pass, by use, so nothing new rests on what was never accepted.
 2. **Close the personal loop** (M15 to M18): feedback found by the next session, artifacts by project, the instance
-   from a phone, and pages that say how they ran. Each is small and is felt every day.
+   from a phone, and pages that say how they ran. Each is small and is felt every day, and each works for whichever
+   agent the operator uses: OpenCode and GitHub Copilot first, Claude Code beside them, all over MCP.
 3. **Reach the organization** (M6, then M20): deploy when a second person or canopy's live check needs it, then reach
    people away from Louvre, which only matters once there is more than one.
 4. **Beside them, settle the contract with canopy** (M19), at the operator's word; most of it is canopy's.

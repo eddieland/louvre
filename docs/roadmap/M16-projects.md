@@ -6,8 +6,9 @@ waits on its project's, not on one artifact at a time.
 - In a personal instance every agent publishes to one namespace (`louvre up --namespace`), so the catalogue is every
   project's pages, newest first. The contract already carries what is needed: `origin`, pairs the publisher sets,
   which the catalogue filters by (`?origin=`) and `feedback_wait` and `artifact_list` take (L3).
-- The skill asks for one pair on every artifact it makes, `repo`, the repository's `owner/name` (or the directory's
-  name outside git), beside whatever else the publisher keeps; canopy's workers keep theirs.
+- Louvre's instructions to agents (M15) ask for one pair on every artifact one makes, `repo`, the repository's
+  `owner/name` (or the directory's name outside git), beside whatever else the publisher keeps; canopy's workers keep
+  theirs.
 - The catalogue offers the values of the origins its artifacts carry as filters, the most used first, so one tap shows
   a project's artifacts, and the inbox and search take the same filter. Louvre still interprets no key: it lists the
   pairs it holds.
