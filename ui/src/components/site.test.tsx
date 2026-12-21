@@ -66,29 +66,34 @@ describe('the owner’s words', () => {
 describe('the footer', () => {
     afterEach(cleanup)
 
-    it('links to Louvre’s source, in a tab of its own, after the owner’s words', () => {
+    it('links to about Louvre, then its source in a tab of its own, after the owner’s words', () => {
         const { container } = render(
             <Colophon footer={[[{ text: 'Help: #louvre' }]]} source="https://github.com/eddieland/louvre" />,
         )
 
         const paragraphs = container.querySelectorAll('footer > div > p, footer > p')
-        expect([...paragraphs].map((p) => p.textContent)).toEqual(['Help: #louvre', 'Louvre’s source, on GitHub'])
-        const link = container.querySelector('a')
-        expect(link?.getAttribute('href')).toBe('https://github.com/eddieland/louvre')
-        expect(link?.getAttribute('target')).toBe('_blank')
-        expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
+        expect([...paragraphs].map((p) => p.textContent)).toEqual([
+            'Help: #louvre',
+            'About Louvre · Louvre’s source, on GitHub',
+        ])
+        const [about, source] = container.querySelectorAll('a')
+        expect(about?.getAttribute('href')).toBe('/about')
+        expect(about?.hasAttribute('target')).toBe(false)
+        expect(source?.getAttribute('href')).toBe('https://github.com/eddieland/louvre')
+        expect(source?.getAttribute('target')).toBe('_blank')
+        expect(source?.getAttribute('rel')).toBe('noopener noreferrer')
     })
 
-    it('shows the owner’s words alone when the link is off', () => {
+    it('links to about Louvre alone when the source link is off', () => {
         const { container } = render(<Colophon footer={[[{ text: 'Help: #louvre' }]]} source="" />)
 
-        expect(container.querySelector('a')).toBeNull()
-        expect(container.textContent).toBe('Help: #louvre')
+        expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/about'])
+        expect(container.textContent).toBe('Help: #louvreAbout Louvre')
     })
 
-    it('draws nothing when there is neither', () => {
+    it('links to about Louvre when the owner says nothing', () => {
         const { container } = render(<Colophon footer={[]} source="" />)
 
-        expect(container.innerHTML).toBe('')
+        expect(container.textContent).toBe('About Louvre')
     })
 })

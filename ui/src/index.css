@@ -288,6 +288,54 @@
     }
 
     /*
+     * About Louvre (ui/DESIGN.md, "About"): the catalogue's column, its prose in reading text, how to say the name
+     * under the title in Louvre's small sans, and who does what as a list of labels and their lines.
+     */
+    .about {
+        font-size: 1.0625rem;
+        line-height: 1.58;
+        & > p {
+            max-width: 42.5rem;
+            margin-top: 1rem;
+        }
+        & > h2 {
+            margin-top: 2.5rem;
+        }
+        @variant sm {
+            font-size: 1.1875rem;
+            line-height: 1.62;
+        }
+    }
+    .about-said {
+        font-family: var(--font-ui);
+        font-size: 0.8125rem;
+        letter-spacing: 0.02em;
+        color: var(--muted);
+        & b {
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            color: var(--ink);
+        }
+    }
+    .about-list {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 0.75rem 1.25rem;
+        max-width: 42.5rem;
+        margin-top: 1.5rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--rule);
+        & dt {
+            padding-top: 0.375rem;
+            font-family: var(--font-ui);
+            font-size: 0.6875rem;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+    }
+
+    /*
      * The catalogue's title, and its search at the title's right (ui/DESIGN.md, "Catalogue"): one line where it fits,
      * the field under the title where it does not.
      */

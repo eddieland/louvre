@@ -136,6 +136,28 @@ Light:
 | --- | --- |
 | ![Signing in, Phone, 390, light](sign-in/phone-light.png) | ![Signing in, Laptop, 1440, light](sign-in/laptop-light.png) |
 
+## About Louvre: its name, how to say it, and what it is for
+
+`/about`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![About Louvre: its name, how to say it, and what it is for, Small phone, 360, dark](about/phone-small-dark.png) | ![About Louvre: its name, how to say it, and what it is for, Phone, 390, dark](about/phone-dark.png) | ![About Louvre: its name, how to say it, and what it is for, Tablet, 820, dark](about/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![About Louvre: its name, how to say it, and what it is for, Tablet landscape, 1180, dark](about/tablet-landscape-dark.png) | ![About Louvre: its name, how to say it, and what it is for, Laptop, 1440, dark](about/laptop-dark.png) | ![About Louvre: its name, how to say it, and what it is for, Wide, 1920, dark](about/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![About Louvre: its name, how to say it, and what it is for, Phone, 390, light](about/phone-light.png) | ![About Louvre: its name, how to say it, and what it is for, Laptop, 1440, light](about/laptop-light.png) |
+
 ## An artifact, a thread open
 
 `/a/{checkout}`

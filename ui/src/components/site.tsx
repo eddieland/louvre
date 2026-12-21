@@ -76,23 +76,26 @@ export interface ColophonProps {
 }
 
 /**
- * The owner's footer, then the link to Louvre's source unless the deployment turned it off (ui/DESIGN.md, "The owner's
- * words"). Nothing when there is neither.
+ * The owner's footer, then Louvre's own line: what Louvre is, and its source unless the deployment turned that link off
+ * (ui/DESIGN.md, "The owner's words").
  */
 export function Colophon({ footer, source }: ColophonProps) {
-    if (footer.length === 0 && source === '') {
-        return null
-    }
     return (
         <footer className="colophon grid gap-2">
             <Words paragraphs={footer} className="grid gap-2" />
-            {source === '' ? null : (
-                <p>
-                    <a className="link" href={source} target="_blank" rel="noopener noreferrer">
-                        Louvre’s source, on GitHub
-                    </a>
-                </p>
-            )}
+            <p>
+                <a className="link" href="/about">
+                    About Louvre
+                </a>
+                {source === '' ? null : (
+                    <>
+                        {' · '}
+                        <a className="link" href={source} target="_blank" rel="noopener noreferrer">
+                            Louvre’s source, on GitHub
+                        </a>
+                    </>
+                )}
+            </p>
         </footer>
     )
 }
