@@ -201,12 +201,23 @@ def test_an_address_to_listen_at_is_spelled_as_requests_name_it(given: str, list
         ("0.0.0.0", "every address"),  # noqa: S104  (refused, as the test says)
         ("::", "every address"),
         ("127.0.0.1", "own address"),
+        ("localhost", "own address"),
+        ("box.localhost", "own address"),
         ("not an address!", "not an address"),
     ],
 )
 def test_an_address_louvre_will_not_listen_at_is_refused(given: str, said: str) -> None:
     with pytest.raises(PersonalError, match=said):
         setup.listened(given)
+
+
+def test_a_name_is_held_to_what_it_resolves_to() -> None:
+    loopback = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.1.1", 0))]
+    with (
+        mock.patch.object(setup.socket, "getaddrinfo", autospec=True, return_value=loopback),
+        pytest.raises(PersonalError, match="own address"),
+    ):
+        setup.listened("mybox")
 
 
 def test_a_pairing_link_signs_in_one_browser_once_and_revoking_signs_every_one_out(

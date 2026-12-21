@@ -225,20 +225,38 @@ def listened(address: str) -> str:
         PersonalError: It is no address, or it is this machine's loopback, which louvre answers at already, or every
             address at once.
     """
-    named = address.strip().lower().removeprefix("[").removesuffix("]")
+    named = address.strip().lower().removeprefix("[").removesuffix("]").removesuffix(".")
     try:
-        ip = ipaddress.ip_address(named)
+        ips = [ipaddress.ip_address(named)]
     except ValueError:
         if not _HOSTNAME.match(named):
             raise PersonalError(
                 f"{address!r} is not an address: give an IP address or a name, such as 100.64.0.7",
             ) from None
-        return named
-    if ip.is_unspecified:
-        raise PersonalError(f"{address} is every address at once: name the one to answer at, such as your tailnet's")
-    if ip.is_loopback:
-        raise PersonalError(f"{address} is this machine's own address, which louvre answers at already")
-    return str(ip)
+        if named == "localhost" or named.endswith(".localhost"):
+            raise PersonalError(f"{address} is this machine's own address, which louvre answers at already") from None
+        # A name is held to what it stands for now, where it resolves: one of the loopback's, or of every address, is
+        # refused as they are.
+        ips = _resolved(named)
+    else:
+        named = str(ips[0])
+    for ip in ips:
+        if ip.is_unspecified:
+            raise PersonalError(
+                f"{address} is every address at once: name the one to answer at, such as your tailnet's",
+            )
+        if ip.is_loopback:
+            raise PersonalError(f"{address} is this machine's own address, which louvre answers at already")
+    return named
+
+
+def _resolved(name: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    try:
+        found = socket.getaddrinfo(name, None)
+    except OSError:
+        return []
+    # An IPv6 address may carry its zone after a %.
+    return [ipaddress.ip_address(str(info[4][0]).partition("%")[0]) for info in found]
 
 
 def owner(config: Config) -> Account:

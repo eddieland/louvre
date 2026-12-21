@@ -70,7 +70,9 @@ so. A browser pairs once: `louvre pair` prints a link, and a QR code of it, that
 browser that opens it is yours until `louvre pair --revoke` signs every paired browser out. An agent on another
 machine uses a token, as with a deployment: mint one on the Tokens page, and point it at that address's `/mcp`.
 Requests that name the instance by anything but 127.0.0.1, localhost, or an address given are refused, there as here;
-`--listen` refuses `0.0.0.0`, every address at once. `louvre up --local-only` goes back to 127.0.0.1 alone.
+`--listen` refuses `0.0.0.0`, every address at once, and this machine's own. An address that is not up when Louvre
+starts, as a tailnet's may not be at boot, is skipped and said in its log, and 127.0.0.1 answers still; run `louvre up`
+once it is up. `louvre up --local-only` goes back to 127.0.0.1 alone.
 
 ## On Vercel
 
