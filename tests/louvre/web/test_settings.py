@@ -23,3 +23,12 @@ def test_the_source_link_is_turned_off_in_the_environment(value: str) -> None:
 @pytest.mark.parametrize("value", ["1", "true", " yes ", ""])
 def test_the_source_link_stays_on_when_set_on_or_blank(value: str) -> None:
     assert Settings.from_environ({"LOUVRE_SOURCE_LINK": value}).source_link is True
+
+
+def test_the_about_page_is_on_unless_told_not_to() -> None:
+    assert Settings.from_environ({}).about_page is True
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no", "off", "OFF"])
+def test_the_about_page_is_turned_off_in_the_environment(value: str) -> None:
+    assert Settings.from_environ({"LOUVRE_ABOUT_PAGE": value}).about_page is False

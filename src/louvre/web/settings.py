@@ -48,6 +48,8 @@ class Settings:
     site: Site = field(default_factory=Site)
     #: Whether the pages that list things link to Louvre's source on GitHub, at their foot.
     source_link: bool = True
+    #: Whether Louvre's About page is served, and linked at the foot of the pages that list things.
+    about_page: bool = True
 
     @classmethod
     def from_environ(cls, environ: Mapping[str, str] | None = None) -> Self:
@@ -72,6 +74,7 @@ class Settings:
             owner=_owner(env),
             site=Site.from_environ(env),
             source_link=_flag(env, "LOUVRE_SOURCE_LINK", default=True),
+            about_page=_flag(env, "LOUVRE_ABOUT_PAGE", default=True),
         )
 
     @property

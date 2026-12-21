@@ -482,6 +482,8 @@ export interface Session {
     site: Site
     /** Where Louvre's source is, linked at the foot of the pages that list things; empty when the link is off. */
     source: string
+    /** Whether Louvre's About page is served, and linked at the foot of the pages that list things. */
+    about: boolean
 }
 
 /** A token a person minted for an agent. */

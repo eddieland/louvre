@@ -68,7 +68,7 @@ describe('the footer', () => {
 
     it('links to about Louvre, then its source in a tab of its own, after the owner’s words', () => {
         const { container } = render(
-            <Colophon footer={[[{ text: 'Help: #louvre' }]]} source="https://github.com/eddieland/louvre" />,
+            <Colophon footer={[[{ text: 'Help: #louvre' }]]} source="https://github.com/eddieland/louvre" about />,
         )
 
         const paragraphs = container.querySelectorAll('footer > div > p, footer > p')
@@ -85,15 +85,30 @@ describe('the footer', () => {
     })
 
     it('links to about Louvre alone when the source link is off', () => {
-        const { container } = render(<Colophon footer={[[{ text: 'Help: #louvre' }]]} source="" />)
+        const { container } = render(<Colophon footer={[]} source="" about />)
 
         expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/about'])
-        expect(container.textContent).toBe('Help: #louvreAbout Louvre')
+        expect(container.textContent).toBe('About Louvre')
     })
 
-    it('links to about Louvre when the owner says nothing', () => {
-        const { container } = render(<Colophon footer={[]} source="" />)
+    it('links to the source alone when the About page is off', () => {
+        const { container } = render(
+            <Colophon footer={[]} source="https://github.com/eddieland/louvre" about={false} />,
+        )
 
-        expect(container.textContent).toBe('About Louvre')
+        expect(container.textContent).toBe('Louvre’s source, on GitHub')
+    })
+
+    it('shows the owner’s words alone when both links are off', () => {
+        const { container } = render(<Colophon footer={[[{ text: 'Help: #louvre' }]]} source="" about={false} />)
+
+        expect(container.querySelector('a')).toBeNull()
+        expect(container.textContent).toBe('Help: #louvre')
+    })
+
+    it('draws nothing when there is none of them', () => {
+        const { container } = render(<Colophon footer={[]} source="" about={false} />)
+
+        expect(container.innerHTML).toBe('')
     })
 })

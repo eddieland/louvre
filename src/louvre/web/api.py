@@ -99,7 +99,7 @@ class TokenBody(_Body):
 
 @router.get("/session")
 def session(request: Request, found: Annotated[Database, Depends(database)]) -> dict[str, object]:
-    """Who is signed in, how one can sign in, whether there is a database, what the owner says, and where the source is.
+    """Who is signed in, how one can sign in, whether there is a database, what the owner says, and Louvre's own links.
 
     The one route that answers without a database, so the UI can say what is missing.
     """
@@ -120,6 +120,7 @@ def session(request: Request, found: Annotated[Database, Depends(database)]) -> 
         "sign_in": {"github": settings.github, "dev": settings.dev_sign_in},
         "site": settings.site.shown(),
         "source": settings.source,
+        "about": settings.about_page,
     }
 
 

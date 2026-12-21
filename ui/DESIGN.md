@@ -135,7 +135,7 @@ Louvre's quiet voice and never compete with the exhibit. Each shows only when se
   have none: their foot is the exhibit's.
 - **Louvre's line** is Louvre's, not the owner's: the footer's last line, "About Louvre" (About), then "Louvre's
   source, on GitHub", links like the owner's, so the footer shows with no words of the owner's too. A deployment turns
-  the source link off (docs/DEPLOY.md), never the link to About.
+  either off (docs/DEPLOY.md); with both off, the footer shows only when the owner sets one.
 - **Notes** sit in the page's own prose, as its own sentences do: the note on signing in above the ways to sign in,
   wherever a person is asked to; the note on tokens under what a token is, in `muted`.
 - **The name** is the tab's, after the page's (`Inbox · Acme Louvre`); the wordmark stays Louvre's.
@@ -146,9 +146,10 @@ Louvre's quiet voice and never compete with the exhibit. Each shows only when se
 
 What Louvre is, at `/about`, for anyone, signed in or not, linked from every footer. The catalogue's column, with its
 header and footer: "About Louvre" as its title; under it, how to say the name, in Instrument Sans at 13 and `muted`,
-each way of saying it in `ink`; then the name, what Louvre is for, and where it runs, each under a section head, in
+the sound itself in `ink`; then the name, what Louvre is for, and where it runs, each under a section head, in
 reading text. Who does what (agents, people, boards) is a list under a hairline: each a label at its left, its line
-beside it. It is Louvre's, so a deployment's owner adds nothing to it but the banner and the footer.
+beside it. It is Louvre's, so a deployment's owner adds nothing to it but the banner and the footer, and may turn it
+off (docs/DEPLOY.md): then the footer leaves the link out, and the page says only that there is none here.
 
 ## Changes
 

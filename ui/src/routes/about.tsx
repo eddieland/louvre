@@ -1,24 +1,43 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
 import { Header } from '@/components/header'
+import { Notice } from '@/components/notice'
 import { Footer } from '@/components/site'
+import { sessionQuery } from '@/lib/api'
 import { usePageTitle } from '@/lib/title'
 
-/** What Louvre is, why it is called so, and how to say it: for anyone, signed in or not. */
+/** What Louvre is, why it is called so, and how to say it, for anyone; a deployment may turn it off. */
 export const Route = createFileRoute('/about')({
     component: About,
 })
 
 function About() {
+    const session = useQuery(sessionQuery)
     usePageTitle('About')
+    if (session.isPending) {
+        return <Header />
+    }
+    if (session.data?.about === false) {
+        return (
+            <>
+                <Header />
+                <main>
+                    <Notice title="No About page here">
+                        <p>This deployment of Louvre has turned its About page off.</p>
+                    </Notice>
+                </main>
+                <Footer />
+            </>
+        )
+    }
     return (
         <>
             <Header />
             <main className="catalogue about">
                 <h1 className="title">About Louvre</h1>
                 <p className="about-said">
-                    Said <b>LOO-vruh</b>, as the museum&rsquo;s name is in English, or <b>LOOV</b>, one syllable; in
-                    French, <span lang="fr">[luvʁ]</span>.
+                    Said <b>LOOV</b>, one syllable.
                 </p>
 
                 <h2 className="heading">The name</h2>

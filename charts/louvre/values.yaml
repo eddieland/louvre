@@ -104,6 +104,8 @@ config:
     tokensNote: ""
   # Link to Louvre's source on GitHub at the foot of the pages that list things.
   sourceLink: true
+  # Serve Louvre's About page, on its name and what it is for, linked at the foot of the pages that list things.
+  aboutPage: true
   # The GitHub OAuth app people sign in with. Its callback URL is baseUrl with /auth/github/callback.
   github:
     clientId: ""

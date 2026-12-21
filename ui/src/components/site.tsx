@@ -64,7 +64,9 @@ export function Banner() {
 /** The footer, at the foot of the pages that list things, and of signing in, from what the session says. */
 export function Footer() {
     const { data: session } = useQuery(sessionQuery)
-    return <Colophon footer={session?.site.footer ?? []} source={session?.source ?? ''} />
+    return (
+        <Colophon footer={session?.site.footer ?? []} source={session?.source ?? ''} about={session?.about ?? false} />
+    )
 }
 
 /** What the footer shows. */
@@ -73,29 +75,36 @@ export interface ColophonProps {
     footer: Run[][]
     /** Where Louvre's source is; empty when the deployment turned the link off. */
     source: string
+    /** Whether to link to Louvre's About page, which a deployment may turn off. */
+    about: boolean
 }
 
 /**
- * The owner's footer, then Louvre's own line: what Louvre is, and its source unless the deployment turned that link off
- * (ui/DESIGN.md, "The owner's words").
+ * The owner's footer, then Louvre's own line: its About page and its source, each unless the deployment turned it off
+ * (ui/DESIGN.md, "The owner's words"). Nothing when there is none of them.
  */
-export function Colophon({ footer, source }: ColophonProps) {
+export function Colophon({ footer, source, about }: ColophonProps) {
+    if (footer.length === 0 && source === '' && !about) {
+        return null
+    }
     return (
         <footer className="colophon grid gap-2">
             <Words paragraphs={footer} className="grid gap-2" />
-            <p>
-                <a className="link" href="/about">
-                    About Louvre
-                </a>
-                {source === '' ? null : (
-                    <>
-                        {' · '}
+            {source === '' && !about ? null : (
+                <p>
+                    {about ? (
+                        <a className="link" href="/about">
+                            About Louvre
+                        </a>
+                    ) : null}
+                    {about && source !== '' ? ' · ' : null}
+                    {source === '' ? null : (
                         <a className="link" href={source} target="_blank" rel="noopener noreferrer">
                             Louvre’s source, on GitHub
                         </a>
-                    </>
-                )}
-            </p>
+                    )}
+                </p>
+            )}
         </footer>
     )
 }
