@@ -164,6 +164,12 @@ instance (D010); and it is the agent's call to Louvre, so C1 holds. It still hol
 connection for as long as it waits, so an instance serves as many waits at once as it has of either, about forty
 threads by default: room enough for a personal instance and a team's agents, and a cap to add if many more wait.
 
+Most comments come after the agent's session is gone, so a new one holds no cursor (M15). `feedback_pending`, a tool
+of Louvre's, lists what waits from what Louvre already keeps: each thread whose newest word is a person's that no agent
+has read (U18), and each open decision with answers no agent has read, the newest first, on the artifacts of an origin
+or the whole namespace, with the feeds' cursors to pass to `feedback_wait` after. `louvre pending` says the same in a
+few lines, and nothing when nothing waits, for whatever an agent runs as a session starts. Reading them is seeing them.
+
 ### U16. The open page follows the agent's new versions
 
 Built (2026-12-18), at the operator's word, outside the milestones (issue #104, after
@@ -219,7 +225,7 @@ Built. `artifact_publish`, `artifact_read`, `artifact_list`, `thread_list`, `com
 `comment_reply`, `comment_create`, and `thread_resolve`, with the inputs, results, and refusal codes the contract
 names, so a skill written against canopy's local store works against Louvre unchanged. No tool archives an artifact or
 changes who may see it. Louvre's own tools, `style_get` and `style_check` (U6), the decisions' five (U7), and
-`presence_set` (U14), and `feedback_wait` (U15), are added beside them and change none of them (D011).
+`presence_set` (U14), and `feedback_wait` and `feedback_pending` (U15), are added beside them and change none of them (D011).
 
 ### L2. Versions keep their threads, and anchors are words, never positions
 

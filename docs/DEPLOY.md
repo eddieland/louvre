@@ -36,6 +36,7 @@ Restart the agent, and ask it to publish a page to Louvre.
 | `louvre status` | Says whether Louvre answers, where, and which agents reach it |
 | `louvre open` | Opens it in the browser |
 | `louvre down` | Stops it, and keeps it from starting at login; the data stays |
+| `louvre pending` | Says what people commented or answered that no agent has read; nothing when nothing waits |
 
 `louvre up` takes `--port`, `--namespace` (where your agents publish; your login unless given), `--demo` (the demo's
 artifacts, to have something to look at), `--no-agents`, and `--database-url`, for a Postgres of your own in place of

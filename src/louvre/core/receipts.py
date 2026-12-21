@@ -9,7 +9,9 @@ has a receipt of three steps, each the time it happened or None, every one obser
 - **done**: an agent wrote in the thread since it, or resolved it.
 
 A later step implies the earlier, so a step reached is never shown unreached before it. A receipt is the moment's view,
-derived on reading; it is in no feed (D011), and only when a thread was last seen is kept, on the thread.
+derived on reading; it is in no feed (D011), and only when a thread was last seen is kept, on the thread. A decision
+keeps when an agent last read its answers the same way (`saw_answers`), so the next session finds those none has read
+(louvre.core.pending).
 """
 
 from collections.abc import Iterable
@@ -33,6 +35,23 @@ def saw(store: Store, thread_ids: Iterable[str]) -> None:
             "UPDATE threads t SET seen_at = now() WHERE t.id = ANY(%s) AND (t.seen_at IS NULL OR t.seen_at < ("
             " SELECT max(c.created_at) FROM comments c JOIN authors w ON w.id = c.author_id"
             " WHERE c.thread_id = t.id AND w.kind = 'person'))",
+            (ids,),
+        )
+
+
+def saw_answers(store: Store, decision_ids: Iterable[str]) -> None:
+    """Note that an agent's call, through `store`, read the answers to the decisions `decision_ids`, as `saw` does.
+
+    A decision is written only when a person has answered it since an agent last saw it.
+    """
+    author = store.scope.author
+    ids = sorted(set(decision_ids))
+    if store.scope.via != Via.MCP or author.kind != "agent" or not ids:
+        return
+    with store.writing():
+        store.connection.execute(
+            "UPDATE decisions d SET seen_at = now() WHERE d.id = ANY(%s) AND (d.seen_at IS NULL OR d.seen_at < ("
+            " SELECT max(x.answered_at) FROM answers x WHERE x.decision_id = d.id))",
             (ids,),
         )
 

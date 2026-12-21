@@ -47,7 +47,8 @@ INSTRUCTIONS: Final = (
     "files_publish. Before publishing an HTML page, check it with style_check. "
     "People see you at work on an artifact while you call tools on it; say what you are doing with presence_set. "
     "While a person reviews with you, wait for their next comment or answer with feedback_wait rather than paging "
-    "the feeds."
+    "the feeds. People also comment after you have gone: before you start work on artifacts published before, call "
+    "feedback_pending for what they said that no agent has read."
 )
 
 #: Opens the store a call reaches, from the request's context: the token's scope, in a connection of its own.

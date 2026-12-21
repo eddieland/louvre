@@ -1,9 +1,10 @@
-"""The commands of a personal instance: `up`, `down`, `status`, `open`, and the daemon a service manager runs.
+"""A personal instance's commands: `up`, `down`, `status`, `open`, `pending`, and the daemon a service manager runs.
 
 What they print is for a person at a terminal (D006): a line a step, with a spinner while it works, and at the end
 where Louvre is and what to do next. Piped or in CI it is the same lines, plain.
 """
 
+import os
 import textwrap
 import webbrowser
 from typing import Final
@@ -139,6 +140,37 @@ def open_() -> None:
     config = _configured()
     click.echo(config.url)
     webbrowser.open(config.url)
+
+
+@click.command()
+@click.option("--agent", help="The agent asking, by the name `louvre up` minted its token for. [default: the only one]")
+@click.option(
+    "--origin",
+    "pairs",
+    multiple=True,
+    metavar="KEY=VALUE",
+    help="Only artifacts whose origin holds this pair, such as repo=eddieland/louvre. Repeat for more.",
+)
+def pending(agent: str | None, pairs: tuple[str, ...]) -> None:
+    """Say what people said that no agent has read: comments and answers left while no agent was there.
+
+    Prints nothing when nothing waits, so an agent can run it as a session starts. It asks as one of your agents, so
+    what it prints is seen: the comments' receipts read Seen. LOUVRE_URL and LOUVRE_TOKEN name another instance.
+    """
+    from louvre.personal import pickup  # noqa: PLC0415  (as in `up`)
+
+    origin: dict[str, str] = {}
+    for pair in pairs:
+        key, equals, value = pair.partition("=")
+        if not equals or not key:
+            raise click.BadParameter(f"{pair!r} is not KEY=VALUE", param_hint="--origin")
+        origin[key] = value
+    try:
+        found = pickup.ask(pickup.reach(home_.find(), agent, os.environ), origin)
+    except PersonalError as e:
+        raise click.ClickException(str(e)) from None
+    if text := pickup.said(found):
+        click.echo(text)
 
 
 @click.command(hidden=True)
