@@ -155,6 +155,10 @@ chart's test both read these.
 - name: LOUVRE_SOURCE_LINK
   value: "0"
 {{- end }}
+{{- if not $config.aboutPage }}
+- name: LOUVRE_ABOUT_PAGE
+  value: "0"
+{{- end }}
 {{- with $config.site }}
 {{- with .name }}
 - name: LOUVRE_NAME

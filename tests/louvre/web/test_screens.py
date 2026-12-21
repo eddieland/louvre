@@ -264,6 +264,7 @@ SCENES: Final = (
     Scene("catalogue-search", "The demo, searched for a word", "/demo?q=cache"),
     Scene("reader", "The demo, read without signing in", "/demo", signed_in=False),
     Scene("sign-in", "Signing in", "/sign-in", signed_in=False),
+    Scene("about", "About Louvre: its name, how to say it, and what it is for", "/about", signed_in=False),
     Scene("artifact", "An artifact, a thread open", "/a/{checkout}", _report_open),
     Scene("artifact-older", "An artifact's older version", "/a/{checkout}?v=1", _artifact_shown),
     Scene("changes", "An artifact's changes since its first version", "/a/{checkout}?changes=1", _changes_shown),

@@ -5,6 +5,10 @@ an entry and how to write one.
 
 ## 0.2.0 (unreleased)
 
+- **What Louvre is, and how to say it.** A new About page, linked at the foot of the catalogue, the inbox, and the
+  other pages with a footer, says why Louvre is named for a museum, how to pronounce it, and what it is for. Whoever
+  runs Louvre can turn it off with `LOUVRE_ABOUT_PAGE=0`. ([#127](https://github.com/eddieland/louvre/pull/127))
+
 - **Your agent waits for your next comment.** After it publishes a version or answers you, an agent can wait for your
   next comment or answer and pick it up the moment you post it, instead of being told to look. While it waits, the
   page says it is waiting for your comments. ([#109](https://github.com/eddieland/louvre/pull/109))

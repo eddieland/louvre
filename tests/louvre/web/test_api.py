@@ -40,6 +40,7 @@ def test_the_session_says_who_is_signed_in_and_how_to_sign_in(web: MakeWeb) -> N
         "sign_in": {"github": True, "dev": True, "pair": False},
         "site": {"name": "", "banner": [], "footer": [], "sign_in": [], "tokens": []},
         "source": "https://github.com/eddieland/louvre",
+        "about": True,
     }
 
     sign_in(client, "ana", "Ana Ruiz")
@@ -67,6 +68,11 @@ def test_the_session_says_what_the_deployment_s_owner_says_on_its_pages(web: Mak
 
 def test_the_session_gives_no_source_when_the_deployment_turns_the_link_off(web: MakeWeb) -> None:
     assert web(source_link=False).get("/api/session").json()["source"] == ""
+
+
+def test_the_session_says_whether_the_deployment_has_an_about_page(web: MakeWeb) -> None:
+    assert web().get("/api/session").json()["about"] is True
+    assert web(about_page=False).get("/api/session").json()["about"] is False
 
 
 def test_without_a_database_the_session_says_so_and_the_rest_is_unavailable(web: MakeWeb) -> None:
