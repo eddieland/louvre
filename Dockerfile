@@ -15,7 +15,7 @@ RUN npm run build
 # louvre's wheel, with the built UI bundled in (hatch_build.py finds no npm here and takes ui/dist as it is), and a
 # virtual environment holding it and the dependencies uv.lock pins.
 FROM python:3.12-slim AS build
-RUN pip install --no-cache-dir uv==0.11.32
+RUN pip install --no-cache-dir uv==0.13.15
 WORKDIR /src
 ARG VERSION=0.0.0
 ENV UV_DYNAMIC_VERSIONING_BYPASS=${VERSION} \
