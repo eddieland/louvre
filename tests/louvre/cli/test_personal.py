@@ -1,3 +1,4 @@
+import json
 import os
 import webbrowser
 from collections.abc import Iterator
@@ -88,7 +89,7 @@ def test_up_says_when_no_agent_is_installed(
         result = runner.invoke(cli, ["up", "--port", "9113", "--database-url", database_url], prog_name="louvre")
 
     assert result.exit_code == 0, result.output
-    assert "neither Claude Code nor OpenCode is on PATH" in result.stdout
+    assert "no OpenCode, Copilot, or Claude Code on PATH" in result.stdout
     assert "none connected" in result.stdout
 
 
@@ -187,3 +188,23 @@ def test_pending_refuses_an_origin_that_is_no_pair(runner: CliRunner) -> None:
 
     assert result.exit_code == 2
     assert "'repo' is not KEY=VALUE" in result.stderr
+
+
+def test_pending_as_a_hook_never_fails_a_session_and_speaks_copilots_json(
+    runner: CliRunner,
+    personal_home: Home,
+) -> None:
+    waiting = {"threads": [{"artifact_id": "a", "comments": [{"name": "E", "body": "Hm"}]}]}
+    with (
+        mock.patch.dict(os.environ, {"LOUVRE_HOME": str(personal_home.root)}),
+        mock.patch.object(pickup, "reach", autospec=True, return_value=pickup.Reach("http://x", "lv")),
+        mock.patch.object(pickup, "ask", autospec=True, side_effect=[waiting, {}, PersonalError("did not answer")]),
+    ):
+        said = runner.invoke(cli, ["pending", "--hook", "copilot"], prog_name="louvre")
+        nothing = runner.invoke(cli, ["pending", "--hook", "copilot"], prog_name="louvre")
+        down = runner.invoke(cli, ["pending", "--hook", "plain"], prog_name="louvre")
+
+    assert said.exit_code == 0, said.output
+    assert json.loads(said.stdout)["additionalContext"].startswith("Louvre: people left 1 comment")
+    assert (nothing.exit_code, nothing.stdout) == (0, "{}\n")
+    assert (down.exit_code, down.stdout, down.stderr) == (0, "", "louvre pending: did not answer\n")

@@ -24,9 +24,14 @@ hand is `uv tool install eddieland-louvre`, then `louvre up`. `louvre up` then:
 2. **Starts Louvre as a service of yours**, at <http://127.0.0.1:8437>: a launchd agent on macOS and a systemd user
    service on Linux, started at login and restarted if it fails. Where neither is to be had (a container, WSL without
    systemd) it is a background process, which `louvre up` starts again after a restart.
-3. **Connects your agents**, each with a token of its own: Claude Code through `claude mcp add`, for every project,
-   and OpenCode through `~/.config/opencode/opencode.json`. Each gets the [louvre-artifacts](../skills/README.md)
-   skill. An OpenCode configuration with comments is left as it is, and you are shown what to add.
+3. **Connects your agents**, each with a token of its own: OpenCode through `~/.config/opencode/opencode.json`, in
+   OpenCode 2's shape unless the file holds 1's; GitHub Copilot through `~/.copilot/mcp-config.json` for its CLI and
+   VS Code's user `mcp.json`; and Claude Code through `claude mcp add`, for every project. Each gets the
+   [louvre-artifacts](../skills/README.md) skill, and a check as a session starts that runs `louvre pending`, so the
+   agent is told what people said that no agent has read: a plugin in OpenCode 2's `plugins` directory, a
+   `sessionStart` hook in `~/.copilot/hooks`, which Copilot's CLI and VS Code both read, with Louvre's instructions in
+   `~/.copilot/instructions`, and a `SessionStart` hook in `~/.claude/settings.json`. A configuration with comments is
+   left as it is, and you are shown what to add.
 
 Restart the agent, and ask it to publish a page to Louvre.
 
@@ -164,7 +169,9 @@ each starter page (`louvre://style/louvre-1/...`, which Claude Code attaches wit
 asks for a page of a kind in it (`/mcp__louvre__style` in Claude Code).
 
 Give the agent the [louvre-artifacts](../skills/README.md) skill too: it says when to publish a page, in what form,
-and how to build one in the house style.
+and how to build one in the house style. Where the agent runs a command as a session starts, have it run
+`louvre pending --hook plain` with `LOUVRE_URL` and `LOUVRE_TOKEN` set to the deployment and its token: it prints what
+people said that no agent has read, and nothing when nothing waits.
 
 ## Locally, for development
 

@@ -4,6 +4,7 @@ What they print is for a person at a terminal (D006): a line a step, with a spin
 where Louvre is and what to do next. Piped or in CI it is the same lines, plain.
 """
 
+import json
 import os
 import textwrap
 import webbrowser
@@ -34,7 +35,7 @@ ACCENT: Final = "bold magenta"
 @click.option("--database-url", help="A Postgres of your own, instead of the one louvre runs for itself.")
 @click.option("--namespace", help="The namespace your agents publish in. [default: your login]")
 @click.option("--demo/--no-demo", default=None, help="Publish the demo's artifacts, to have something to look at.")
-@click.option("--agents/--no-agents", default=True, help="Connect Claude Code and OpenCode, where installed.")
+@click.option("--agents/--no-agents", default=True, help="Connect OpenCode, Copilot, and Claude Code, where installed.")
 @click.option("--open/--no-open", "browser", default=False, help="Open Louvre in the browser once it is up.")
 def up(  # noqa: PLR0917  (click passes a command's options by name)
     port: int | None,
@@ -46,8 +47,9 @@ def up(  # noqa: PLR0917  (click passes a command's options by name)
 ) -> None:
     """Run a personal instance of Louvre on this machine, and connect your agents to it.
 
-    Starts Louvre as a service of yours, with a Postgres of its own that needs no install, and gives Claude Code and
-    OpenCode its MCP server and skills. Run it again to upgrade, or to connect an agent installed since.
+    Starts Louvre as a service of yours, with a Postgres of its own that needs no install, and gives OpenCode, Copilot,
+    and Claude Code its MCP server, its skills, and a check at each session's start for comments no agent has read.
+    Run it again to upgrade, or to connect an agent installed since.
     """
     # Imported here: only these commands need the web app, the database, and the rest a personal instance runs.
     from louvre.personal import setup  # noqa: PLC0415
@@ -68,7 +70,7 @@ def up(  # noqa: PLR0917  (click passes a command's options by name)
         console.print(f"  [bold green]✓[/] {title} [dim]{escape(done)}[/]", soft_wrap=True)
     config = run.settled()
     if agents and not run.connected and not run.left:
-        console.print(f"  [yellow]○[/] {'Agents':<{TITLE_WIDTH}} [dim]neither Claude Code nor OpenCode is on PATH[/]")
+        console.print(f"  [yellow]○[/] {'Agents':<{TITLE_WIDTH}} [dim]no OpenCode, Copilot, or Claude Code on PATH[/]")
     for about, left in run.left.items():
         # As it is, with no padding after each line: it holds what the person pastes into a file.
         console.print()
@@ -151,7 +153,12 @@ def open_() -> None:
     metavar="KEY=VALUE",
     help="Only artifacts whose origin holds this pair, such as repo=eddieland/louvre. Repeat for more.",
 )
-def pending(agent: str | None, pairs: tuple[str, ...]) -> None:
+@click.option(
+    "--hook",
+    type=click.Choice(["plain", "copilot"]),
+    help="Run as an agent's start-of-session hook: Louvre not answering is no failure, and copilot prints JSON.",
+)
+def pending(agent: str | None, pairs: tuple[str, ...], hook: str | None) -> None:
     """Say what people said that no agent has read: comments and answers left while no agent was there.
 
     Prints nothing when nothing waits, so an agent can run it as a session starts. It asks as one of your agents, so
@@ -169,8 +176,16 @@ def pending(agent: str | None, pairs: tuple[str, ...]) -> None:
     try:
         found = pickup.ask(pickup.reach(home_.find(), agent, os.environ), origin)
     except PersonalError as e:
-        raise click.ClickException(str(e)) from None
-    if text := pickup.said(found):
+        if hook is None:
+            raise click.ClickException(str(e)) from None
+        # A session starting is not held up, nor told it failed, by an instance that is down.
+        click.echo(f"louvre pending: {e}", err=True)
+        found = dict[str, object]()
+    text = pickup.said(found)
+    if hook == "copilot":
+        # Copilot reads a sessionStart hook's JSON on stdout, and only its additionalContext.
+        click.echo(json.dumps({"additionalContext": text} if text else {}))
+    elif text:
         click.echo(text)
 
 
