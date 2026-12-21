@@ -356,10 +356,39 @@ wheels = [
 ]
 
 [[package]]
+name = "eddieland-canopy-artifacts"
+version = "0.18.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "click" },
+    { name = "eddieland-canopy-mcp" },
+    { name = "markdown-it-py" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/05/04/fb82d4ead6358dc6503fd85b5fccfc4c70e9bc9280379624a7774269d1eb/eddieland_canopy_artifacts-0.18.0.tar.gz", hash = "sha256:f069cb17311ad7ef2969e91ba23716f36ab0e878afe2a7210a642dbecb819c98", size = 29384, upload-time = "2026-12-22T15:20:36.241Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/47/9e/9ef48ae452a0a1e323bc3ffe379343e96ea0d6a3c66ab3a62eb657ed7488/eddieland_canopy_artifacts-0.18.0-py3-none-any.whl", hash = "sha256:c34954ac1be32d4b985e5b124b0f20493a31fce753cce4558fd994bd387ec6b1", size = 33690, upload-time = "2026-12-22T15:20:33.093Z" },
+]
+
+[[package]]
+name = "eddieland-canopy-mcp"
+version = "0.18.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/bb/c9/94c1555dec87240fe34fde74a6b77228671b65766ac9840b34fb766ee468/eddieland_canopy_mcp-0.18.0.tar.gz", hash = "sha256:c3ef1172924c148a85728457d7a00a92750252e484bdc7668ad1802b8a5fd40a", size = 9040, upload-time = "2026-12-22T15:20:31.698Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7f/ad/54acee03bc45a9abe2123e09e6fc6ef5ad5efbcb091b19fafd5e8a32e4d3/eddieland_canopy_mcp-0.18.0-py3-none-any.whl", hash = "sha256:3b75a6149eae331dcd82311c6c4e19cdb2dbc0f2b62ea2aa82c6ced63c6c7f7b", size = 7334, upload-time = "2026-12-22T15:20:29.026Z" },
+]
+
+[[package]]
 name = "eddieland-louvre"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
+    { name = "eddieland-canopy-artifacts" },
+    { name = "eddieland-canopy-mcp" },
     { name = "fastapi" },
     { name = "markdown-it-py" },
     { name = "mcp" },
@@ -393,6 +422,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.5.0" },
+    { name = "eddieland-canopy-artifacts", specifier = ">=0.18.0" },
+    { name = "eddieland-canopy-mcp", specifier = ">=0.18.0" },
     { name = "fastapi", specifier = ">=0.143.2" },
     { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "mcp", specifier = ">=2.3.0" },

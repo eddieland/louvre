@@ -1,20 +1,23 @@
 """Louvre's MCP server, on the MCP SDK's low-level server (D010): the SDK speaks the protocol, Louvre the tools.
 
-The tools are canopy's definitions (louvre.mcp.tools), listed with their schemas as they are, and answered by the
-store each call opens. Louvre's house style is resources and a prompt beside them (louvre.mcp.style), the same for
-every token. A refusal, or arguments a tool's schema refuses, is a tool error, `isError`, whose text is one
-JSON object, `{"code": ..., "message": ...}`. Over HTTP it runs stateless and answers in JSON: each request stands
-alone, so any instance of the app answers any request, and no stream is left open.
+The contract's tools are canopy's definitions (louvre.mcp.tools), listed as they are beside Louvre's own, and answered
+by the store each call opens. Louvre's house style is resources and a prompt beside them (louvre.mcp.style), the same
+for every token. A refusal, or arguments a tool's schema refuses, is a tool error, `isError`, whose text is one JSON
+object, `{"code": ..., "message": ...}`. Over HTTP it runs stateless and answers in JSON: each request stands alone, so
+any instance of the app answers any request, and no stream is left open.
 """
 
 import json
 import logging
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
+from enum import StrEnum
 from typing import Any, Final
 
 import anyio
+import canopy_mcp
 import mcp_types as types
+from canopy_artifacts.contract.refusals import Code, Refused
 from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
@@ -25,7 +28,7 @@ from starlette.types import Receive, Scope, Send
 
 import louvre
 from louvre.core import db, presence
-from louvre.core.store import Code, Refused, Store
+from louvre.core.store import Store
 from louvre.mcp import style
 from louvre.mcp.tools import TOOLS, Tool
 
@@ -142,19 +145,17 @@ def http(found: Server[Any]) -> App:
 
 
 def listed(found: Tool) -> types.Tool:
-    """Describe a tool as `tools/list` lists it.
+    """Describe a tool as `tools/list` lists it, as canopy's servers do theirs.
 
     Returns:
-        Its name, description, and input schema, every reference inlined and no title, since some models' providers
-        take no `$ref`, and a title only repeats its field's name.
+        Its name, description, and input schema, every reference inlined and no title, and what it does to the world.
     """
-    whole = found.request.model_json_schema()
-    # The request's docstring is for the store's readers; the tool's description says what it does.
-    whole.pop("description", None)
-    definitions = whole.pop("$defs", {})
-    schema = _inlined(whole, definitions if isinstance(definitions, dict) else {})
-    assert isinstance(schema, dict)  # noqa: S101  (a model's schema is an object)
-    return types.Tool(name=found.name, description=found.description, input_schema=schema)
+    return types.Tool(
+        name=found.name,
+        description=found.description,
+        input_schema=canopy_mcp.schema(found.request),
+        annotations=types.ToolAnnotations.model_validate(found.hints.listed()),
+    )
 
 
 def _call(
@@ -208,31 +209,6 @@ def _said(text: str) -> types.CallToolResult:
     return types.CallToolResult(content=[types.TextContent(type="text", text=text)], is_error=False)
 
 
-def _refused(code: Code, message: str) -> types.CallToolResult:
+def _refused(code: StrEnum, message: str) -> types.CallToolResult:
     text = json.dumps({"code": code.value, "message": message}, ensure_ascii=False)
     return types.CallToolResult(content=[types.TextContent(type="text", text=text)], is_error=True)
-
-
-def _inlined(node: object, definitions: Mapping[str, object], *, fields: bool = False) -> object:
-    """Inline each `$ref` in `node`, and leave out each schema's `title`.
-
-    `fields` marks a `properties` object, whose keys are field names, kept whatever they are.
-
-    Returns:
-        `node` with each reference replaced by the definition it names.
-    """
-    if isinstance(node, list):
-        return [_inlined(item, definitions) for item in node]
-    if not isinstance(node, dict):
-        return node
-    if fields:
-        return {name: _inlined(value, definitions) for name, value in node.items()}
-    ref = node.get("$ref")
-    if isinstance(ref, str):
-        # A definition's description is its class's docstring; a field's own is kept.
-        named = definitions.get(ref.rsplit("/", 1)[-1])
-        defined = {k: v for k, v in named.items() if k != "description"} if isinstance(named, dict) else {}
-        return _inlined({**defined, **{k: v for k, v in node.items() if k != "$ref"}}, definitions)
-    return {
-        key: _inlined(value, definitions, fields=key == "properties") for key, value in node.items() if key != "title"
-    }

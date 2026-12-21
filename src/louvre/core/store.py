@@ -24,6 +24,20 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Final, Literal, Self
 
+from canopy_artifacts.contract.limits import (
+    CONTEXT,
+    LIST_PAGE,
+    MAX_BODY,
+    MAX_CONTENT,
+    MAX_EXACT,
+    MAX_FEED,
+    MAX_ORIGIN,
+    MAX_ORIGIN_KEY,
+    MAX_ORIGIN_VALUE,
+    MAX_TITLE,
+)
+from canopy_artifacts.contract.refusals import Code, Refused
+from canopy_artifacts.contract.text import Anchor, locate
 from psycopg.pq import TransactionStatus
 
 from louvre.core import compare, geodata, render, search
@@ -31,21 +45,8 @@ from louvre.core.db import MIGRATE_LOCK, Connection, limited
 from louvre.core.files import File, FilesError, new_key
 from louvre.core.files import check as check_files
 from louvre.core.files import insert as insert_files
-from louvre.core.text import CONTEXT, Anchor, ContentType, locate
+from louvre.core.render import ContentType
 
-#: The most characters of an artifact's title, a version's content, and a comment's body.
-MAX_TITLE: Final = 200
-MAX_CONTENT: Final = 2_000_000
-MAX_BODY: Final = 4000
-#: The most characters of an anchor's passage: a whole section of a page.
-MAX_EXACT: Final = 4000
-#: The most origin pairs an artifact carries, and the most characters of a pair's key and value.
-MAX_ORIGIN: Final = 16
-MAX_ORIGIN_KEY: Final = 64
-MAX_ORIGIN_VALUE: Final = 256
-#: How many artifacts a page of a list holds, and the most changes a page of the feed may.
-LIST_PAGE: Final = 50
-MAX_FEED: Final = 200
 #: The most origin pairs a catalogue offers as filters (`Store.origins`).
 MOST_ORIGINS: Final = 8
 #: The lock a write takes just before it takes a `seq`, so that `seq` commits in order (`Store.in_order`). Not the
@@ -58,34 +59,6 @@ _LOCKED: Final = " FOR NO KEY UPDATE"
 _MAX_SEQ: Final = 2**63 - 1
 #: The most digits of a cursor a list gives: a row's number, which Postgres holds in 64 bits.
 _CURSOR_DIGITS: Final = 18
-
-
-class Code(StrEnum):
-    """Why a call is refused, the code its tool error carries."""
-
-    #: No artifact, version, comment, or thread has that id.
-    NOT_FOUND = "not_found"
-    #: It is outside the namespaces the scope reaches, or the scope may not read, or it is another's to change.
-    OUT_OF_SCOPE = "out_of_scope"
-    #: A title, content, body, anchor, or origin is over its bound.
-    TOO_LONG = "too_long"
-    #: The anchor's words are not in the artifact's latest version.
-    ANCHOR_NOT_FOUND = "anchor_not_found"
-    #: The scope may not make this write.
-    READ_ONLY = "read_only"
-    #: An argument the tool's schema takes, but the store cannot use: a blank body, an unreadable cursor.
-    INVALID = "invalid"
-    #: The decision is closed: it takes no answer, and is not closed again.
-    CLOSED = "closed"
-
-
-class Refused(Exception):  # noqa: N818  (a tool error, not a failure)
-    """A call the store refuses, with the code that says why."""
-
-    def __init__(self, code: Code, message: str) -> None:
-        """Refuse with `code`, saying why in `message`."""
-        super().__init__(message)
-        self.code = code
 
 
 class Via(StrEnum):
@@ -845,7 +818,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         """Read a version's text, inside a read or a write, its artifact already found in the scope.
 
         Returns:
-            The text, as louvre.core.text reads it; empty for no such version.
+            The text, as louvre.core.render reads it; empty for no such version.
         """
         row = self._conn.execute(
             "SELECT text FROM versions WHERE artifact_id = %s AND n = %s",

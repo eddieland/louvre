@@ -15,9 +15,10 @@ from enum import StrEnum
 from html.parser import HTMLParser
 from typing import Final, override
 
+from canopy_artifacts.contract.text import collapse, visible_text
+
 from louvre.core import maps
 from louvre.core.style import CSS, FONTS_PATH, STARTERS
-from louvre.core.text import collapse, visible_text
 
 
 class Severity(StrEnum):
@@ -413,7 +414,7 @@ def _maps(named: Sequence[_Url], page: _Page, markup: str) -> Iterator[Finding]:
         )
     if not draws:
         return
-    if not all(credit in visible_text(markup) for credit in BASEMAP_CREDITS):
+    if not all(credit in visible_text("text/html", markup) for credit in BASEMAP_CREDITS):
         yield Finding(
             Rule.MAP,
             Severity.ERROR,

@@ -3,11 +3,11 @@
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts, inbox
 from louvre.core.db import Connection
 from louvre.core.store import Store
-from louvre.core.text import Anchor
 from tests.conftest import MakeAgent, person
 
 #: A report with two passages to comment on.

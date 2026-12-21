@@ -4,12 +4,12 @@ from collections.abc import Sequence
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.text import Anchor, collapse, locate
 from hypothesis import given
 from hypothesis import strategies as st
 
 from louvre.core import compare
 from louvre.core.compare import Change, Kind
-from louvre.core.text import Anchor, collapse, locate
 
 #: A passage of a report, and a revision that rewrites one sentence, adds one, and drops another.
 OLD: Final = (

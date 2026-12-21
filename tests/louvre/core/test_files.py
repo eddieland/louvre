@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.refusals import Code, Refused
 
 from louvre.core import files
 from louvre.core.db import Connection
 from louvre.core.files import MAX_COUNT, MAX_FILE, MAX_FILES, File, FilesError, Type
-from louvre.core.store import Code, Refused, Store
+from louvre.core.store import Store
 from tests.conftest import MakeAgent
 
 #: The smallest PNG: one transparent pixel.

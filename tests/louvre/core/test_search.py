@@ -4,14 +4,15 @@ from collections.abc import Mapping
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.refusals import Refused
+from canopy_artifacts.contract.text import Anchor
 from hypothesis import given
 from hypothesis import strategies as st
 
 from louvre.core import accounts, search
 from louvre.core.db import Connection
 from louvre.core.search import ELLIPSIS, Query
-from louvre.core.store import Refused, Store
-from louvre.core.text import Anchor
+from louvre.core.store import Store
 from tests.conftest import MakeAgent, person
 
 #: A report, its words on more than one line, as a version's text holds them.

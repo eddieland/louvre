@@ -3,11 +3,12 @@
 Louvre's own are the style's, the decisions' five, `files_publish`, `map_publish`, `board_publish`, `presence_set`,
 `feedback_wait`, `feedback_pending`, and `page_errors`.
 
-Each is a request and what the store does with it. A tool's arguments are validated against its request, whose JSON
-schema is its input schema; the store then does the call, held to its scope. What a tool returns is JSON: one object,
-or for `comment_feed` one change to a line, its `end` line last, as canopy's connectors print. A refusal is the store's
-`Refused`, which the server answers as a tool error carrying its code. These are canopy's own definitions
-(packages/canopy-artifacts), so a skill written against canopy's local store works against Louvre unchanged.
+The contract's eight are canopy's own definitions, from its package (`canopy_artifacts.contract.tools`), so a skill
+written against canopy's local store works against Louvre unchanged; Louvre only notes beside a call what its readers
+see of it. Each of Louvre's is a request and what the store does with it. A tool's arguments are validated against its
+request, whose JSON schema is its input schema; the store then does the call, held to its scope. What a tool returns is
+JSON: one object, or for a feed one change to a line, its `end` line last, as canopy's connectors print. A refusal is a
+`Refused`, which the server answers as a tool error carrying its code.
 """
 
 import base64
@@ -18,27 +19,20 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, StrictStr
+import canopy_mcp
+from canopy_artifacts.contract import tools as contract
+from canopy_artifacts.contract.limits import MAX_BODY, MAX_CONTENT, MAX_FEED
+from canopy_artifacts.contract.refusals import Code, Refused
+from canopy_artifacts.contract.text import Anchor
+from canopy_artifacts.contract.tools import AnchorRequest, Origin, OriginFilter, Publish, Request
+from pydantic import BaseModel, Field, FiniteFloat, StrictBool, StrictInt, StrictStr
 
 from louvre.core import boards, geodata, page_errors, pending, presence, receipts, style, wait
 from louvre.core import files as version_files
 from louvre.core.decisions import MAX_ASKED, MAX_DETAIL, MAX_LABEL, MAX_OPTIONS, MAX_QUESTION, MIN_OPTIONS, Decisions
 from louvre.core.decisions import Option as DecisionOption
-from louvre.core.store import MAX_BODY, MAX_CONTENT, MAX_FEED, MAX_ORIGIN, Code, Refused, Store
+from louvre.core.store import Store
 from louvre.core.style import chart, check
-from louvre.core.text import CONTEXT, Anchor, PageType
-
-#: Origin pairs, by key, set when an artifact is made. Plain aliases, not `type` statements: pydantic leaves out the
-#: description of a field whose type is a `type` alias.
-Origin = Annotated[
-    Mapping[StrictStr, StrictStr] | None,
-    Field(description=f"At most {MAX_ORIGIN} string pairs, such as canopy.ticket, which a reader filters on."),
-]
-#: An origin a reader filters on.
-OriginFilter = Annotated[
-    Mapping[StrictStr, StrictStr] | None,
-    Field(description="Only artifacts whose origin holds every one of these pairs."),
-]
 
 
 @dataclass(frozen=True)
@@ -52,6 +46,8 @@ class Tool:
     request: type[BaseModel]
     #: Validate the arguments, and do the call in the store: what the tool returns, as text.
     call: Callable[[Mapping[str, object], Store], str]
+    #: What it does to the world, for a client.
+    hints: canopy_mcp.Hints
     #: Whether a call keeps its agent present on the artifacts it names (louvre.core.presence).
     noted: bool = True
     #: The activity an agent said that a call does, and so ends: a publish ends revising.
@@ -63,6 +59,7 @@ def tool[R: BaseModel](
     description: str,
     request: type[R],
     do: Callable[[Store, R], object],
+    hints: canopy_mcp.Hints,
     *,
     noted: bool = True,
     completes: presence.Activity | None = None,
@@ -74,36 +71,16 @@ def tool[R: BaseModel](
     """
 
     def call(arguments: Mapping[str, object], store: Store) -> str:
-        done = do(store, request.model_validate(arguments))
-        if isinstance(done, list):
-            return "\n".join(json.dumps(item, ensure_ascii=False) for item in done)
-        return json.dumps(done, ensure_ascii=False)
+        return contract.as_text(do(store, request.model_validate(arguments)))
 
-    return Tool(name, description, request, call, noted=noted, completes=completes)
+    return Tool(name, description, request, call, hints, noted=noted, completes=completes)
 
 
 #: Each kind of artifact the house style has a starter page for, and what it is for.
 _KINDS: Final = " ".join(f"{kind}: {about}" for kind, about in style.KINDS.items())
 
 
-class _Request(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class Publish(_Request):
-    """Make an artifact, or add a version to one."""
-
-    title: Annotated[StrictStr, Field(description="What the page is, in a few words.")]
-    content_type: Annotated[PageType, Field(description="text/html or text/markdown.")]
-    content: Annotated[StrictStr, Field(description="The page, whole.")]
-    origin: Origin = None
-    artifact_id: Annotated[
-        StrictStr | None,
-        Field(description="To add a version to this artifact, which keeps its origin and its threads."),
-    ] = None
-
-
-class FileRequest(_Request):
+class FileRequest(Request):
     """A file beside a version's content."""
 
     path: Annotated[
@@ -134,7 +111,7 @@ class PublishWithFiles(Publish):
     ]
 
 
-class MapPublish(_Request):
+class MapPublish(Request):
     """Make an artifact of GeoJSON, which Louvre draws as a map, or add a version to one."""
 
     title: Annotated[StrictStr, Field(description="The finding, in a few words, as the map's title.")]
@@ -156,7 +133,7 @@ class MapPublish(_Request):
     ] = None
 
 
-class FrameRequest(_Request):
+class FrameRequest(Request):
     """An artifact on a board, at a screen's size."""
 
     artifact_id: Annotated[
@@ -189,7 +166,7 @@ class FrameRequest(_Request):
     ]
 
 
-class BoardPublish(_Request):
+class BoardPublish(Request):
     """Make a board of artifacts, or publish one again."""
 
     title: Annotated[
@@ -212,72 +189,13 @@ class BoardPublish(_Request):
     ] = None
 
 
-class Read(_Request):
-    """Read a version of an artifact."""
-
-    artifact_id: StrictStr
-    version: Annotated[StrictInt | None, Field(ge=1, description="The version; its latest when omitted.")] = None
-
-
-class ListArtifacts(_Request):
-    """List artifacts, newest first."""
-
-    origin: OriginFilter = None
-    cursor: Annotated[StrictStr | None, Field(description="The next_cursor of the page before.")] = None
-
-
-class ThreadList(_Request):
-    """List an artifact's threads."""
-
-    artifact_id: StrictStr
-    state: Annotated[Literal["open", "resolved"] | None, Field(description="Only threads in this state.")] = None
-    version: Annotated[
-        StrictInt | None,
-        Field(ge=1, description="The version each anchor is looked for in; its latest when omitted."),
-    ] = None
-
-
-class Feed(_Request):
-    """Read the changes to comments and threads after a cursor."""
-
-    origin: OriginFilter = None
-    since: Annotated[StrictInt, Field(description="The through of the last end line read; 0 for every change.")] = 0
-    limit: Annotated[StrictInt, Field(description=f"The most changes to return, at most {MAX_FEED}.")] = MAX_FEED
-
-
-class Reply(_Request):
-    """Reply in a thread."""
-
-    thread_id: StrictStr
-    body: Annotated[StrictStr, Field(description=f"At most {MAX_BODY} characters.")]
-
-
-class AnchorRequest(_Request):
-    """A passage: a W3C Web Annotation TextQuoteSelector over a version's text, whitespace collapsed."""
-
-    exact: Annotated[StrictStr, Field(description="The passage's words, as the version's text has them.")]
-    prefix: Annotated[StrictStr, Field(description=f"Up to {CONTEXT} characters just before it.")] = ""
-    suffix: Annotated[StrictStr, Field(description=f"Up to {CONTEXT} characters just after it.")] = ""
-
-
-class Create(_Request):
-    """Open a thread on a passage, or on the whole artifact."""
-
-    artifact_id: StrictStr
-    anchor: Annotated[
-        AnchorRequest | None,
-        Field(description="The passage, in the artifact's latest version; the whole artifact when omitted."),
-    ] = None
-    body: Annotated[StrictStr, Field(description=f"At most {MAX_BODY} characters.")]
-
-
-class StyleGet(_Request):
+class StyleGet(Request):
     """Get Louvre's house style, with the starter page for one kind of artifact."""
 
     kind: Annotated[style.Kind, Field(description=f"The kind of artifact to start from. {_KINDS}")] = style.Kind.REPORT
 
 
-class StyleCheck(_Request):
+class StyleCheck(Request):
     """Check an HTML page against the house style's guide."""
 
     content: Annotated[
@@ -285,36 +203,36 @@ class StyleCheck(_Request):
         Field(max_length=MAX_CONTENT, description="The page, whole, as it would be published."),
     ]
     files: Annotated[
-        list[StrictStr],
+        Sequence[StrictStr],
         Field(
             max_length=version_files.MAX_COUNT,
             description="The paths of the files you will publish beside it with files_publish, if any.",
         ),
-    ] = []
+    ] = ()
 
 
-class SeriesRequest(_Request):
+class SeriesRequest(Request):
     """One series of a chart's values."""
 
     name: Annotated[StrictStr, Field(description="What it is, as its label on the chart says, such as this week.")]
     values: Annotated[list[FiniteFloat], Field(description="One value to each label, in the labels' order.")]
 
 
-class TargetRequest(_Request):
+class TargetRequest(Request):
     """A value to compare with, drawn as a dotted line."""
 
     name: Annotated[StrictStr, Field(description="What it is, as its label on the chart says, such as target.")]
     value: FiniteFloat
 
 
-class NoteRequest(_Request):
+class NoteRequest(Request):
     """A moment that matters, numbered on the chart and said under it."""
 
     label: Annotated[StrictStr, Field(description="The label of the point or row it is on.")]
     text: Annotated[StrictStr, Field(description="What happened there, in a sentence a reader can quote.")]
 
 
-class StyleChart(_Request):
+class StyleChart(Request):
     """Draw a chart in the house style."""
 
     kind: Annotated[
@@ -350,20 +268,13 @@ class StyleChart(_Request):
         Field(description="On a bar chart, the label whose bar is in the accent, such as the option recommended."),
     ] = None
     notes: Annotated[
-        list[NoteRequest],
+        Sequence[NoteRequest],
         Field(description=f"Moments that matter, at most {chart.MOST_NOTES}, numbered on the chart and said under it."),
-    ] = []
+    ] = ()
     source: Annotated[StrictStr, Field(description="Where the numbers come from.")] = ""
 
 
-class Resolve(_Request):
-    """Resolve a thread, or reopen it."""
-
-    thread_id: StrictStr
-    resolved: Annotated[StrictBool, Field(description="true to resolve it, false to reopen it.")]
-
-
-class PlaceRequest(_Request):
+class PlaceRequest(Request):
     """A place on the map of an artifact published with map_publish: one of its features, a point, or a box."""
 
     kind: Annotated[geodata.PlaceKind, Field(description="A feature of the data, a point, or a box.")]
@@ -377,7 +288,7 @@ class PlaceRequest(_Request):
     ] = ()
 
 
-class OptionRequest(_Request):
+class OptionRequest(Request):
     """One option a decision offers."""
 
     label: Annotated[StrictStr, Field(description=f"What it is, in a few words; at most {MAX_LABEL} characters.")]
@@ -395,7 +306,7 @@ class OptionRequest(_Request):
     ] = None
 
 
-class DecisionCreate(_Request):
+class DecisionCreate(Request):
     """Ask people a question on an artifact, to answer by choosing."""
 
     artifact_id: StrictStr
@@ -415,7 +326,7 @@ class DecisionCreate(_Request):
     ] = ()
 
 
-class DecisionList(_Request):
+class DecisionList(Request):
     """List decisions, newest first."""
 
     artifact_id: Annotated[StrictStr | None, Field(description="Only this artifact's.")] = None
@@ -423,13 +334,13 @@ class DecisionList(_Request):
     state: Annotated[Literal["open", "closed"] | None, Field(description="Only decisions in this state.")] = None
 
 
-class DecisionRead(_Request):
+class DecisionRead(Request):
     """Read one decision, with every answer."""
 
     decision_id: StrictStr
 
 
-class DecisionClose(_Request):
+class DecisionClose(Request):
     """Close a decision."""
 
     decision_id: StrictStr
@@ -437,7 +348,7 @@ class DecisionClose(_Request):
     note: Annotated[StrictStr, Field(description=f"Why, for its readers; at most {MAX_BODY} characters.")] = ""
 
 
-class DecisionFeed(_Request):
+class DecisionFeed(Request):
     """Read the events on decisions after a cursor."""
 
     origin: OriginFilter = None
@@ -445,7 +356,7 @@ class DecisionFeed(_Request):
     limit: Annotated[StrictInt, Field(description=f"The most events to return, at most {MAX_FEED}.")] = MAX_FEED
 
 
-class PresenceSet(_Request):
+class PresenceSet(Request):
     """Say what the agent is doing on an artifact, for the people reading it."""
 
     artifact_id: StrictStr
@@ -468,7 +379,7 @@ class PresenceSet(_Request):
     ] = int(presence.SAID_FOR.total_seconds())
 
 
-class FeedbackWait(_Request):
+class FeedbackWait(Request):
     """Wait for a person's comment or answer."""
 
     artifact_id: Annotated[
@@ -498,91 +409,54 @@ class FeedbackWait(_Request):
     ] = int(wait.WAIT_FOR.total_seconds())
 
 
-class PageErrors(_Request):
+class PageErrors(Request):
     """Read what a version's page threw, or was refused, as it ran in a reader's browser."""
 
     artifact_id: StrictStr
     version: Annotated[StrictInt | None, Field(ge=1, description="The version; its latest when omitted.")] = None
 
 
-class FeedbackPending(_Request):
+class FeedbackPending(Request):
     """List what people said that no agent has read."""
 
     origin: OriginFilter = None
 
 
+#: What each of the contract's tools ends of what its agent said it was doing, by the tool's name.
+_COMPLETES: Final[Mapping[str, presence.Activity]] = {
+    "artifact_publish": presence.Activity.REVISING,
+    "comment_reply": presence.Activity.REPLYING,
+    "comment_create": presence.Activity.REPLYING,
+}
+
+
+def _shared(found: contract.Tool) -> Tool:
+    """Serve one of the contract's tools as it is, noting the threads its answer showed the agent, for their receipts.
+
+    Returns:
+        The tool.
+    """
+
+    def call(arguments: Mapping[str, object], store: Store) -> str:
+        returned = found.call(arguments, store)
+        if found.name == "comment_feed":
+            _seen(store, returned, returned, "thread_id")
+        elif found.name == "thread_list" and isinstance(returned, dict):
+            _seen(store, returned, returned.get("threads"), "id")
+        return contract.as_text(returned)
+
+    return Tool(
+        found.name,
+        found.description,
+        found.request,
+        call,
+        found.hints,
+        completes=_COMPLETES.get(found.name),
+    )
+
+
 TOOLS: Final = (
-    tool(
-        "artifact_publish",
-        "Publish a page for people to read and comment on: a new artifact, or with artifact_id a new version of one, "
-        "whose threads carry over by their passages' words.",
-        Publish,
-        lambda store, r: store.publish(
-            title=r.title,
-            content_type=r.content_type,
-            content=r.content,
-            origin=r.origin,
-            artifact_id=r.artifact_id,
-        ),
-        completes=presence.Activity.REVISING,
-    ),
-    tool(
-        "artifact_read",
-        "Read a version of an artifact: its metadata, its content, and its text, which anchors are taken from.",
-        Read,
-        lambda store, r: store.read(r.artifact_id, r.version),
-    ),
-    tool(
-        "artifact_list",
-        "List artifacts, newest first, a page at a time; pass next_cursor for the next page.",
-        ListArtifacts,
-        lambda store, r: store.artifacts(r.origin, r.cursor),
-    ),
-    tool(
-        "thread_list",
-        "List an artifact's threads with their comments, and whether each thread's passage is found in a version or "
-        "gone from it (passage_gone).",
-        ThreadList,
-        lambda store, r: _seen(
-            store,
-            found := store.threads(r.artifact_id, state=r.state, version=r.version),
-            found["threads"],
-            "id",
-        ),
-    ),
-    tool(
-        "comment_feed",
-        "Read the changes to comments and threads after since, oldest first, one JSON object to a line, ending with "
-        '{"kind": "end", "through": SEQ}: pass that SEQ as since for the next page. A page without its end line is '
-        "incomplete.",
-        Feed,
-        lambda store, r: _seen(store, found := store.feed(r.origin, r.since, r.limit), found, "thread_id"),
-    ),
-    tool(
-        "comment_reply",
-        "Reply in a thread.",
-        Reply,
-        lambda store, r: store.reply(r.thread_id, r.body),
-        completes=presence.Activity.REPLYING,
-    ),
-    tool(
-        "comment_create",
-        "Comment on a passage of an artifact's latest version, quoted by its words and the text either side, or on "
-        "the whole artifact: a new open thread.",
-        Create,
-        lambda store, r: store.comment(
-            r.artifact_id,
-            None if r.anchor is None else Anchor.of(r.anchor.exact, r.anchor.prefix, r.anchor.suffix),
-            r.body,
-        ),
-        completes=presence.Activity.REPLYING,
-    ),
-    tool(
-        "thread_resolve",
-        "Resolve a thread, or reopen one.",
-        Resolve,
-        lambda store, r: store.resolve(r.thread_id, resolved=r.resolved),
-    ),
+    *(_shared(found) for found in contract.TOOLS),
     tool(
         "style_get",
         "Get Louvre's house style, optional: a stylesheet to inline in an HTML artifact so it looks like Louvre's own "
@@ -590,6 +464,7 @@ TOOLS: Final = (
         "starter page for the kind of artifact asked for. A Markdown artifact is shown in it already.",
         StyleGet,
         lambda _store, r: style.handover(r.kind),
+        canopy_mcp.READS,
     ),
     tool(
         "style_check",
@@ -600,6 +475,7 @@ TOOLS: Final = (
         "the markup and runs no script.",
         StyleCheck,
         lambda _store, r: _checked(r.content, r.files),
+        canopy_mcp.READS,
     ),
     tool(
         "style_chart",
@@ -610,6 +486,7 @@ TOOLS: Final = (
         "laptop.",
         StyleChart,
         lambda _store, r: _charted(r),
+        canopy_mcp.READS,
     ),
     tool(
         "decision_create",
@@ -633,6 +510,7 @@ TOOLS: Final = (
             multiple=r.multiple,
             asked=r.asked,
         ),
+        canopy_mcp.WRITES,
     ),
     tool(
         "decision_list",
@@ -640,6 +518,7 @@ TOOLS: Final = (
         "whose origin holds the pairs given.",
         DecisionList,
         lambda store, r: Decisions(store).listed(artifact_id=r.artifact_id, origin=r.origin, state=r.state),
+        canopy_mcp.READS,
     ),
     tool(
         "decision_read",
@@ -647,6 +526,7 @@ TOOLS: Final = (
         "each answer with its note, and whether it is closed and on which option.",
         DecisionRead,
         lambda store, r: _answers_seen(store, found := Decisions(store).read(r.decision_id), [found], "id"),
+        canopy_mcp.READS,
     ),
     tool(
         "decision_close",
@@ -654,6 +534,7 @@ TOOLS: Final = (
         "answers.",
         DecisionClose,
         lambda store, r: Decisions(store).close(r.decision_id, r.outcome, r.note),
+        canopy_mcp.Hints(read_only=False, destructive=True),
     ),
     tool(
         "decision_feed",
@@ -667,6 +548,7 @@ TOOLS: Final = (
             [e for e in found if isinstance(e, dict) and e.get("kind") == "decision_answered"],
             "decision_id",
         ),
+        canopy_mcp.READS,
     ),
     tool(
         "files_publish",
@@ -684,6 +566,7 @@ TOOLS: Final = (
             artifact_id=r.artifact_id,
             files=[version_files.File(f.path, f.content_type, _decoded(f.data, f.path)) for f in r.files],
         ),
+        canopy_mcp.WRITES,
         completes=presence.Activity.REVISING,
     ),
     tool(
@@ -701,6 +584,7 @@ TOOLS: Final = (
             origin=r.origin,
             artifact_id=r.artifact_id,
         ),
+        canopy_mcp.WRITES,
         completes=presence.Activity.REVISING,
     ),
     tool(
@@ -717,6 +601,7 @@ TOOLS: Final = (
             origin=r.origin,
             board_id=r.board_id,
         ),
+        canopy_mcp.Hints(read_only=False, destructive=True),
         # A board names the artifacts it frames, but its agent is not at work on them.
         noted=False,
     ),
@@ -734,6 +619,7 @@ TOOLS: Final = (
             thread_id=r.thread_id,
             lasting=timedelta(seconds=r.seconds),
         ),
+        canopy_mcp.Hints(read_only=False, idempotent=True),
         # What it says is the presence; noting the call as well would bring back an agent that said it was done.
         noted=False,
     ),
@@ -750,6 +636,7 @@ TOOLS: Final = (
         FeedbackWait,
         # A lambda, since _waited is defined below, with the module's other helpers.
         lambda store, r: _waited(store, r),  # noqa: PLW0108
+        canopy_mcp.READS,
         completes=presence.Activity.WAITING,
     ),
     tool(
@@ -760,6 +647,7 @@ TOOLS: Final = (
         "it; this is how a page that breaks as it runs tells you. The page's readers see that you were told.",
         PageErrors,
         lambda store, r: page_errors.of(store, r.artifact_id, r.version),
+        canopy_mcp.READS,
     ),
     tool(
         "feedback_pending",
@@ -770,13 +658,14 @@ TOOLS: Final = (
         "in a new session, since people comment after the agent that published has gone. Reading them is seeing them.",
         FeedbackPending,
         lambda store, r: pending.pending(store, r.origin),
+        canopy_mcp.READS,
         # It names no artifact: an agent reading what waits is not at work on each.
         noted=False,
     ),
 )
 
 
-def _seen[R: Mapping[str, object] | Sequence[object]](store: Store, read: R, listed: object, key: str) -> R:
+def _seen[R](store: Store, read: R, listed: object, key: str) -> R:
     """Note the threads an agent's call read, each a `key` of a dict in `listed`, for their receipts; pass `read` on.
 
     Returns:

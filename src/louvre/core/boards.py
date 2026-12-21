@@ -18,16 +18,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Final
 
-from louvre.core.store import (
-    MAX_TITLE,
-    Code,
-    Permission,
-    Refused,
-    Row,
-    Store,
-    bounded,
-    check_origin,
-)
+from canopy_artifacts.contract.limits import MAX_TITLE
+from canopy_artifacts.contract.refusals import Code, Refused
+
+from louvre.core.store import Permission, Row, Store, bounded, check_origin
 
 #: The space between a published board's frames, in CSS pixels: wide enough for a frame's label above it.
 GAP: Final = 160

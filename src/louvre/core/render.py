@@ -3,21 +3,21 @@
 An HTML version is shown as its author wrote it, a Markdown one rendered in the house style, and GeoJSON as a map in
 it (louvre.core.geodata).
 
-Markdown is rendered by markdown-it-py with raw HTML off, so a Markdown version's source cannot put markup or a script
-in its page: what looks like a tag is shown as text. Links keep markdown-it's own check, which refuses `javascript:` and
-other script-bearing URLs.
+Markdown is rendered as canopy's contract renders it (`canopy_artifacts.contract.text`), with raw HTML off, so a
+Markdown version's source cannot put markup or a script in its page, and its text is the same in every store.
 """
 
 import html
-from typing import Final, assert_never
+from typing import Literal, assert_never
 
-from markdown_it import MarkdownIt
+from canopy_artifacts.contract.text import ContentType as PageType
+from canopy_artifacts.contract.text import markdown_html, visible_text
 
 from louvre.core import geodata, style
-from louvre.core.text import ContentType, visible_text
 
-#: CommonMark with GitHub's tables and strikethrough, and no raw HTML.
-_MARKDOWN: Final = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
+#: The content types a version may have: a page an agent writes, which the contract publishes, or GeoJSON that Louvre
+#: draws as a map (louvre.core.geodata).
+type ContentType = PageType | Literal["application/geo+json"]
 
 
 def page(content_type: ContentType, content: str, title: str) -> str:
@@ -45,7 +45,7 @@ def text_of(content_type: ContentType, content: str) -> str:
         The text, whitespace collapsed.
     """
     # The title is in <title>, which shows nothing, so any title gives the same text.
-    return visible_text(page(content_type, content, ""))
+    return visible_text("text/html", page(content_type, content, ""))
 
 
 def _markdown(content: str, title: str) -> str:
@@ -53,5 +53,5 @@ def _markdown(content: str, title: str) -> str:
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{html.escape(title)}</title>\n<style>\n{style.CSS}</style>\n</head>\n"
-        f'<body class="louvre">\n<main>\n{_MARKDOWN.render(content)}</main>\n</body>\n</html>\n'
+        f'<body class="louvre">\n<main>\n{markdown_html(content)}</main>\n</body>\n</html>\n'
     )

@@ -24,6 +24,11 @@ classifiers = [
 requires-python = ">=3.12"
 dependencies = [
     "click>=8.5.0",
+    # The artifacts contract, canopy's: its tools as Louvre lists them, their bounds, and the text anchors are found in
+    # (D010). Its package holds canopy's local store too, which Louvre never imports.
+    "eddieland-canopy-artifacts>=0.18.0",
+    # How a tool's schema and hints are listed, which the contract is built on.
+    "eddieland-canopy-mcp>=0.18.0",
     "fastapi>=0.143.2",
     "markdown-it-py>=4.2.0",
     "mcp>=2.3.0",

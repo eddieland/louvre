@@ -97,8 +97,9 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 - On a map, the map kit is the bridge's half: it reports a tap as the bridge reports a selection, a feature by the id
   Louvre gave it (`louvre:id`, from `louvre.core.geodata`), or a point or a box drawn by its coordinates, and Louvre
   takes nothing else of it: a place's label, geometry, and words are the version's own, read by the server.
-- Anchors are read the same way on both sides: `louvre.core.text` and `ui/src/bridge/text.ts` answer
-  `tests/fixtures/anchors.json` alike; a change to one changes the other.
+- Anchors are read the same way on both sides: `canopy_artifacts.contract.text` and `ui/src/bridge/text.ts` answer
+  `tests/fixtures/anchors.json` alike. The rules and the cases are canopy's, so a change starts there and the bridge
+  follows it.
 - Rejected: a second origin for content (a domain to run); marks as `<mark>` elements in the artifact's markup (the
   bridge paints with the CSS Highlight API, so the author's DOM is untouched).
 
@@ -112,8 +113,9 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 ## D010. The MCP server is the MCP SDK's low-level server, serving canopy's tool definitions
 
 - Settled by the operator (2026-10-24). The SDK speaks the protocol and streamable HTTP; louvre.mcp lists canopy's
-  definitions (`packages/canopy-artifacts`) as they are, so both stores serve one contract, and answers each call
-  from the store. Stateless, answered in JSON, with no stream: any instance answers any request, as on Vercel.
+  definitions as they are, imported from its released package (`canopy_artifacts.contract`), never copied, so both
+  stores serve one contract, and answers each call from the store. Stateless, answered in JSON, with no stream: any
+  instance answers any request, as on Vercel.
 - Tests reach it through the SDK's own client, in process and over HTTP, as agents' runtimes do.
 - Rejected: hand-rolled JSON-RPC (every protocol version, and resources and prompts, by hand); the SDK's `MCPServer`
   (schemas from function signatures, not canopy's).

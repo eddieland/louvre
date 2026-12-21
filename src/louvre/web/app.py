@@ -16,9 +16,11 @@ import html
 import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from enum import StrEnum
 from importlib.resources import files
 from typing import Any, Final
 
+from canopy_artifacts.contract.refusals import Code, Refused
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -31,8 +33,9 @@ from starlette.routing import Route
 from louvre import version
 from louvre.core import accounts, db, explorations, maps, style
 from louvre.core import files as version_files
+from louvre.core.decisions import DecisionCode
 from louvre.core.maps.streets import Streets
-from louvre.core.store import Code, Refused, Scope, Store
+from louvre.core.store import Scope, Store
 from louvre.mcp import server
 from louvre.web import api, auth, ui
 from louvre.web.caller import Conn, Database, Reader, at_home
@@ -56,14 +59,14 @@ APP_POLICY: Final = (
 #: The header a write must carry, and its value.
 WRITE_HEADER: Final = ("x-louvre", "1")
 #: The status each refusal is answered with.
-STATUS: Final = {
+STATUS: Final[Mapping[StrEnum, int]] = {
     Code.NOT_FOUND: 404,
     Code.OUT_OF_SCOPE: 403,
     Code.TOO_LONG: 413,
     Code.ANCHOR_NOT_FOUND: 409,
     Code.READ_ONLY: 403,
     Code.INVALID: 422,
-    Code.CLOSED: 409,
+    DecisionCode.CLOSED: 409,
 }
 #: Headers every response carries: no guessing a type, and no referrer leaving with a link out of an artifact.
 _NO_SNIFF: Final = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
