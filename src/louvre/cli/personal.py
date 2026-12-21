@@ -37,6 +37,14 @@ ACCENT: Final = "bold magenta"
 @click.option("--demo/--no-demo", default=None, help="Publish the demo's artifacts, to have something to look at.")
 @click.option("--agents/--no-agents", default=True, help="Connect OpenCode, Copilot, and Claude Code, where installed.")
 @click.option("--open/--no-open", "browser", default=False, help="Open Louvre in the browser once it is up.")
+@click.option(
+    "--listen",
+    multiple=True,
+    metavar="ADDRESS",
+    help="Answer at this address of the machine's too, such as its Tailscale address, for a phone or another machine: "
+    "a browser there is yours once paired (`louvre pair`), an agent by its token. Repeat for more.",
+)
+@click.option("--local-only", is_flag=True, help="Answer at 127.0.0.1 alone again, forgetting every --listen.")
 def up(  # noqa: PLR0917  (click passes a command's options by name)
     port: int | None,
     database_url: str | None,
@@ -44,6 +52,8 @@ def up(  # noqa: PLR0917  (click passes a command's options by name)
     demo: bool | None,  # noqa: FBT001  (a click flag)
     agents: bool,  # noqa: FBT001  (as above)
     browser: bool,  # noqa: FBT001  (as above)
+    listen: tuple[str, ...],
+    local_only: bool,  # noqa: FBT001  (as above)
 ) -> None:
     """Run a personal instance of Louvre on this machine, and connect your agents to it.
 
@@ -55,7 +65,10 @@ def up(  # noqa: PLR0917  (click passes a command's options by name)
     from louvre.personal import setup  # noqa: PLC0415
 
     console = Console(highlight=False)
-    run = setup.Up(home_.find(), setup.Options(port, database_url, namespace, demo, agents))
+    if listen and local_only:
+        raise click.UsageError("--listen and --local-only ask for opposite things: give one")
+    asked = () if local_only else (listen or None)
+    run = setup.Up(home_.find(), setup.Options(port, database_url, namespace, demo, agents, asked))
     console.print()
     console.print(f"  [{ACCENT}]louvre[/]  [dim]a personal instance, on this machine[/]")
     console.print()
@@ -78,6 +91,8 @@ def up(  # noqa: PLR0917  (click passes a command's options by name)
 
     facts = Table.grid(padding=(0, 2))
     facts.add_row("[dim]Open[/]", f"[bold cyan][link={config.url}]{config.url}[/link][/]")
+    for away in config.away:
+        facts.add_row("[dim]Also at[/]", f"{away} [dim]· pair a browser there with louvre pair[/]")
     facts.add_row("[dim]Agents[/]", ", ".join(sorted(run.home.tokens())) or "none connected")
     facts.add_row("[dim]Namespace[/]", config.namespace)
     facts.add_row("[dim]Data[/]", str(run.home.root))
@@ -125,6 +140,11 @@ def status() -> None:
     facts = Table.grid(padding=(0, 2))
     facts.add_row("[dim]Louvre[/]", f"[bold green]up[/], {found.version}" if up_ else "[bold red]not answering[/]")
     facts.add_row("[dim]Address[/]", found.config.url)
+    for away in found.config.away:
+        facts.add_row("[dim]Also at[/]", away)
+    if found.config.listen:
+        paired = "unknown" if found.paired is None else _count(found.paired, "browser")
+        facts.add_row("[dim]Paired[/]", f"{paired} [dim]· louvre pair --revoke signs them out[/]")
     facts.add_row("[dim]Service[/]", f"{found.kind.value}, {'running' if found.running else 'stopped'}")
     facts.add_row("[dim]Database[/]", "your own Postgres" if found.config.database_url else "louvre's own Postgres")
     facts.add_row("[dim]Agents[/]", ", ".join(found.agents) or "none connected")
@@ -189,6 +209,37 @@ def pending(agent: str | None, pairs: tuple[str, ...], hook: str | None) -> None
         click.echo(text)
 
 
+@click.command()
+@click.option("--revoke", is_flag=True, help="Sign out every browser paired, and void the links not yet used.")
+def pair(*, revoke: bool) -> None:
+    """Print a link that pairs one browser, such as your phone's, with Louvre at an address --listen named.
+
+    The link works once, within ten minutes, and that browser is then yours as on this machine. Open it on the phone,
+    or scan its QR code.
+    """
+    import segno  # noqa: PLC0415  (only this command draws a QR code)
+
+    from louvre.personal import setup  # noqa: PLC0415  (as in `up`)
+
+    home = home_.find()
+    config = _configured()
+    console = Console(highlight=False)
+    try:
+        if revoke:
+            ended = setup.unpair(home, config)
+            console.print(f"  [bold green]✓[/] Signed out {_count(ended, 'browser')}, and voided every pairing link.")
+            return
+        links = setup.start_pairing(home, config)
+    except PersonalError as e:
+        raise click.ClickException(str(e)) from None
+    console.print()
+    console.print("  Open this on the browser to pair, within ten minutes. It works once.", soft_wrap=True)
+    for link in links:
+        console.print(f"  [bold cyan]{escape(link)}[/]", soft_wrap=True)
+    console.print()
+    segno.make(links[0], error="l").terminal(compact=True)
+
+
 @click.command(hidden=True)
 def daemon() -> None:
     """Run the personal instance in the foreground: what its service runs."""
@@ -198,6 +249,10 @@ def daemon() -> None:
         daemon_.run(home_.find())
     except PersonalError as e:
         raise click.ClickException(str(e)) from None
+
+
+def _count(n: int, one: str) -> str:
+    return f"{n} {one}" if n == 1 else f"{n} {one}s"
 
 
 def _configured() -> home_.Config:

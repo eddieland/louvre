@@ -37,7 +37,7 @@ def test_the_session_says_who_is_signed_in_and_how_to_sign_in(web: MakeWeb) -> N
         "configured": True,
         "demo": False,
         "personal": False,
-        "sign_in": {"github": True, "dev": True},
+        "sign_in": {"github": True, "dev": True, "pair": False},
         "site": {"name": "", "banner": [], "footer": [], "sign_in": [], "tokens": []},
         "source": "https://github.com/eddieland/louvre",
     }

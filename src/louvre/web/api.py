@@ -15,7 +15,7 @@ from louvre.core import accounts, boards, demo, explorations, geodata, inbox, pr
 from louvre.core.decisions import MAX_OPTIONS, Decisions
 from louvre.core.store import MAX_BODY, MAX_EXACT, Code, Refused, iso
 from louvre.core.text import CONTEXT, Anchor
-from louvre.web.caller import SESSION_COOKIE, Conn, Database, Person, Reader, Viewer, database
+from louvre.web.caller import SESSION_COOKIE, Conn, Database, Person, Reader, Viewer, at_home, database
 
 router = APIRouter(prefix="/api")
 #: The most characters of the origin a list is filtered by: room for every pair an artifact may carry.
@@ -104,11 +104,15 @@ def session(request: Request, found: Annotated[Database, Depends(database)]) -> 
     The one route that answers without a database, so the UI can say what is missing.
     """
     settings = found.settings
-    account = settings.owner
+    home = settings.owner is not None and at_home(request, settings)
+    account = settings.owner if home else None
     secret = request.cookies.get(SESSION_COOKIE)
     if account is None and found.configured and secret:
         with found.opened() as conn:
             account = accounts.session_account(conn, secret)
+        # A personal instance has one person: a session of anyone else's signs no one in.
+        if settings.owner is not None and account != settings.owner:
+            account = None
     return {
         "account": None
         if account is None
@@ -117,7 +121,12 @@ def session(request: Request, found: Annotated[Database, Depends(database)]) -> 
         "demo": settings.demo,
         # A personal instance is its owner's with no sign-in, so its pages offer none, and no way out of one.
         "personal": settings.owner is not None,
-        "sign_in": {"github": settings.github, "dev": settings.dev_sign_in},
+        "sign_in": {
+            "github": settings.github,
+            "dev": settings.dev_sign_in,
+            # Away from its machine a personal instance's owner signs a browser in by a link `louvre pair` prints.
+            "pair": settings.owner is not None and not home,
+        },
         "site": settings.site.shown(),
         "source": settings.source,
     }

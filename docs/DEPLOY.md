@@ -41,15 +41,16 @@ Restart the agent, and ask it to publish a page to Louvre.
 | `louvre status` | Says whether Louvre answers, where, and which agents reach it |
 | `louvre open` | Opens it in the browser |
 | `louvre down` | Stops it, and keeps it from starting at login; the data stays |
+| `louvre pair` | Prints a link that pairs one browser, on a phone, say, at an address `--listen` named |
 | `louvre pending` | Says what people commented or answered that no agent has read; nothing when nothing waits |
 
 `louvre up` takes `--port`, `--namespace` (where your agents publish; your login unless given), `--demo` (the demo's
-artifacts, to have something to look at), `--no-agents`, and `--database-url`, for a Postgres of your own in place of
-the one Louvre runs. Arguments to the script go to it: `... | sh -s -- --port 9000`. What you choose is kept for the
-next `louvre up`. To upgrade, run the script again. `LOUVRE_VERSION` picks a release by its tag, or `main` to build
-from source, which needs git and Node 22.12 or later. Where the Node on PATH is older or missing and you have
-[nvm](https://github.com/nvm-sh/nvm), the script takes the newest Node nvm has, or installs Node 22 with it, for the
-build alone: your shells keep the Node they had.
+artifacts, to have something to look at), `--no-agents`, `--listen` (below), and `--database-url`, for a Postgres of
+your own in place of the one Louvre runs. Arguments to the script go to it: `... | sh -s -- --port 9000`. What you
+choose is kept for the next `louvre up`. To upgrade, run the script again. `LOUVRE_VERSION` picks a release by its tag,
+or `main` to build from source, which needs git and Node 22.12 or later. Where the Node on PATH is older or missing
+and you have [nvm](https://github.com/nvm-sh/nvm), the script takes the newest Node nvm has, or installs Node 22 with
+it, for the build alone: your shells keep the Node they had.
 
 Everything of the instance's is in one directory, `~/.local/share/louvre` (`LOUVRE_HOME` names another): its
 configuration, its Postgres and database, its logs, and the tokens it minted. To remove it all:
@@ -58,10 +59,18 @@ configuration, its Postgres and database, its logs, and the tokens it minted. To
 louvre down && uv tool uninstall louvre && rm -rf ~/.local/share/louvre
 ```
 
-Every request to a personal instance is its owner's, with no sign-in, so it serves on 127.0.0.1 alone and refuses any
-request that names it otherwise: another machine cannot reach it, nor can a page on another site. Anyone else with an
-account on the machine can, so it is for a machine that is yours. An instance for more than one person is a
-deployment, as below.
+Every request to a personal instance at 127.0.0.1 is its owner's, with no sign-in, so it serves there alone unless told
+otherwise, and refuses any request that names it by another name: another machine cannot reach it, nor can a page on
+another site. Anyone else with an account on the machine can, so it is for a machine that is yours. An instance for
+more than one person is a deployment, as below.
+
+To read and comment on a phone, or publish from another machine of yours, name one more address for it to answer at,
+such as the machine's Tailscale address: `louvre up --listen 100.64.0.7`. There nothing is its owner's until it shows
+so. A browser pairs once: `louvre pair` prints a link, and a QR code of it, that works once within ten minutes, and the
+browser that opens it is yours until `louvre pair --revoke` signs every paired browser out. An agent on another
+machine uses a token, as with a deployment: mint one on the Tokens page, and point it at that address's `/mcp`.
+Requests that name the instance by anything but 127.0.0.1, localhost, or an address given are refused, there as here;
+`--listen` refuses `0.0.0.0`, every address at once. `louvre up --local-only` goes back to 127.0.0.1 alone.
 
 ## On Vercel
 

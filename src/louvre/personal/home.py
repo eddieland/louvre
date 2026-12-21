@@ -44,11 +44,18 @@ class Config(BaseModel):
     database_url: str | None = None
     #: Whether the demo's artifacts are published.
     demo: bool = False
+    #: The other addresses it answers at, beside 127.0.0.1, such as the machine's tailnet address (`--listen`).
+    listen: tuple[str, ...] = ()
 
     @property
     def url(self) -> str:
-        """Where the instance's pages are."""
+        """Where the instance's pages are, on this machine."""
         return f"http://127.0.0.1:{self.port}"
+
+    @property
+    def away(self) -> list[str]:
+        """Where its pages are at each other address it answers at."""
+        return [f"http://{f'[{a}]' if ':' in a else a}:{self.port}" for a in self.listen]
 
 
 @dataclass(frozen=True)

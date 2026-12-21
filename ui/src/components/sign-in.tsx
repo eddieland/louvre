@@ -43,6 +43,12 @@ export function SignIn({ why, next }: SignInProps) {
                 </p>
             ) : null}
             <Words paragraphs={session.site.sign_in} className="grid gap-3" />
+            {session.sign_in.pair ? (
+                <p>
+                    This Louvre runs on your own machine. To read it here, run <code>louvre pair</code> there, and open
+                    the link it prints in this browser, or scan its code.
+                </p>
+            ) : null}
             {session.sign_in.github ? (
                 <a className="button" href={github}>
                     Sign in with GitHub

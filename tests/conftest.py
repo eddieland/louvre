@@ -73,6 +73,7 @@ TABLES: Final = (
     "artifacts",
     "authors",
     "tokens",
+    "pairings",
     "sessions",
     "accounts",
 )

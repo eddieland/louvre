@@ -476,8 +476,8 @@ export interface Session {
     demo: boolean
     /** Whether this is a personal instance: its one owner's, always signed in, with no sign-in or sign-out. */
     personal: boolean
-    /** The ways to sign in. */
-    sign_in: { github: boolean; dev: boolean }
+    /** The ways to sign in: pair is a personal instance's, away from its machine, by a link `louvre pair` prints. */
+    sign_in: { github: boolean; dev: boolean; pair: boolean }
     /** What the deployment's owner says on its pages. */
     site: Site
     /** Where Louvre's source is, linked at the foot of the pages that list things; empty when the link is off. */
@@ -856,6 +856,10 @@ export function useSignIn() {
         }),
         out: useMutation({
             mutationFn: () => request('POST', '/auth/sign-out'),
+            onSuccess: settle,
+        }),
+        pair: useMutation({
+            mutationFn: (code: string) => request('POST', '/auth/pair', { code }),
             onSuccess: settle,
         }),
     }

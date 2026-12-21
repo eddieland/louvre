@@ -34,7 +34,7 @@ from louvre.core.maps.streets import Streets
 from louvre.core.store import Code, Refused, Scope, Store
 from louvre.mcp import server
 from louvre.web import api, auth, ui
-from louvre.web.caller import Conn, Database, Reader
+from louvre.web.caller import Conn, Database, Reader, at_home
 from louvre.web.settings import Settings
 
 #: Where Louvre's own server-made pages live, beside this module.
@@ -64,8 +64,6 @@ STATUS: Final = {
     Code.INVALID: 422,
     Code.CLOSED: 409,
 }
-#: The names a personal instance answers to: this machine's own, and no other.
-LOCAL_HOSTS: Final = frozenset({"127.0.0.1", "localhost", "::1"})
 #: Headers every response carries: no guessing a type, and no referrer leaving with a link out of an artifact.
 _NO_SNIFF: Final = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 #: Paths the web UI never answers, so a mistyped API route is a 404, not the UI's page.
@@ -379,16 +377,24 @@ async def _writes_say_so(request: Request, call_next: RequestResponseEndpoint) -
 
 
 async def _this_machine_only(request: Request, call_next: RequestResponseEndpoint) -> Response:
-    """Refuse a request that names a personal instance by anything but this machine's own address.
+    """Refuse a request that names a personal instance by anything but this machine's own address, or one it names.
 
-    Every request to one is its owner's, with no sign-in, so a page on another site must not reach it as one of its
-    own: a name of that site's that resolves to 127.0.0.1 would make its scripts same-origin with Louvre. Such a
-    request carries that name as its Host, and is refused here; so is one from another machine, if the instance is
-    ever served on more than the loopback address.
+    Every request to its own address is its owner's, with no sign-in, so a page on another site must not reach it as
+    one of its own: a name of that site's that resolves to 127.0.0.1 would make its scripts same-origin with Louvre.
+    Such a request carries that name as its Host, and is refused here. At an address the owner named (`listen`), such
+    as their tailnet's, a request is answered by that name alone, and is its owner's only once its browser is paired
+    (louvre.web.caller), so the same holds there.
     """
-    if request.url.hostname not in LOCAL_HOSTS:
+    settings = request.app.state.database.settings
+    assert isinstance(settings, Settings)  # noqa: S101  (create() sets it)
+    if not at_home(request, settings) and request.url.hostname not in settings.listen:
+        named = ", ".join(sorted(settings.listen))
         return JSONResponse(
-            {"code": "forbidden", "message": "a personal instance answers only at 127.0.0.1 or localhost"},
+            {
+                "code": "forbidden",
+                "message": "a personal instance answers only at 127.0.0.1 or localhost"
+                + (f", and {named}" if named else ""),
+            },
             status_code=403,
         )
     return await call_next(request)

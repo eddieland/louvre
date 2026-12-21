@@ -33,6 +33,10 @@ an entry and how to write one.
   offers each repository as a filter, the busiest first; the inbox filters the same way.
   ([#124](https://github.com/eddieland/louvre/pull/124))
 
+- **Read and comment on your phone.** `louvre up --listen` with your machine's Tailscale address, say, lets your
+  phone and your other machines reach Louvre there. `louvre pair` prints a one-time link and a QR code that pairs a
+  browser, and agents elsewhere publish with a token. ([#125](https://github.com/eddieland/louvre/pull/125))
+
 - **Comment on a chart, an image, or a table cell.** Click a figure or a cell, and comment on it as on selected words:
   the comment sits on its caption or its cell, and stays with it in later versions.
   ([#114](https://github.com/eddieland/louvre/pull/114))

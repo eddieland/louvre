@@ -30,6 +30,7 @@ dependencies = [
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.1",
     "rich>=15.0.0",
+    "segno>=1.6.6",
     "uvicorn>=0.54.0",
 ]
 

@@ -15,6 +15,7 @@ the same instance, without it becoming a deployment.
 Accept: the operator pairs a phone on their tailnet, reads and comments on it, and an agent on a second machine
 publishes with a token; neither is reached from an address that was not named.
 
-Status: proposed 2026-12-21, for the operator to order or strike; not started. Whether a tailnet address may be
-trusted without pairing is the operator's to settle first. Issues:
-[#119](https://github.com/eddieland/louvre/issues/119).
+Status: built 2026-12-21 (#119), for the operator to accept, with pairing on every address but 127.0.0.1. Whether a
+tailnet address may be trusted without pairing is still the operator's to settle; nothing here trusts one.
+
+Issues: [#119](https://github.com/eddieland/louvre/issues/119).

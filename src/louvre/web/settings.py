@@ -41,9 +41,12 @@ class Settings:
     secure_cookies: bool
     #: The TileJSON of the street tiles Louvre passes on to a map (louvre.core.maps.streets); empty for none.
     streets: str = streets.OPENFREEMAP
-    #: The one person a personal instance is for (louvre.personal), or None: every request to it is theirs, with no
-    #: sign-in, and it answers only at this machine's own address.
+    #: The one person a personal instance is for (louvre.personal), or None: every request to it at this machine's own
+    #: address is theirs, with no sign-in.
     owner: Account | None = None
+    #: The other addresses a personal instance answers at, such as a tailnet's, by the name a request gives them: there
+    #: a browser is its owner's once paired, and an agent by its token.
+    listen: AbstractSet[str] = frozenset[str]()
     #: What the deployment's owner says on its pages: its name, a banner, a footer, and notes (louvre.web.site).
     site: Site = field(default_factory=Site)
     #: Whether the pages that list things link to Louvre's source on GitHub, at their foot.
@@ -70,6 +73,7 @@ class Settings:
             secure_cookies=bool(env.get("VERCEL")) or _flag(env, "LOUVRE_SECURE_COOKIES"),
             streets=env.get("LOUVRE_STREETS", streets.OPENFREEMAP).strip(),
             owner=_owner(env),
+            listen=frozenset(a.strip().lower() for a in env.get("LOUVRE_LISTEN", "").split(",") if a.strip()),
             site=Site.from_environ(env),
             source_link=_flag(env, "LOUVRE_SOURCE_LINK", default=True),
         )

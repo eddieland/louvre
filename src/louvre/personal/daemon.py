@@ -1,13 +1,15 @@
 """The daemon: a personal instance's Postgres and web app, run in the foreground for a service manager to keep.
 
 It reads what `louvre up` wrote, starts the instance's Postgres unless it is configured with another, and serves the
-web app on 127.0.0.1 as its owner's own: no sign-in, and no answer to any other address (louvre.web.app). It stops
-Postgres when it is told to stop.
+web app on 127.0.0.1 as its owner's own, with no sign-in, and on each other address the owner named (`--listen`), where
+a browser is the owner's once paired and an agent by its token (louvre.web.caller); on no address it was not given.
+It stops Postgres when it is told to stop.
 """
 
 import logging
 import os
 import signal
+import socket
 import sys
 from types import FrameType
 
@@ -46,7 +48,8 @@ def run(home: Home) -> None:
         home.pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
         url = config.database_url or (database.url if database is not None else "")
         # No line a request: the log is for what goes wrong, and nothing rotates it.
-        uvicorn.run(create(settings(config, url)), host="127.0.0.1", port=config.port, access_log=False)
+        server = uvicorn.Server(uvicorn.Config(create(settings(config, url)), port=config.port, access_log=False))
+        server.run(sockets=[_bound(address, config.port) for address in ("127.0.0.1", *config.listen)])
     finally:
         home.pid_file.unlink(missing_ok=True)
         if database is not None:
@@ -65,12 +68,33 @@ def settings(config: Config, database_url: str) -> Settings:
         {
             **os.environ,
             "DATABASE_URL": database_url,
-            "LOUVRE_BASE_URL": config.url,
+            # Away from its machine too, a link it gives is at the address a request came to, which it checks.
+            "LOUVRE_BASE_URL": "" if config.listen else config.url,
+            "LOUVRE_LISTEN": ",".join(config.listen),
             "LOUVRE_OWNER": config.login,
             "LOUVRE_OWNER_NAME": config.name,
             "LOUVRE_DEMO": "1" if config.demo else "",
         },
     )
+
+
+def _bound(address: str, port: int) -> socket.socket:
+    """Listen on one address, as uvicorn would have.
+
+    Returns:
+        The socket.
+
+    Raises:
+        PersonalError: The address is not this machine's, or the port is taken there.
+    """
+    try:
+        return socket.create_server(
+            (address, port),
+            family=socket.AF_INET6 if ":" in address else socket.AF_INET,
+            reuse_port=False,
+        )
+    except OSError as e:
+        raise PersonalError(f"louvre cannot listen on {address}:{port}: {e.strerror or e}") from None
 
 
 def _exit(_signal: int, _frame: FrameType | None) -> None:
