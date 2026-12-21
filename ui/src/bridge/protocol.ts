@@ -171,6 +171,38 @@ export type FromBridge =
     | { channel: typeof CHANNEL; type: 'hover'; id: string | null }
     | { channel: typeof CHANNEL; type: 'key'; key: Key }
     | { channel: typeof CHANNEL; type: 'answer'; answer: Answer }
+    | { channel: typeof CHANNEL; type: 'error'; error: PageError }
+
+/** The most characters of a page error's message that the page takes (louvre.core.page_errors.MAX_MESSAGE). */
+export const MAX_ERROR_MESSAGE = 500
+/** The most characters of where a page error was that the page takes (louvre.core.page_errors.MAX_WHERE). */
+export const MAX_ERROR_WHERE = 200
+
+/** What went wrong as the page ran: a script threw, a promise was rejected unhandled, or its policy refused a load. */
+export interface PageError {
+    /** Which of those. */
+    kind: 'error' | 'rejection' | 'refused'
+    /** What the browser said, cut to `MAX_ERROR_MESSAGE`. */
+    message: string
+    /** Where, such as line 12:4, or empty. */
+    where: string
+}
+
+/** Read a page error as the watch keeps one, or null when it is not one; a long message is cut, not refused. */
+export function pageErrorOf(value: unknown): PageError | null {
+    if (typeof value !== 'object' || value === null) {
+        return null
+    }
+    const { kind, message, where } = value as Record<string, unknown>
+    if ((kind !== 'error' && kind !== 'rejection' && kind !== 'refused') || typeof message !== 'string') {
+        return null
+    }
+    const said = message.trim().slice(0, MAX_ERROR_MESSAGE)
+    if (!said) {
+        return null
+    }
+    return { kind, message: said, where: typeof where === 'string' ? where.trim().slice(0, MAX_ERROR_WHERE) : '' }
+}
 
 /** The most characters of an answer's question that the page takes. */
 export const MAX_QUESTION = 300
@@ -232,6 +264,10 @@ export function fromBridge(data: unknown): FromBridge | null {
         case 'answer': {
             const answer = answerOf(message['answer'])
             return answer ? { channel: CHANNEL, type: 'answer', answer } : null
+        }
+        case 'error': {
+            const error = pageErrorOf(message['error'])
+            return error ? { channel: CHANNEL, type: 'error', error } : null
         }
         default: {
             return null

@@ -58,6 +58,7 @@ OWNED: Final = Site(
 )
 #: Every table the store writes, emptied before each test.
 TABLES: Final = (
+    "page_errors",
     "presence",
     "reads",
     "files",

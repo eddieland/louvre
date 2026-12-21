@@ -13,6 +13,7 @@ token in `Authorization`, never a cookie.
 
 import hashlib
 import html
+import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from importlib.resources import files
@@ -66,6 +67,22 @@ STATUS: Final = {
 }
 #: Headers every response carries: no guessing a type, and no referrer leaving with a link out of an artifact.
 _NO_SNIFF: Final = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+#: What goes before a page's own scripts: it keeps each error they throw, and each load the page's policy refuses, for
+#: the bridge to report once it runs (ui/src/bridge), as the page's own scripts could. It says no more than that.
+WATCH: Final = (
+    "(()=>{const q=[];const add=(e)=>{q.push(e);const r=globalThis.louvreReport;if(typeof r==='function')r(e)};"
+    "addEventListener('error',(e)=>{if(!(e instanceof ErrorEvent))return;"
+    "const f=e.filename&&e.filename!==location.href?e.filename.split('/').pop()+' ':'';"
+    "add({kind:'error',message:String(e.message||e.error||'Error'),where:e.lineno?f+'line '+e.lineno+':'+e.colno:''})"
+    "},true);"
+    "addEventListener('unhandledrejection',(e)=>{const r=e.reason;"
+    "add({kind:'rejection',message:String(r&&r.message||r),where:''})});"
+    "addEventListener('securitypolicyviolation',(e)=>add({kind:'refused',"
+    "message:e.effectiveDirective+' refused '+(e.blockedURI||'inline'),where:e.lineNumber?'line '+e.lineNumber:''}));"
+    "globalThis.louvreErrors=q})();"
+)
+#: A page's doctype, which must stay first; a byte-order mark, space, and comments may come before it.
+_DOCTYPE: Final = re.compile(r"\A\ufeff?(?:\s|<!--.*?-->)*<!doctype[^>]*>", re.IGNORECASE | re.DOTALL)
 #: Paths the web UI never answers, so a mistyped API route is a 404, not the UI's page.
 _NOT_UI: Final = ("api/", "auth/", "content/", "mcp", "directions", "style/", "kit/")
 
@@ -170,6 +187,10 @@ def _version_page(store: Store, artifact_id: str, n: int, policy: str) -> HTMLRe
 def with_bridge(page: str, bridge: str | None) -> str:
     """Add the bridge to a version's page, as a script at its end, which the page's text does not include.
 
+    Before the page's own scripts goes `WATCH`, a line that keeps what they throw, and what the page's policy refuses,
+    until the bridge, at the end, reports it (louvre.core.page_errors): after the doctype, which a page must start with
+    to be drawn as its author wrote it.
+
     Returns:
         The page, or the page alone when the UI, and so the bridge, is not built.
     """
@@ -177,7 +198,9 @@ def with_bridge(page: str, bridge: str | None) -> str:
         return page
     # A script's text ends at the first `</script`, whatever case, so the bridge must not hold one.
     safe = bridge.replace("</", "<\\/")
-    return f"{page}\n<script>{safe}</script>\n"
+    doctype = _DOCTYPE.match(page)
+    at = doctype.end() if doctype else 0
+    return f"{page[:at]}<script>{WATCH}</script>{page[at:]}\n<script>{safe}</script>\n"
 
 
 def _origin(request: Request) -> str:

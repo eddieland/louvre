@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { answerOf, fromBridge, MAX_ANSWER, MAX_LABEL, mapPlaceOf } from './protocol'
+import { answerOf, fromBridge, MAX_ANSWER, MAX_ERROR_MESSAGE, MAX_LABEL, mapPlaceOf, pageErrorOf } from './protocol'
 
 describe('mapPlaceOf', () => {
     it('reads a feature, a point, and a box, as the map kit reports them', () => {
@@ -73,5 +73,24 @@ describe('a selection', () => {
         })
         expect(selection({ ...at, label: 'x'.repeat(MAX_LABEL + 1) })).toMatchObject({ selected: { label: null } })
         expect(selection({ ...at, label: ' ' })).toMatchObject({ selected: { label: null } })
+    })
+})
+
+describe('pageErrorOf', () => {
+    it('keeps an error, cutting a long message', () => {
+        expect(pageErrorOf({ kind: 'error', message: ' draw is not defined ', where: 'line 1:9' })).toEqual({
+            kind: 'error',
+            message: 'draw is not defined',
+            where: 'line 1:9',
+        })
+        expect(pageErrorOf({ kind: 'refused', message: 'x'.repeat(MAX_ERROR_MESSAGE + 9) })?.message).toHaveLength(
+            MAX_ERROR_MESSAGE,
+        )
+    })
+
+    it('drops what is not one', () => {
+        for (const value of [null, 'oops', { kind: 'warning', message: 'x' }, { kind: 'error', message: '  ' }]) {
+            expect(pageErrorOf(value)).toBeNull()
+        }
     })
 })

@@ -12,7 +12,7 @@ from louvre import version
 from louvre.core import maps, style
 from louvre.core.maps.streets import Streets
 from louvre.web import ui
-from louvre.web.app import FILE_POLICY, artifact_policy, create, with_bridge
+from louvre.web.app import FILE_POLICY, WATCH, artifact_policy, create, with_bridge
 from tests.conftest import web_settings
 
 
@@ -136,7 +136,11 @@ def test_the_bridge_is_read_from_the_build(built: Path) -> None:
 
 def test_a_page_without_a_built_bridge_is_served_as_it_is() -> None:
     assert with_bridge("<p>Hi</p>", None) == "<p>Hi</p>"
-    assert re.fullmatch(r"<p>Hi</p>\n<script>x</script>\n", with_bridge("<p>Hi</p>", "x"))
+    assert with_bridge("<p>Hi</p>", "x") == f"<script>{WATCH}</script><p>Hi</p>\n<script>x</script>\n"
+    # The watch goes after a doctype, which must stay first for the page to be drawn as written.
+    assert with_bridge("<!DOCTYPE html><p>Hi</p>", "x").startswith(f"<!DOCTYPE html><script>{WATCH}</script><p>")
+    commented = "\ufeff<!-- built -->\n<!doctype html><p>Hi</p>"
+    assert with_bridge(commented, "x").startswith(f"\ufeff<!-- built -->\n<!doctype html><script>{WATCH}</script><p>")
 
 
 def test_every_version_of_the_house_styles_fonts_is_served_to_any_origin_checked_again(client: TestClient) -> None:

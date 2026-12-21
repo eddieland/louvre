@@ -212,6 +212,14 @@ stopped, so it shows nothing it cannot vouch for: no "last seen", and no agent w
   what it does, and nothing on each poll that changes nothing.
 - **Live.** The page reads presence again every ten seconds while it is shown, and not while its tab is hidden.
 
+## Page errors
+
+What a version's page threw, or was refused, as it ran in a reader's browser (REQUIREMENTS U21) is one line over the
+margin, as the line for an older version is, in `accent`, Instrument Sans at 13: "This page hit a script error as it
+ran", or "had a load refused", the first message quoted, how many more, then "Its agent has been told" once an agent
+has read them, or "Its agent is told when it next looks". A polite live region (`output`), so a screen reader hears it
+once. Nothing shows for a page that ran clean, or to a reader who is not signed in, whose reports are not taken.
+
 ## Pairing
 
 A personal instance, at an address away from its machine (docs/DEPLOY.md), shows its catalogue's "Sign in to read",

@@ -37,6 +37,10 @@ an entry and how to write one.
   phone and your other machines reach Louvre there. `louvre pair` prints a one-time link and a QR code that pairs a
   browser, and agents elsewhere publish with a token. ([#125](https://github.com/eddieland/louvre/pull/125))
 
+- **A page that breaks tells its agent.** When a page throws an error in your browser, or tries to load something
+  Louvre refuses, the agent that published it learns of it and can fix it before you have to say the chart is blank.
+  The page says so over its comments. ([#126](https://github.com/eddieland/louvre/pull/126))
+
 - **Comment on a chart, an image, or a table cell.** Click a figure or a cell, and comment on it as on selected words:
   the comment sits on its caption or its cell, and stays with it in later versions.
   ([#114](https://github.com/eddieland/louvre/pull/114))

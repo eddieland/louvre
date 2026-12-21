@@ -217,6 +217,16 @@ version by them, and canopy's readers read it unchanged. An element with no word
 a caption, takes a thread on the whole page that names it by its label; its alt text is not in the page's text, which
 both sides read alike (D008), so it cannot be quoted. The house style's guide asks for a caption on every figure.
 
+### U21. A page that breaks as it runs tells its agent
+
+Built (2026-12-21), M18 (issue #120). `style_check` reads a page before it is published (U6) and cannot run it, so a
+chart that throws showed only as a blank in the reader's browser. A line Louvre puts before the page's own scripts
+keeps what they throw, and the loads the page's policy refuses (L7), and the bridge passes them to Louvre's page, which
+records each on the version once, with its message and where, at most twenty a version, for a signed-in reader. It is
+the page's word about itself, as its own scripts could say it, and taken for no more (D008). An agent reads them with
+`page_errors`, a tool of Louvre's (D011), `artifact_read` unchanged, and `feedback_wait` returns with one as it does
+with a comment; the page says over its margin what the page threw, and whether its agent has read it.
+
 ## The contract
 
 ### L1. Serve the artifacts contract's eight tools over MCP's streamable HTTP
@@ -224,8 +234,9 @@ both sides read alike (D008), so it cannot be quoted. The house style's guide as
 Built. `artifact_publish`, `artifact_read`, `artifact_list`, `thread_list`, `comment_feed`,
 `comment_reply`, `comment_create`, and `thread_resolve`, with the inputs, results, and refusal codes the contract
 names, so a skill written against canopy's local store works against Louvre unchanged. No tool archives an artifact or
-changes who may see it. Louvre's own tools, `style_get` and `style_check` (U6), the decisions' five (U7), and
-`presence_set` (U14), and `feedback_wait` and `feedback_pending` (U15), are added beside them and change none of them (D011).
+changes who may see it. Louvre's own tools, `style_get` and `style_check` (U6), the decisions' five (U7),
+`presence_set` (U14), `feedback_wait` and `feedback_pending` (U15), and `page_errors` (U21), are added beside them
+and change none of them (D011).
 
 ### L2. Versions keep their threads, and anchors are words, never positions
 
