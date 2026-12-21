@@ -51,7 +51,7 @@ export function roman(n: number): string {
 }
 
 /** The origin keys that name where an artifact came from, the most telling first. */
-const ORIGIN_KEYS = ['canopy.ticket', 'ticket', 'canopy.report', 'canopy.repo']
+const ORIGIN_KEYS = ['canopy.ticket', 'ticket', 'canopy.report', 'canopy.repo', 'repo']
 
 /** Name where an artifact came from by its origin: its ticket, say, or null when its origin is empty. */
 export function provenance(origin: Record<string, string>): string | null {

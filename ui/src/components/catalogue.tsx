@@ -3,8 +3,9 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import { Notice } from '@/components/notice'
+import { OriginFilters } from '@/components/origins'
 import { FoundLines, Marked, SearchField } from '@/components/search'
-import { ApiError, boardsQuery, inboxQuery, listArtifacts, sessionQuery } from '@/lib/api'
+import { ApiError, boardsQuery, inboxQuery, listArtifacts, originsQuery, sessionQuery } from '@/lib/api'
 import type { Listed, ListedBoard } from '@/lib/api'
 import { ago, count, provenance } from '@/lib/format'
 
@@ -40,6 +41,8 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
     const listedBoards = useQuery({ ...boardsQuery(namespace), enabled: whole }).data?.boards ?? []
     // A query turned off still answers with what it fetched before, as the whole list did before a search.
     const boards = whole ? listedBoards : []
+    // The pairs the artifacts carry, such as each repository's, offered over the whole list as its filters.
+    const origins = useQuery({ ...originsQuery(namespace), enabled: whole }).data?.origins ?? []
     // The artifacts with news for a signed-in reader (their inbox), marked in the list.
     const signedIn = Boolean(useQuery(sessionQuery).data?.account)
     const inbox = useQuery({ ...inboxQuery, enabled: signedIn }).data?.entries ?? []
@@ -102,6 +105,7 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
                 </section>
             ) : null}
             {head}
+            {whole ? <OriginFilters origins={origins} /> : null}
             {whole ? null : (
                 <p className="mt-2 font-ui text-sm text-muted">
                     {filters.join(', ')} &middot; <EveryArtifact />

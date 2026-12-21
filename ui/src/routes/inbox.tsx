@@ -3,15 +3,22 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
+import { OriginFilters } from '@/components/origins'
 import { SignIn } from '@/components/sign-in'
 import { Footer } from '@/components/site'
 import { ApiError, inboxQuery, sessionQuery, useMarkRead } from '@/lib/api'
 import type { InboxEntry, News } from '@/lib/api'
 import { ago, count, provenance, roman } from '@/lib/format'
+import { catalogueSearch, holds, originsOf } from '@/lib/search'
 import { usePageTitle } from '@/lib/title'
 
 /** A person's inbox: what is new to them on the artifacts they take part in (ui/DESIGN.md, "Inbox"). */
 export const Route = createFileRoute('/inbox')({
+    // The catalogue's filter by origin, such as one repository's artifacts; the inbox searches no words.
+    validateSearch: (search) => {
+        const { origin } = catalogueSearch(search)
+        return origin === undefined ? {} : { origin }
+    },
     component: Inbox,
 })
 
@@ -20,7 +27,9 @@ function Inbox() {
     const account = session.data?.account ?? null
     const inbox = useQuery({ ...inboxQuery, enabled: account !== null })
     const { all } = useMarkRead()
-    const entries = inbox.data?.entries ?? []
+    const { origin } = Route.useSearch()
+    const every = inbox.data?.entries ?? []
+    const entries = origin === undefined ? every : every.filter((entry) => holds(entry.artifact.origin, origin))
     usePageTitle(entries.length > 0 ? `Inbox (${String(entries.length)})` : 'Inbox')
 
     if (session.isPending) {
@@ -53,6 +62,24 @@ function Inbox() {
                         </button>
                     ) : null}
                 </div>
+                {origin === undefined ? (
+                    every.length > 1 ? (
+                        <OriginFilters
+                            origins={originsOf(every.map((entry) => entry.artifact.origin))}
+                            counted={false}
+                        />
+                    ) : null
+                ) : (
+                    <p className="mt-2 font-ui text-sm text-muted">
+                        {Object.entries(origin)
+                            .map(([key, value]) => `${key} ${value}`)
+                            .join(', ')}{' '}
+                        &middot;{' '}
+                        <Link to="." search={{}} className="link">
+                            Everything new
+                        </Link>
+                    </p>
+                )}
                 {inbox.error ? (
                     <p className="mt-3 text-muted">
                         {inbox.error instanceof ApiError ? inbox.error.message : 'It did not load; try again.'}

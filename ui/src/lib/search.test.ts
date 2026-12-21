@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { catalogueSearch, MAX_QUERY } from './search'
+import { catalogueSearch, holds, MAX_QUERY, originsOf } from './search'
 
 describe('catalogueSearch', () => {
     it('keeps an origin of strings', () => {
@@ -27,5 +27,29 @@ describe('catalogueSearch', () => {
         for (const q of ['', '   ', 142, ['fraud'], 'x'.repeat(MAX_QUERY + 1)]) {
             expect(catalogueSearch({ q })).toEqual({})
         }
+    })
+})
+
+describe('holds', () => {
+    it('holds every pair of the filter, and no other', () => {
+        const origin = { repo: 'eddieland/louvre', 'canopy.ticket': 'PAY-142' }
+        expect(holds(origin, { repo: 'eddieland/louvre' })).toBe(true)
+        expect(holds(origin, { repo: 'eddieland/louvre', 'canopy.ticket': 'PAY-151' })).toBe(false)
+        expect(holds({}, { repo: 'eddieland/louvre' })).toBe(false)
+    })
+})
+
+describe('originsOf', () => {
+    it('counts each pair, the most carried first', () => {
+        expect(
+            originsOf([{ repo: 'eddieland/canopy' }, { repo: 'eddieland/louvre' }, { repo: 'eddieland/louvre' }, {}]),
+        ).toEqual([
+            { key: 'repo', value: 'eddieland/louvre', artifacts: 2 },
+            { key: 'repo', value: 'eddieland/canopy', artifacts: 1 },
+        ])
+    })
+
+    it('keeps to the most asked for', () => {
+        expect(originsOf([{ a: '1' }, { b: '2' }, { c: '3' }], 2).map((o) => o.key)).toEqual(['a', 'b'])
     })
 })

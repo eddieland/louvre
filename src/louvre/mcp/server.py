@@ -34,7 +34,9 @@ NAME: Final = "louvre"
 #: What a client is told the server is for, when it connects: many put it in their model's instructions.
 INSTRUCTIONS: Final = (
     "Louvre hosts artifacts, pages people read and comment on: publish one with artifact_publish, read its threads "
-    "with thread_list, and answer with comment_reply. When people must choose (a direction, whether to ship), ask "
+    "with thread_list, and answer with comment_reply. Give every artifact you make an origin with a repo pair: the "
+    "repository you work in, as owner/name, or the directory's name outside git, so people find a project's artifacts "
+    "together and you can wait on yours. When people must choose (a direction, whether to ship), ask "
     "them with decision_create, which they answer on the artifact's page by choosing, and read what they chose with "
     "decision_read or decision_feed. Your token reaches one namespace. For an HTML page that looks "
     "like Louvre's own, call style_get with the kind of page, a report, a decision, a plan, or a map: its stylesheet, "

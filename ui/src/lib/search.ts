@@ -37,3 +37,31 @@ function originOf(origin: unknown): Record<string, string> | undefined {
     }
     return pairs.length === 0 ? undefined : Object.fromEntries(pairs)
 }
+
+/** Whether an artifact's origin holds every pair of a filter, as the server's `origin @>` does. */
+export function holds(origin: Record<string, string>, filter: Record<string, string>): boolean {
+    return Object.entries(filter).every(([key, value]) => origin[key] === value)
+}
+
+/** The origin pairs a list of origins carries, with how many carry each, the most first, then by key and value. */
+export function originsOf(
+    origins: Record<string, string>[],
+    most = 8,
+): { key: string; value: string; artifacts: number }[] {
+    const counted = new Map<string, { key: string; value: string; artifacts: number }>()
+    for (const origin of origins) {
+        for (const [key, value] of Object.entries(origin)) {
+            const id = `${key}\u0000${value}`
+            const seen = counted.get(id)
+            counted.set(id, { key, value, artifacts: (seen?.artifacts ?? 0) + 1 })
+        }
+    }
+    return [...counted.values()].toSorted((a, b) => byUse(a, b)).slice(0, most)
+}
+
+function byUse(a: { key: string; value: string; artifacts: number }, b: typeof a): number {
+    if (a.artifacts !== b.artifacts) {
+        return b.artifacts - a.artifacts
+    }
+    return a.key === b.key ? a.value.localeCompare(b.value, 'en') : a.key.localeCompare(b.key, 'en')
+}

@@ -260,6 +260,29 @@ def test_a_list_is_filtered_by_origin(web: MakeWeb, agent: MakeAgent) -> None:
         assert response.json()["code"] == "invalid"
 
 
+def test_the_origins_artifacts_carry_are_offered_as_filters_the_most_used_first(web: MakeWeb, agent: MakeAgent) -> None:
+    """Each pair the artifacts carry, with how many carry it, the most first; Louvre interprets no key."""
+    sam = agent()
+    for title, origin in [
+        ("Plan", {"repo": "eddieland/louvre"}),
+        ("Review", {"repo": "eddieland/louvre", "canopy.ticket": "PAY-142"}),
+        ("Other", {"repo": "eddieland/canopy"}),
+        ("Bare", dict[str, str]()),
+    ]:
+        sam.publish(title=title, content_type="text/markdown", content="# Hi", origin=origin)
+    client = web()
+    sign_in(client, "ana")
+
+    assert client.get("/api/origins").json() == {
+        "origins": [
+            {"key": "repo", "value": "eddieland/louvre", "artifacts": 2},
+            {"key": "canopy.ticket", "value": "PAY-142", "artifacts": 1},
+            {"key": "repo", "value": "eddieland/canopy", "artifacts": 1},
+        ],
+    }
+    assert client.get("/api/origins", params={"namespace": "elsewhere"}).json() == {"origins": []}
+
+
 def test_a_list_is_searched_by_words_and_names_whom_an_agent_writes_for(
     web: MakeWeb,
     agent: MakeAgent,

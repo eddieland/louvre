@@ -591,6 +591,25 @@ export function boardsQuery(namespace?: string) {
     })
 }
 
+/** An origin pair the artifacts carry, offered as a catalogue's filter. */
+export interface OriginFilter {
+    /** The pair's key, such as repo. */
+    key: string
+    /** Its value, such as eddieland/louvre. */
+    value: string
+    /** How many artifacts carry it. */
+    artifacts: number
+}
+
+/** The origin pairs the artifacts a list reaches carry, the most used first: in `namespace` if named. */
+export function originsQuery(namespace?: string) {
+    const query = namespace === undefined ? '' : `?${new URLSearchParams({ namespace }).toString()}`
+    return queryOptions({
+        queryKey: ['origins', namespace ?? null],
+        queryFn: () => request<{ origins: OriginFilter[] }>('GET', `/api/origins${query}`),
+    })
+}
+
 /** A board, with its frames. */
 export function boardQuery(id: string) {
     return queryOptions({

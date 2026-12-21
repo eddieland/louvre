@@ -18,4 +18,6 @@ Accept: the operator's agents publish in two repositories; the catalogue shows e
 tap lists only its artifacts; an agent waiting on one repository's origin returns on a comment there, not on the
 other's.
 
-Status: proposed 2026-12-21, for the operator to order or strike; not started. Issues: [#118](https://github.com/eddieland/louvre/issues/118).
+Status: built 2026-12-21 (#118), for the operator to accept.
+
+Issues: [#118](https://github.com/eddieland/louvre/issues/118).

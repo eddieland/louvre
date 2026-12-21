@@ -163,6 +163,16 @@ def artifacts(
     return listed
 
 
+@router.get("/origins")
+def origins(
+    store: Reader,
+    found: Annotated[Database, Depends(database)],
+    namespace: Annotated[str | None, Query(max_length=64)] = None,
+) -> dict[str, object]:
+    """The origin pairs the artifacts the request reaches carry, the most used first, as the catalogue's filters."""
+    return {"origins": store.origins(namespace, _set_apart(found, namespace))}
+
+
 @router.get("/artifacts/{artifact_id}")
 def artifact(store: Reader, artifact_id: str) -> dict[str, object]:
     """An artifact and its versions."""
