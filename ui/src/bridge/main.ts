@@ -13,8 +13,12 @@
 // (louvre:spots), and which one was tapped (louvre:click); the bridge says which places and changes to mark
 // (louvre:marks), and which to show, panning and zooming the map to it (louvre:show). The bridge passes on what the
 // kit says as it does a selection, and trusts it no further (D008).
+//
+// It also passes on what the page's own scripts threw, and the loads the page's policy refused, which a line before
+// them kept (louvre.web.app.WATCH), so Louvre can tell the page's agent (louvre.core.page_errors). The page's scripts
+// could report the same themselves: it is the page's word about itself, and no more.
 
-import { CHANNEL, KEYS, mapPlaceOf } from './protocol'
+import { CHANNEL, KEYS, mapPlaceOf, pageErrorOf } from './protocol'
 import type { Colors, FromBridge, MapChange, MapPlace, Mark, Place, Selected, ToBridge } from './protocol'
 import { CONTROLS, ELEMENTS, labelOf, wordsOf } from './elements'
 import { locate, quote, readText } from './text'
@@ -117,6 +121,20 @@ function start(): void {
         return
     }
     const send = (message: FromBridge) => host.postMessage(message, '*')
+    // What the page threw before the bridge ran, kept by the watch, then each as it comes.
+    const seen = globalThis as { louvreErrors?: unknown; louvreReport?: unknown }
+    const reportError = (value: unknown) => {
+        const error = pageErrorOf(value)
+        if (error) {
+            send({ channel: CHANNEL, type: 'error', error })
+        }
+    }
+    if (Array.isArray(seen.louvreErrors)) {
+        for (const kept of seen.louvreErrors as unknown[]) {
+            reportError(kept)
+        }
+    }
+    seen.louvreReport = reportError
     const doc = document
     const sheet = doc.createElement('style')
     sheet.dataset['louvre'] = ''

@@ -77,9 +77,10 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 ## D008. An artifact's page is served sandboxed, with only the bridge added
 
 - `/content/...` answers with a `sandbox` Content-Security-Policy and is framed without `allow-same-origin`, so its
-  scripts run on an opaque origin and never see a session. Louvre adds one script, the bridge (`ui/src/bridge`), and
-  trusts nothing it says further than where a passage is, what was selected, or an answer the reader then sends
-  themselves.
+  scripts run on an opaque origin and never see a session. Louvre adds one script, the bridge (`ui/src/bridge`), with a
+  line before the page's own scripts that keeps what they throw for it (`louvre.web.app.WATCH`), and trusts nothing it
+  says further than where a passage is, what was selected, an answer the reader then sends themselves, or what the
+  page says went wrong as it ran.
 - The policy lets a page load from the network only what Louvre serves every page alike, at a version, with
   `Access-Control-Allow-Origin: *`, as an opaque origin's loads need: the house style's fonts, at
   `/style/<version>/fonts/` (settled by the operator, 2026-10-24), and the map kit, at `/kit/<version>/`, whose one
@@ -121,8 +122,8 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 
 - The contract's eight tools, their results, and `comment_feed`'s kinds are canopy's (REQUIREMENTS L1). A tool of
   Louvre's own (the `style_` and `decision_` tools, `files_publish`, `map_publish`, `board_publish`, `presence_set`,
-  `feedback_wait`, and `feedback_pending`) is a new name; what it records that a reader follows gets a feed of its own
-  (`decision_feed`), never a new kind in `comment_feed`, which canopy's loop reads.
+  `feedback_wait`, `feedback_pending`, and `page_errors`) is a new name; what it records that a reader follows gets a
+  feed of its own (`decision_feed`), never a new kind in `comment_feed`, which canopy's loop reads.
 - So does a content type of Louvre's own: `artifact_publish` takes the contract's two, and only `map_publish` writes
   `application/geo+json`, which `artifact_read` returns as it is for the versions it wrote.
 - A thread on a place on a map carries `place` beside its `anchor`, whose `exact` holds the place's words, so a reader

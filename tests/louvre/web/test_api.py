@@ -14,7 +14,7 @@ from louvre.core.files import File, Type
 from louvre.core.presence import Activity, Presence
 from louvre.core.text import Anchor
 from louvre.web import ui
-from louvre.web.app import FILE_POLICY, artifact_policy
+from louvre.web.app import FILE_POLICY, WATCH, artifact_policy
 from louvre.web.site import Site
 from tests.conftest import BASE_URL, WRITES, MakeAgent, MakeWeb, lock_held, sign_in
 
@@ -522,7 +522,7 @@ def test_a_versions_page_is_sandboxed_with_the_bridge_at_its_end(web: MakeWeb, p
     assert response.status_code == 200
     assert response.headers["content-security-policy"] == artifact_policy(BASE_URL)
     assert "allow-same-origin" not in artifact_policy(BASE_URL)
-    assert response.text.startswith(REPORT)
+    assert response.text.startswith(f"<script>{WATCH}</script>{REPORT}")
     assert response.text.endswith("<script>window.bridged = '<\\/script>'</script>\n")
     assert client.get(f"/content/{published}/2").status_code == 404
 
@@ -650,7 +650,7 @@ def test_a_version_with_files_is_served_beside_them_under_a_policy_for_them_alon
     assert moved.status_code == 307
     assert moved.headers["location"] == here
     assert shown.status_code == 200
-    assert shown.text.startswith(page)
+    assert shown.text.startswith(f"<script>{WATCH}</script>{page}")
     assert policy == artifact_policy(BASE_URL, here)
     assert f"img-src data: blob: {BASE_URL}{here};" in policy
     assert f"connect-src {BASE_URL}/kit/ {BASE_URL}{here};" in policy
@@ -764,3 +764,26 @@ def test_a_write_kept_waiting_past_its_limit_is_answered_busy(web: MakeWeb, publ
     assert response.status_code == 503
     assert response.headers["retry-after"] == "5"
     assert response.json() == {"code": "busy", "message": db.BUSY_MESSAGE}
+
+
+def test_a_reader_records_what_a_page_threw_once_and_sees_whether_its_agent_was_told(
+    web: MakeWeb,
+    agent: MakeAgent,
+) -> None:
+    """The page posts what the bridge reported; a reader who is nobody records nothing."""
+    made = agent().publish(title="Latency", content_type="text/html", content="<script>draw()</script>")
+    client = web()
+    error = {"kind": "error", "message": "draw is not defined", "where": "line 1:9"}
+    path = f"/api/artifacts/{made['artifact_id']}/versions/1/errors"
+
+    anonymous = client.post(path, json=error, headers=WRITES)
+    sign_in(client, "ana")
+    first = client.post(path, json=error, headers=WRITES)
+    again = client.post(path, json=error, headers=WRITES)
+    bad = client.post(path, json={**error, "kind": "warning"}, headers=WRITES)
+    listed = client.get(path).json()
+
+    assert anonymous.status_code == 401
+    assert (first.json(), again.json()) == ({"recorded": True}, {"recorded": False})
+    assert bad.status_code == 422
+    assert [(e["message"], e["told_at"]) for e in listed["errors"]] == [("draw is not defined", None)]

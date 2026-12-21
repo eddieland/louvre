@@ -636,6 +636,40 @@ export function artifactQuery(id: string) {
     })
 }
 
+/** What a version's page threw, or was refused, as it ran in readers' browsers (louvre.core.page_errors). */
+export interface RecordedError {
+    /** Which kind: a script threw, a promise was rejected unhandled, or the page's policy refused a load. */
+    kind: 'error' | 'rejection' | 'refused'
+    /** What the browser said. */
+    message: string
+    /** Where, or empty. */
+    where: string
+    /** When an agent last read it, or null when none has. */
+    told_at: string | null
+}
+
+/** What a version's page did as it ran, and whether its agent has read it. */
+export function pageErrorsQuery(id: string, version: number) {
+    return queryOptions({
+        queryKey: ['page-errors', id, version],
+        queryFn: () =>
+            request<{ errors: RecordedError[] }>(
+                'GET',
+                `/api/artifacts/${encodeURIComponent(id)}/versions/${String(version)}/errors`,
+            ),
+    })
+}
+
+/** Record what a version's page threw as it ran here, for its agent; reads the version's errors again. */
+export function useReportPageError(id: string, version: number) {
+    const client = useQueryClient()
+    return useMutation({
+        mutationFn: (error: { kind: RecordedError['kind']; message: string; where: string }) =>
+            request('POST', `/api/artifacts/${encodeURIComponent(id)}/versions/${String(version)}/errors`, error),
+        onSuccess: () => client.invalidateQueries({ queryKey: ['page-errors', id, version] }),
+    })
+}
+
 /** An artifact's threads, each anchor looked for in `version`, and the `seq` to mark them read through. */
 export function threadsQuery(id: string, version: number) {
     return queryOptions({

@@ -12,7 +12,7 @@ from anyio.from_thread import BlockingPortal, start_blocking_portal
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, TextContent, TextResourceContents
 
-from louvre.core import accounts, receipts, style
+from louvre.core import accounts, page_errors, receipts, style
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions
 from louvre.core.presence import Presence
@@ -55,6 +55,7 @@ TOOLS: Final = [
     "board_publish",
     "presence_set",
     "feedback_wait",
+    "page_errors",
     "feedback_pending",
 ]
 
@@ -434,6 +435,20 @@ def test_feedback_pending_finds_what_people_said_while_no_agent_ran_and_sees_it(
     assert receipts.of(ana, artifact)[thread]["seen_at"] is not None
     assert client.call("feedback_pending")["threads"] == []
     assert client.call("feedback_pending", origin={"repo": "eddieland/canopy"})["threads"] == []
+
+
+def test_page_errors_tells_the_agent_what_its_page_threw(client: Client, conn: Connection) -> None:
+    artifact = client.publish()["artifact_id"]
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    page_errors.record(ana, artifact, 1, page_errors.Kind.ERROR, "draw is not defined", where="line 3:1")
+
+    waited = client.call("feedback_wait", artifact_id=artifact, seconds=1)
+    read = client.call("page_errors", artifact_id=artifact)
+
+    assert [e["message"] for e in waited["errors"]] == ["draw is not defined"]
+    assert (read["version"], [e["where"] for e in read["errors"]]) == (1, ["line 3:1"])
+    assert read["errors"][0]["told_at"] is not None
+    assert client.refused("page_errors", artifact_id="a_missing") == "not_found"
 
 
 def test_reading_a_decisions_answers_over_mcp_sees_them(client: Client, conn: Connection) -> None:

@@ -439,7 +439,8 @@
             color: var(--ink);
         }
     }
-    .older {
+    .older,
+    .page-errors {
         max-width: 73.75rem;
         margin: -0.5rem auto 1rem;
         padding: 0 2rem;
@@ -1203,6 +1204,7 @@
         }
         .toolbar,
         .older,
+        .page-errors,
         .presence,
         .compare-bar {
             padding: 0 1rem;

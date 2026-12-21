@@ -22,15 +22,17 @@ import {
     boardQuery,
     compareQuery,
     DEMO_NAMESPACE,
+    pageErrorsQuery,
     presenceQuery,
     sessionQuery,
     THREADS_POLL,
     threadsQuery,
     useArchive,
     useMarkRead,
+    useReportPageError,
     useThreadWrites,
 } from '@/lib/api'
-import type { Account, Decision, Detail, Thread, ThreadPlace } from '@/lib/api'
+import type { Account, Decision, Detail, RecordedError, Thread, ThreadPlace } from '@/lib/api'
 import { changeMarks, featureMarks, featureNotes, notesOf, SUMMARY, tally } from '@/lib/changes'
 import { answerBody } from '@/lib/answers'
 import { passageId, rank } from '@/lib/decisions'
@@ -220,6 +222,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     const signedIn = account !== null
     const writable = signedIn && latest
+    // What the page threw, or was refused, as it ran here, recorded once each for its agent (ui/DESIGN.md, "Page
+    // errors"): by a signed-in reader, whose report Louvre takes for the page's word about itself.
+    const pageErrors = useQuery({ ...pageErrorsQuery(artifact.id, version), enabled: signedIn }).data?.errors ?? []
+    const reportError = useReportPageError(artifact.id, version)
+    const reported = useRef(new Set<string>())
 
     // Which threads go where: on a passage in this version, on the whole page, or on a passage gone from it.
     const visible = (t: Thread) => t.state === 'open' || showResolved || t.id === active
@@ -461,6 +468,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                     setToast({ text: 'Send or cancel your comment, then answer again.' })
                 } else {
                     startDraft(message.answer.anchor, null, { body: answerBody(message.answer), answer: true })
+                }
+                break
+            }
+            case 'error': {
+                const { kind, message: said, where } = message.error
+                const key = `${String(version)}\u0000${kind}\u0000${said}\u0000${where}`
+                if (signedIn && !reported.current.has(key)) {
+                    reported.current.add(key)
+                    reportError.mutate(message.error)
                 }
                 break
             }
@@ -840,6 +856,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 </div>
             </nav>
             <PresenceLine present={present} numberOf={(id) => numbers.get(id) ?? null} />
+            <PageErrorsLine errors={pageErrors} />
             {latest ? null : (
                 <p className="older">
                     This is version {roman(version)}. Comments go on the latest,{' '}
@@ -1065,5 +1082,22 @@ function useMedia(query: string): boolean {
         },
         () => globalThis.matchMedia(query).matches,
         () => false,
+    )
+}
+
+/** What the page threw as it ran, said in a line over the margin, with whether its agent has read it. */
+function PageErrorsLine({ errors }: { errors: RecordedError[] }) {
+    const [first] = errors
+    if (first === undefined) {
+        return null
+    }
+    const told = errors.every((error) => error.told_at !== null)
+    const what = first.kind === 'refused' ? 'had a load refused' : 'hit a script error'
+    const more = errors.length > 1 ? ` and ${count(errors.length - 1, 'more')}` : ''
+    return (
+        <output className="page-errors">
+            This page {what} as it ran: &ldquo;{first.message}&rdquo;{more}.{' '}
+            {told ? 'Its agent has been told.' : 'Its agent is told when it next looks.'}
+        </output>
     )
 }

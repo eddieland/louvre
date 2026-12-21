@@ -1,7 +1,7 @@
 """The tools agents call: the contract's eight, and Louvre's own beside them.
 
 Louvre's own are the style's, the decisions' five, `files_publish`, `map_publish`, `board_publish`, `presence_set`,
-`feedback_wait`, and `feedback_pending`.
+`feedback_wait`, `feedback_pending`, and `page_errors`.
 
 Each is a request and what the store does with it. A tool's arguments are validated against its request, whose JSON
 schema is its input schema; the store then does the call, held to its scope. What a tool returns is JSON: one object,
@@ -20,7 +20,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, StrictStr
 
-from louvre.core import boards, geodata, pending, presence, receipts, style, wait
+from louvre.core import boards, geodata, page_errors, pending, presence, receipts, style, wait
 from louvre.core import files as version_files
 from louvre.core.decisions import MAX_ASKED, MAX_DETAIL, MAX_LABEL, MAX_OPTIONS, MAX_QUESTION, MIN_OPTIONS, Decisions
 from louvre.core.decisions import Option as DecisionOption
@@ -484,6 +484,10 @@ class FeedbackWait(_Request):
         StrictInt,
         Field(description="decision_feed's cursor, likewise: the decisions_since the last answer gave."),
     ] = 0
+    errors_since: Annotated[
+        StrictInt,
+        Field(ge=0, description="The errors_since the last answer gave: what pages threw as they ran, past it."),
+    ] = 0
     seconds: Annotated[
         StrictInt,
         Field(
@@ -492,6 +496,13 @@ class FeedbackWait(_Request):
             description="The most to wait before answering with nothing; call again then.",
         ),
     ] = int(wait.WAIT_FOR.total_seconds())
+
+
+class PageErrors(_Request):
+    """Read what a version's page threw, or was refused, as it ran in a reader's browser."""
+
+    artifact_id: StrictStr
+    version: Annotated[StrictInt | None, Field(ge=1, description="The version; its latest when omitted.")] = None
 
 
 class FeedbackPending(_Request):
@@ -729,30 +740,26 @@ TOOLS: Final = (
     tool(
         "feedback_wait",
         "Wait for people's feedback on an artifact, in one call rather than paging the feeds: it returns as soon as a "
-        "person comments, replies, resolves or reopens a thread, or answers a decision there, or after seconds with "
-        "nothing (timed_out). comments and decisions are those changes, as comment_feed and decision_feed give them; "
-        "pass since and decisions_since back to the next wait. Your own changes never end it. People reading the "
-        "artifact see you waiting for them meanwhile. Use it after publishing a version or answering, while a person "
-        "is reviewing with you.",
+        "person comments, replies, resolves or reopens a thread, or answers a decision there, or the page throws an "
+        "error or has a load refused as it runs in a reader's browser, or after seconds with nothing (timed_out). "
+        "comments and decisions are those changes, as comment_feed and decision_feed give them, and errors what the "
+        "page did, as page_errors gives it: fix the page and publish a version before the person has to say so. Pass "
+        "since, decisions_since, and errors_since back to the next wait. Your own changes never end it. People "
+        "reading the artifact see you waiting for them meanwhile. Use it after publishing a version or answering, "
+        "while a person is reviewing with you.",
         FeedbackWait,
-        lambda store, r: _answers_seen(
-            store,
-            _seen(
-                store,
-                found := wait.Waiting(store).wait(
-                    artifact_id=r.artifact_id,
-                    origin=r.origin,
-                    since=r.since,
-                    decisions_since=r.decisions_since,
-                    lasting=timedelta(seconds=r.seconds),
-                ),
-                found["comments"],
-                "thread_id",
-            ),
-            found["decisions"],
-            "decision_id",
-        ),
+        # A lambda, since _waited is defined below, with the module's other helpers.
+        lambda store, r: _waited(store, r),  # noqa: PLW0108
         completes=presence.Activity.WAITING,
+    ),
+    tool(
+        "page_errors",
+        "Read what a version of an artifact did as it ran in a reader's browser, its latest unless named: each "
+        "uncaught error and unhandled rejection its scripts threw, with its message and where, and each load its "
+        "policy refused, such as a script from another site, recorded once. style_check reads a page and cannot run "
+        "it; this is how a page that breaks as it runs tells you. The page's readers see that you were told.",
+        PageErrors,
+        lambda store, r: page_errors.of(store, r.artifact_id, r.version),
     ),
     tool(
         "feedback_pending",
@@ -778,6 +785,28 @@ def _seen[R: Mapping[str, object] | Sequence[object]](store: Store, read: R, lis
     if isinstance(listed, list):
         receipts.saw(store, (str(x[key]) for x in listed if isinstance(x, dict) and x.get(key)))
     return read
+
+
+def _waited(store: Store, request: FeedbackWait) -> dict[str, object]:
+    """Wait as `feedback_wait` asks, and note what the agent read: the threads, the decisions, and the pages' errors.
+
+    Returns:
+        What the wait returned.
+    """
+    found = wait.Waiting(store).wait(
+        artifact_id=request.artifact_id,
+        origin=request.origin,
+        since=request.since,
+        decisions_since=request.decisions_since,
+        errors_since=request.errors_since,
+        lasting=timedelta(seconds=request.seconds),
+    )
+    _seen(store, found, found["comments"], "thread_id")
+    _answers_seen(store, found, found["decisions"], "decision_id")
+    errors = found["errors"]
+    if isinstance(errors, list):
+        page_errors.told(store, (int(str(e["n"])) for e in errors if isinstance(e, dict)))
+    return found
 
 
 def _answers_seen[R: Mapping[str, object] | Sequence[object]](

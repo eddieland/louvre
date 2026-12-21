@@ -11,7 +11,19 @@ from typing import Annotated, Final, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from louvre.core import accounts, boards, demo, explorations, geodata, inbox, presence, receipts, search, style
+from louvre.core import (
+    accounts,
+    boards,
+    demo,
+    explorations,
+    geodata,
+    inbox,
+    page_errors,
+    presence,
+    receipts,
+    search,
+    style,
+)
 from louvre.core.decisions import MAX_OPTIONS, Decisions
 from louvre.core.store import MAX_BODY, MAX_EXACT, Code, Refused, iso
 from louvre.core.text import CONTEXT, Anchor
@@ -180,6 +192,28 @@ def origins(
 ) -> dict[str, object]:
     """The origin pairs the artifacts the request reaches carry, the most used first, as the catalogue's filters."""
     return {"origins": store.origins(namespace, _set_apart(found, namespace))}
+
+
+class PageErrorBody(BaseModel):
+    """What a version's page did as it ran, as the bridge reported it to the page showing it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: page_errors.Kind
+    message: Annotated[str, Field(min_length=1, max_length=page_errors.MAX_MESSAGE)]
+    where: Annotated[str, Field(max_length=page_errors.MAX_WHERE)] = ""
+
+
+@router.post("/artifacts/{artifact_id}/versions/{n}/errors")
+def page_error(store: Reader, _person: Person, artifact_id: str, n: int, given: PageErrorBody) -> dict[str, object]:
+    """Record what a version's page threw, or was refused, as it ran in this reader's browser: once, for its agent."""
+    return {"recorded": page_errors.record(store, artifact_id, n, given.kind, given.message, where=given.where)}
+
+
+@router.get("/artifacts/{artifact_id}/versions/{n}/errors")
+def page_errors_of(store: Reader, artifact_id: str, n: int) -> dict[str, object]:
+    """What a version's page did as it ran in readers' browsers, and whether its agent has read it."""
+    return page_errors.of(store, artifact_id, n)
 
 
 @router.get("/artifacts/{artifact_id}")

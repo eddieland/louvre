@@ -3,7 +3,8 @@
 An agent in a review loop publishes, then waits for the person reading to say something. Paging `comment_feed` and
 `decision_feed` for that spends a call, and its tokens, on every empty page; `Waiting.wait` reads both feeds itself, a
 read every `POLL_EVERY`, and returns once either holds a change a person made, on the artifact waited on, past the
-cursors given. The agent's cursors come back moved past what it read, so the next wait starts where this one ended.
+cursors given, or once a page it waits on records an error as it runs in a reader's browser (louvre.core.page_errors).
+The agent's cursors come back moved past what it read, so the next wait starts where this one ended.
 
 Each read is a transaction of its own, and nothing is held between them, so a wait runs on any instance and behind a
 pooler in transaction mode (D010, D013). Louvre is still called, never calling (C1): the wait is the agent's call.
@@ -16,6 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from typing import Final
 
+from louvre.core import page_errors
 from louvre.core.decisions import Decisions
 from louvre.core.presence import LEAST_FOR, Activity, Presence
 from louvre.core.store import Store
@@ -52,14 +54,16 @@ class Waiting:
         origin: Mapping[str, str] | None = None,
         since: int = 0,
         decisions_since: int = 0,
+        errors_since: int = 0,
         lasting: timedelta = WAIT_FOR,
     ) -> dict[str, object]:
         """Wait up to `lasting` for a person's change past the cursors, on `artifact_id`, or the artifacts of `origin`.
 
         Returns:
             `comments`, the people's changes to comments and threads, as `comment_feed` gives them; `decisions`, their
-            answers and the like, as `decision_feed` gives them; `since` and `decisions_since`, the cursors to pass the
-            next wait, or the feeds; and `timed_out`, true when nothing came.
+            answers and the like, as `decision_feed` gives them; `errors`, what the pages threw as they ran, as
+            `page_errors` gives them; `since`, `decisions_since`, and `errors_since`, the cursors to pass the next
+            wait, or the feeds; and `timed_out`, true when nothing came.
 
         Raises:
             Refused: `out_of_scope` for a scope that may not read, or an artifact outside it; `not_found` for no such
@@ -74,14 +78,17 @@ class Waiting:
         while True:
             comments, since = _people(store.feed(origin, since), artifact_id)
             decisions, decisions_since = _people(Decisions(store).feed(origin, decisions_since), artifact_id)
+            errors, errors_since = page_errors.since(store, errors_since, artifact_id=artifact_id, origin=origin)
             left = deadline - self._clock()
-            if comments or decisions or left <= 0:
+            if comments or decisions or errors or left <= 0:
                 return {
                     "comments": comments,
                     "decisions": decisions,
+                    "errors": errors,
                     "since": since,
                     "decisions_since": decisions_since,
-                    "timed_out": not (comments or decisions),
+                    "errors_since": errors_since,
+                    "timed_out": not (comments or decisions or errors),
                 }
             self._pause(min(POLL_EVERY.total_seconds(), left))
 
