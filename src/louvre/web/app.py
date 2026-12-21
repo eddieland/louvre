@@ -81,8 +81,8 @@ WATCH: Final = (
     "message:e.effectiveDirective+' refused '+(e.blockedURI||'inline'),where:e.lineNumber?'line '+e.lineNumber:''}));"
     "globalThis.louvreErrors=q})();"
 )
-#: A page's doctype, which must stay first.
-_DOCTYPE: Final = re.compile(r"\A\s*<!doctype[^>]*>", re.IGNORECASE)
+#: A page's doctype, which must stay first; a byte-order mark, space, and comments may come before it.
+_DOCTYPE: Final = re.compile(r"\A\ufeff?(?:\s|<!--.*?-->)*<!doctype[^>]*>", re.IGNORECASE | re.DOTALL)
 #: Paths the web UI never answers, so a mistyped API route is a 404, not the UI's page.
 _NOT_UI: Final = ("api/", "auth/", "content/", "mcp", "directions", "style/", "kit/")
 
