@@ -17,4 +17,4 @@ to say "the chart is blank".
 Accept: an agent publishes a page whose chart throws; the operator opens it, and the agent, waiting, learns the error
 and publishes a version that draws, before the operator comments.
 
-Status: proposed 2026-12-21, for the operator to order or strike; not started.
+Status: proposed 2026-12-21, for the operator to order or strike; not started. Issues: [#120](https://github.com/eddieland/louvre/issues/120).
