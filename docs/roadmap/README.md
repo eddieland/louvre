@@ -71,10 +71,10 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M12. Comments on places](M12-places.md): built, for the operator to accept: features, points, and boxes.
 - [M13. Maps reviewed](M13-maps-reviewed.md): built, for the operator to accept: on one map, not swiped.
 - [M14. What is built, accepted by use](M14-accepted.md): proposed; the operator's, not started.
-- [M15. Feedback picked up in the next session](M15-pickup.md): proposed; not started.
-- [M16. Artifacts by project](M16-projects.md): proposed; not started.
-- [M17. A personal instance, away from its machine](M17-away-from-desk.md): proposed; not started.
-- [M18. An agent learns how its page ran](M18-page-errors.md): proposed; not started.
+- [M15. Feedback picked up in the next session](M15-pickup.md): proposed; not started (#116, #117).
+- [M16. Artifacts by project](M16-projects.md): proposed; not started (#118).
+- [M17. A personal instance, away from its machine](M17-away-from-desk.md): proposed; not started (#119).
+- [M18. An agent learns how its page ran](M18-page-errors.md): proposed; not started (#120).
 - [M19. Louvre's tools, settled with canopy](M19-contract-settled.md): proposed; not started.
 - [M20. Reaching people away from Louvre](M20-reach.md): proposed; not started. After M6.
 

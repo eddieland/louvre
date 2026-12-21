@@ -16,4 +16,5 @@ Accept: the operator pairs a phone on their tailnet, reads and comments on it, a
 publishes with a token; neither is reached from an address that was not named.
 
 Status: proposed 2026-12-21, for the operator to order or strike; not started. Whether a tailnet address may be
-trusted without pairing is the operator's to settle first.
+trusted without pairing is the operator's to settle first. Issues:
+[#119](https://github.com/eddieland/louvre/issues/119).
