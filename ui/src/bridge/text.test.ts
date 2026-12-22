@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 
 import { anchorOf, collapse, locate, quote, readText } from './text'
 
-// The cases louvre.core.text answers too (tests/louvre/core/test_text.py reads the same file).
+// The cases canopy's artifacts contract answers too, copied from its package (tests/louvre/test_contract.py holds the
+// copy to it).
 
 interface Case {
     name: string

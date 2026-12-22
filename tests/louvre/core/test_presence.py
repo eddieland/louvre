@@ -5,12 +5,13 @@ from datetime import timedelta
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.refusals import Code, Refused
+from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts
 from louvre.core.db import Connection
 from louvre.core.presence import MAX_NOTE, MOST_FOR, NOTED_EVERY, Activity, Presence, noted
-from louvre.core.store import Code, Refused, Store
-from louvre.core.text import Anchor
+from louvre.core.store import Store
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A page with a passage to comment on.

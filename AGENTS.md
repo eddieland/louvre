@@ -83,11 +83,12 @@ Instructions for any agent working in this repository. Humans should read it too
 - Stdlib first. Add a third-party dependency only when stdlib makes the code materially worse, and say why in its PR.
   Adopted so far: `click` for every command line, never argparse (D003), `pydantic` for validating config and anything
   parsed from another program's output, `rich` for terminal output (D006), `fastapi` and `uvicorn` for the web app
-  (only in `louvre.web` and `louvre serve`), `psycopg` for Postgres (D007), `markdown-it-py` to render a
-  Markdown artifact with its raw HTML off, `mcp`, the MCP SDK, for the MCP server and its tests' client (D010),
-  `segno` to draw `louvre pair`'s QR code on a terminal, `httpx2` for its test client (dev only), `hypothesis` for
-  property tests of input validators (dev only), `pytest-xdist` to run the tests in parallel (dev only), and `syrupy`
-  for snapshot tests (dev only).
+  (only in `louvre.web` and `louvre serve`), `psycopg` for Postgres (D007), `markdown-it-py` to render a deployment's
+  own words (canopy's contract renders a Markdown artifact with it), `mcp`, the MCP SDK, for the MCP server and its
+  tests' client (D010), `eddieland-canopy-artifacts` and `eddieland-canopy-mcp`, for canopy's contract and how its
+  tools are listed (D010), `segno` to draw `louvre pair`'s QR code on a terminal, `httpx2` for its test client (dev
+  only), `hypothesis` for property tests of input validators (dev only), `pytest-xdist` to run the tests in parallel
+  (dev only), and `syrupy` for snapshot tests (dev only).
 
 ## Formatting
 

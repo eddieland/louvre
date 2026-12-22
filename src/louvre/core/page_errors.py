@@ -16,7 +16,9 @@ from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from typing import Final
 
-from louvre.core.store import Code, Refused, Row, Store, Via, bounded, iso
+from canopy_artifacts.contract.refusals import Code, Refused
+
+from louvre.core.store import Row, Store, Via, bounded, iso
 
 #: The most errors a version records: past them a page that throws on every frame records nothing more.
 MOST: Final = 20

@@ -19,7 +19,9 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import Final
 
-from louvre.core.store import Code, Permission, Refused, Row, Store, Via, bounded, iso
+from canopy_artifacts.contract.refusals import Code, Refused
+
+from louvre.core.store import Permission, Row, Store, Via, bounded, iso
 
 #: How long a call keeps its agent present on the artifacts it names.
 NOTED_FOR: Final = timedelta(minutes=2)

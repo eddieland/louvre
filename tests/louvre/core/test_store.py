@@ -6,13 +6,14 @@ from typing import Final
 
 import psycopg
 import pytest
+from canopy_artifacts.contract.refusals import Code, Refused
+from canopy_artifacts.contract.text import Anchor
 from psycopg.sql import SQL
 
 from louvre.core import accounts, db
 from louvre.core.db import Connection
 from louvre.core.geodata import Pick, PlaceKind
-from louvre.core.store import Code, Refused, Scope, Store, Via
-from louvre.core.text import Anchor
+from louvre.core.store import Scope, Store, Via
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A report with a passage a thread anchors on, and a second version that rewords it.

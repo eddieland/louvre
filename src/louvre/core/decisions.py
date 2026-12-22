@@ -20,21 +20,12 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Final
 
+from canopy_artifacts.contract.limits import MAX_BODY, MAX_FEED
+from canopy_artifacts.contract.refusals import Code, Refused
+from canopy_artifacts.contract.text import Anchor, locate
+
 from louvre.core import geodata
-from louvre.core.store import (
-    MAX_BODY,
-    MAX_FEED,
-    Code,
-    Permission,
-    Refused,
-    Row,
-    Store,
-    Via,
-    bounded,
-    check_anchor,
-    iso,
-)
-from louvre.core.text import Anchor, locate
+from louvre.core.store import Permission, Row, Store, Via, bounded, check_anchor, iso
 
 #: The most characters of a question, an option's label, and its detail.
 MAX_QUESTION: Final = 500
@@ -48,6 +39,13 @@ MAX_ASKED: Final = 20
 MAX_LOGIN: Final = 64
 #: The most decisions a list holds: the newest.
 LIST_MOST: Final = 100
+
+
+class DecisionCode(StrEnum):
+    """Why a call on a decision is refused, beside the contract's codes, which are canopy's (D011)."""
+
+    #: The decision is closed: it takes no answer, and is not closed again.
+    CLOSED = "closed"
 
 
 class Event(StrEnum):
@@ -219,7 +217,7 @@ class Decisions:
         with store.writing():
             row = self._decision(decision_id, locked=True)
             if row["state"] != "open":
-                raise Refused(Code.CLOSED, f"{decision_id} is closed")
+                raise Refused(DecisionCode.CLOSED, f"{decision_id} is closed")
             chosen = _choices(row, choices)
             self._conn.execute(
                 "INSERT INTO answers (decision_id, account_id, author_id, choices, note, answered_at)"
@@ -250,7 +248,7 @@ class Decisions:
             if not self._may_close(row):
                 raise Refused(Code.OUT_OF_SCOPE, f"{decision_id} is closed by who asked it, or the person they act for")
             if row["state"] != "open":
-                raise Refused(Code.CLOSED, f"{decision_id} is closed already")
+                raise Refused(DecisionCode.CLOSED, f"{decision_id} is closed already")
             chosen = [] if outcome is None else _choices({**row, "multiple": False}, [outcome])
             self._conn.execute(
                 "UPDATE decisions SET state = 'closed', outcome = %s, outcome_note = %s, closed_at = %s WHERE id = %s",

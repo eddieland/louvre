@@ -1,15 +1,17 @@
 import json
 from collections.abc import Callable
+from enum import StrEnum
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.refusals import Code, Refused
+from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts
 from louvre.core.db import Connection
-from louvre.core.decisions import MAX_OPTIONS, Decisions, Option
+from louvre.core.decisions import MAX_OPTIONS, DecisionCode, Decisions, Option
 from louvre.core.geodata import Pick, PlaceKind
-from louvre.core.store import Code, Refused, Store
-from louvre.core.text import Anchor
+from louvre.core.store import Store
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A report with a passage for each fix it proposes.
@@ -22,7 +24,7 @@ OPTIONS: Final = (
 )
 
 
-def refused(code: Code, call: Callable[[], object]) -> None:
+def refused(code: StrEnum, call: Callable[[], object]) -> None:
     with pytest.raises(Refused) as caught:
         call()
     assert caught.value.code == code
@@ -188,8 +190,8 @@ def test_who_asked_or_the_person_they_act_for_closes_it_once(
         False,
     )
     assert read["closed_at"] is not None
-    refused(Code.CLOSED, lambda: sam_agent.close(asked))
-    refused(Code.CLOSED, lambda: ana.answer(asked, ["o2"]))
+    refused(DecisionCode.CLOSED, lambda: sam_agent.close(asked))
+    refused(DecisionCode.CLOSED, lambda: ana.answer(asked, ["o2"]))
     closed = [e for e in sam_agent.feed() if e.get("kind") == "decision_closed"]  # type: ignore[union-attr]
     assert [(e["decision_id"], e["choices"], e["note"]) for e in closed] == [  # type: ignore[index]
         (asked, ["o1"], "Batching ships Monday."),

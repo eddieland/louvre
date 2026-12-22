@@ -1,6 +1,6 @@
 """What changed from one version of an artifact to a later one: their texts compared word by word (REQUIREMENTS U8).
 
-Two versions are compared as their readers see them, by their texts (louvre.core.text): words parted by single spaces,
+Two versions are compared as their readers see them, by their texts (louvre.core.render): words parted by single spaces,
 so markup, scripts, and reflowed whitespace never show as a change. The words both share at the start and at the end
 are set aside first, since a revision mostly changes a few passages of a long page. The rest is compared with the
 stdlib's `difflib` in two passes, as word-by-word alone takes seconds on a long page: first by chunks of words, each
@@ -23,7 +23,8 @@ from difflib import SequenceMatcher
 from enum import StrEnum
 from typing import Final
 
-from louvre.core.text import CONTEXT, Anchor
+from canopy_artifacts.contract.limits import CONTEXT
+from canopy_artifacts.contract.text import Anchor
 
 #: The most words either version's text may have to be compared: a long report has a few thousand.
 MAX_WORDS: Final = 400_000

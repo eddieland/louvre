@@ -1,4 +1,5 @@
-// A page's text, as louvre.core.text reads it from the markup, read here from the live page, and the anchors on it.
+// A page's text, as canopy's artifacts contract (canopy_artifacts.contract.text) reads it from the markup, read here
+// from the live page, and the anchors on it.
 //
 // Both sides read the same text: what a reader sees, each run of whitespace one space and its ends trimmed, the
 // contents of script, style, template, title, and noscript left out, and a block tag parting the words either side.
@@ -30,7 +31,7 @@ export interface PageText {
 
 /** Elements whose contents a page does not show. */
 const HIDDEN = new Set(['script', 'style', 'template', 'title', 'noscript'])
-/** Elements that sit inside a line of text, so their tags part no words: louvre.core.text's _INLINE. */
+/** Elements that sit inside a line of text, so their tags part no words: canopy_artifacts.contract.text's _INLINE. */
 const INLINE = new Set([
     'a',
     'abbr',
@@ -247,7 +248,7 @@ export function quote(text: string, start: number, end: number): Anchor {
 
 /**
  * Find where an anchor's passage starts in a page's text: the copy whose sides match best, the first of those that
- * tie, or null when its words are nowhere. louvre.core.text's locate, line for line.
+ * tie, or null when its words are nowhere. canopy_artifacts.contract.text's locate, line for line.
  */
 export function locate(text: string, anchor: Anchor): number | null {
     if (!anchor.exact) {

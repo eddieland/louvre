@@ -3,12 +3,12 @@
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts, receipts
 from louvre.core.db import Connection
 from louvre.core.presence import Activity, Presence
 from louvre.core.store import Store
-from louvre.core.text import Anchor
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A page with a passage to comment on.

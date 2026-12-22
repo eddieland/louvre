@@ -9,14 +9,18 @@ from typing import Any, Final
 import mcp
 import pytest
 from anyio.from_thread import BlockingPortal, start_blocking_portal
+from canopy_artifacts.contract import results
+from canopy_artifacts.contract import tools as contract_tools
+from canopy_artifacts.contract.limits import MAX_BODY, MAX_FEED, MAX_ORIGIN
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, TextContent, TextResourceContents
 
 from louvre.core import accounts, page_errors, receipts, style
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions
+from louvre.core.geodata import GEOJSON
 from louvre.core.presence import Presence
-from louvre.core.store import MAX_BODY, MAX_FEED, MAX_ORIGIN, Store
+from louvre.core.store import Store
 from louvre.mcp import server
 from tests.conftest import MakeAgent, person
 
@@ -78,6 +82,7 @@ class Client:
         assert result.is_error is False, result
         [content] = result.content
         assert isinstance(content, TextContent)
+        _held_to_the_contract(name, content.text)
         return content.text
 
     def call(self, name: str, **arguments: object) -> dict[str, Any]:
@@ -107,6 +112,23 @@ class Client:
             content=content,
             **arguments,
         )
+
+
+def _held_to_the_contract(name: str, text: str) -> None:
+    """Fail unless `text` is a result of the contract's tool `name`, but for what Louvre adds to one (D011)."""
+    found = next((t for t in contract_tools.TOOLS if t.name == name), None)
+    if found is None or found.result is None or GEOJSON in text:
+        return
+    if name == "comment_feed":
+        lines = [json.loads(line) for line in text.splitlines()]
+        for change in lines[:-1]:
+            change.pop("place")
+        found.result.model_validate(results.feed_page(lines))
+        return
+    returned = json.loads(text)
+    for thread in returned.get("threads", []):
+        thread.pop("place")
+    found.result.model_validate(returned)
 
 
 @contextmanager
@@ -580,6 +602,19 @@ def test_it_serves_its_tools_and_says_what_it_is_for(client: Client) -> None:
 
     assert [t.name for t in tools] == TOOLS
     assert "$ref" not in json.dumps([t.input_schema for t in tools])
+    # A client asks its person before a tool that writes, so each tool says whether it does.
+    assert {t.name for t in tools if t.annotations is not None and not t.annotations.read_only_hint} == {
+        "artifact_publish",
+        "comment_reply",
+        "comment_create",
+        "thread_resolve",
+        "decision_create",
+        "decision_close",
+        "files_publish",
+        "map_publish",
+        "board_publish",
+        "presence_set",
+    }
     assert info is not None
     assert info.name == "louvre"
     assert client.session.instructions == server.INSTRUCTIONS

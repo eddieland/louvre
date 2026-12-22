@@ -5,6 +5,7 @@ from typing import Final
 from unittest import mock
 
 import pytest
+from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts, db, store
 from louvre.core.boards import Boards, Framed
@@ -12,7 +13,6 @@ from louvre.core.db import Connection
 from louvre.core.decisions import Decisions, Option
 from louvre.core.files import File, Type
 from louvre.core.presence import Activity, Presence
-from louvre.core.text import Anchor
 from louvre.web import ui
 from louvre.web.app import FILE_POLICY, WATCH, artifact_policy
 from louvre.web.site import Site

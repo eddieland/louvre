@@ -4,12 +4,13 @@ from collections.abc import Iterable
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.refusals import Code, Refused
+from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts
 from louvre.core.boards import GAP, MAX_FRAMES, Board, Boards, Frame, Framed, listing, shown
 from louvre.core.db import Connection
-from louvre.core.store import Code, Refused, Store
-from louvre.core.text import Anchor
+from louvre.core.store import Store
 from tests.conftest import MakeAgent
 
 #: A page for a frame to show.

@@ -26,6 +26,8 @@ from collections.abc import Mapping, Sequence
 from importlib.resources import files
 from typing import Final
 
+from canopy_artifacts.contract.text import Anchor
+
 from louvre.core import explorations, style
 from louvre.core.accounts import Account, person_scope, upsert_account
 from louvre.core.boards import GAP, Board, Frame
@@ -34,7 +36,6 @@ from louvre.core.decisions import Decisions, Option
 from louvre.core.files import File, Type
 from louvre.core.geodata import Pick, PlaceKind
 from louvre.core.store import Author, Permission, Scope, Store, Via
-from louvre.core.text import Anchor
 
 #: The namespace the demo publishes in.
 NAMESPACE: Final = "demo"

@@ -49,6 +49,10 @@ an entry and how to write one.
   the comment sits on its caption or its cell, and stays with it in later versions.
   ([#114](https://github.com/eddieland/louvre/pull/114))
 
+- **Agents know which of Louvre's tools only read.** Each tool now says whether it changes anything, so an agent that
+  asks you before it writes need not ask before it reads. The tools it shares with canopy's local store also say when to
+  use each one and why a call was refused. ([#129](https://github.com/eddieland/louvre/pull/129))
+
 ## 0.1.0 (2026-12-18)
 
 The first release. Your agents publish pages to Louvre, people read them and comment, and the agents read the comments

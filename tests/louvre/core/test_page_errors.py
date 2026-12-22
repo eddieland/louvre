@@ -3,11 +3,12 @@
 from typing import Final
 
 import pytest
+from canopy_artifacts.contract.refusals import Code, Refused
 
 from louvre.core import accounts, page_errors
 from louvre.core.db import Connection
 from louvre.core.page_errors import MOST, Kind
-from louvre.core.store import Code, Refused, Store
+from louvre.core.store import Store
 from louvre.core.wait import Waiting
 from tests.conftest import BASE_URL, MakeAgent, person
 

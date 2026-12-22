@@ -8,6 +8,9 @@ needs the header `X-Louvre: 1`, which a form or a link from another site cannot 
 from collections.abc import Sequence
 from typing import Annotated, Final, Literal
 
+from canopy_artifacts.contract.limits import CONTEXT, MAX_BODY, MAX_EXACT
+from canopy_artifacts.contract.refusals import Code, Refused
+from canopy_artifacts.contract.text import Anchor
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
@@ -25,8 +28,7 @@ from louvre.core import (
     style,
 )
 from louvre.core.decisions import MAX_OPTIONS, Decisions
-from louvre.core.store import MAX_BODY, MAX_EXACT, Code, Refused, iso
-from louvre.core.text import CONTEXT, Anchor
+from louvre.core.store import iso
 from louvre.web.caller import SESSION_COOKIE, Conn, Database, Person, Reader, Viewer, at_home, database
 
 router = APIRouter(prefix="/api")
