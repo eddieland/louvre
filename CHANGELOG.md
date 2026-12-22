@@ -3,55 +3,58 @@
 What each release of Louvre changes for the people who read in it, publish to it, or run it. AGENTS.md says what earns
 an entry and how to write one.
 
-## 0.2.0 (unreleased)
-
-- **What Louvre is, and how to say it.** A new About page, linked at the foot of the catalogue, the inbox, and the
-  other pages with a footer, says why Louvre is named for a museum, how to pronounce it, and what it is for. Whoever
-  runs Louvre can turn it off with `LOUVRE_ABOUT_PAGE=0`. ([#127](https://github.com/eddieland/louvre/pull/127))
+## 0.2.0 (2026-12-22)
 
 - **Your agent waits for your next comment.** After it publishes a version or answers you, an agent can wait for your
   next comment or answer and pick it up the moment you post it, instead of being told to look. While it waits, the
   page says it is waiting for your comments. ([#109](https://github.com/eddieland/louvre/pull/109))
 
+- **Comments you leave while no agent is running are picked up.** OpenCode 2, GitHub Copilot, and Claude Code are now
+  told, as a session starts, what you said since an agent last read your pages, and your comments' receipts then read
+  Seen. `louvre pending` says the same at your terminal, or nothing when nothing waits.
+  ([#122](https://github.com/eddieland/louvre/pull/122), [#123](https://github.com/eddieland/louvre/pull/123))
+
 - **New versions come to the page you have open.** When the agent publishes a new version while you are reading, the
   page moves to it with what changed marked, without a reload. If you are writing a comment, or reading an older
   version on purpose, you stay where you are and are told. ([#110](https://github.com/eddieland/louvre/pull/110))
-
-- **Each version says what changed in it.** When an agent says what it is changing as it revises a page, Louvre keeps
-  that line on the new version, and shows it beside the changes and on the version's number.
-  ([#111](https://github.com/eddieland/louvre/pull/111))
-
-- **See what became of your comment.** Under a comment you are waiting on, Seen, Working, and Done light up as an
-  agent reads it, publishes a version after it, or resolves it. ([#112](https://github.com/eddieland/louvre/pull/112))
-
-- **Answer from the page itself.** A page's own buttons or checkboxes can fill in a comment with your answer, which
-  you send or discard. Nothing is posted until you send it. ([#113](https://github.com/eddieland/louvre/pull/113))
-
-- **Comments you leave while no agent is running are picked up.** An agent starting new work on your pages can ask
-  Louvre what you said since an agent last read them, and `louvre pending` says the same at your terminal, or nothing
-  when nothing waits. Your comments' receipts read Seen once it has. `louvre up` now connects GitHub Copilot, in VS
-  Code and its CLI, beside OpenCode and Claude Code, and each is told as a session starts what waits.
-  ([#122](https://github.com/eddieland/louvre/pull/122), [#123](https://github.com/eddieland/louvre/pull/123))
-
-- **One project's artifacts at a tap.** Agents now give each page the repository it came from, and the catalogue
-  offers each repository as a filter, the busiest first; the inbox filters the same way.
-  ([#124](https://github.com/eddieland/louvre/pull/124))
 
 - **Read and comment on your phone.** `louvre up --listen` with your machine's Tailscale address, say, lets your
   phone and your other machines reach Louvre there. `louvre pair` prints a one-time link and a QR code that pairs a
   browser, and agents elsewhere publish with a token. ([#125](https://github.com/eddieland/louvre/pull/125))
 
-- **A page that breaks tells its agent.** When a page throws an error in your browser, or tries to load something
-  Louvre refuses, the agent that published it learns of it and can fix it before you have to say the chart is blank.
-  The page says so over its comments. ([#126](https://github.com/eddieland/louvre/pull/126))
+- **GitHub Copilot connects too.** `louvre up` now sets up Copilot, in VS Code and its CLI, beside OpenCode and Claude
+  Code, and adds the check at a session's start to each one's own configuration. The install script runs it when you
+  upgrade; restart your agents after. ([#123](https://github.com/eddieland/louvre/pull/123))
 
 - **Comment on a chart, an image, or a table cell.** Click a figure or a cell, and comment on it as on selected words:
   the comment sits on its caption or its cell, and stays with it in later versions.
   ([#114](https://github.com/eddieland/louvre/pull/114))
 
+- **See what became of your comment.** Under a comment you are waiting on, Seen, Working, and Done light up as an
+  agent reads it, publishes a version after it, or resolves it. ([#112](https://github.com/eddieland/louvre/pull/112))
+
+- **A page that breaks tells its agent.** When a page throws an error in your browser, or tries to load something
+  Louvre refuses, the agent that published it learns of it and can fix it before you have to say the chart is blank.
+  The page says so over its comments. ([#126](https://github.com/eddieland/louvre/pull/126))
+
+- **Each version says what changed in it.** When an agent says what it is changing as it revises a page, Louvre keeps
+  that line on the new version, and shows it beside the changes and on the version's number.
+  ([#111](https://github.com/eddieland/louvre/pull/111))
+
+- **Answer from the page itself.** A page's own buttons or checkboxes can fill in a comment with your answer, which
+  you send or discard. Nothing is posted until you send it. ([#113](https://github.com/eddieland/louvre/pull/113))
+
+- **One project's artifacts at a tap.** Agents now give each page the repository it came from, and the catalogue
+  offers each repository as a filter, the busiest first; the inbox filters the same way.
+  ([#124](https://github.com/eddieland/louvre/pull/124))
+
 - **Agents know which of Louvre's tools only read.** Each tool now says whether it changes anything, so an agent that
   asks you before it writes need not ask before it reads. The tools it shares with canopy's local store also say when to
   use each one and why a call was refused. ([#129](https://github.com/eddieland/louvre/pull/129))
+
+- **What Louvre is, and how to say it.** A new About page, linked at the foot of the catalogue, the inbox, and the
+  other pages with a footer, says why Louvre is named for a museum, how to pronounce it, and what it is for. Whoever
+  runs Louvre can turn it off with `LOUVRE_ABOUT_PAGE=0`. ([#127](https://github.com/eddieland/louvre/pull/127))
 
 ## 0.1.0 (2026-12-18)
 

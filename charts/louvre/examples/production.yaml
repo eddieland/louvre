@@ -6,7 +6,7 @@
 # Replace every example.com value with your own.
 image:
   # A released version; a digest (image.digest) pins it harder.
-  tag: "0.1.0"
+  tag: "0.2.0"
 
 replicaCount: 2
 
