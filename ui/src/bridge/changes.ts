@@ -294,6 +294,13 @@ export function changesOn(doc: Document, moved: () => void): Changes {
      * sibling it now sits before, so one beside another that moved waits for it: the moves mean the same in any order.
      */
     const drawOrder = (parent: Element) => {
+        for (const change of movesIn(parent)) {
+            // The page may have drawn anew only the sibling it sits before.
+            if (change.op.op === 'reorder' && change.op.before && change.before?.parentElement !== parent) {
+                const sibling = find(change.op.before, false)
+                change.before = sibling?.parentElement === parent ? sibling : change.before
+            }
+        }
         const { was, moved: before } = orderOf(parent)
         for (let i = was.length - 1; i >= 0; i--) {
             const node = was[i]
@@ -378,6 +385,23 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         tell(id ?? newId(), element, told.some(({ op }) => op !== null) || !stayed(element))
         draw(element, 'reorder')
         return told
+    }
+
+    /**
+     * Forget the elements that left the page and that no change is on now, each put back as published first, since the
+     * page may keep it to show again: one that draws a list on a clock would otherwise add to what is kept each time.
+     */
+    const letGo = () => {
+        for (const element of looks.keys()) {
+            if (!element.isConnected && !on(element, 'style') && !on(element, 'hide')) {
+                drawLook(element)
+            }
+        }
+        for (const parent of orders.keys()) {
+            if (!parent.isConnected && movesIn(parent).length === 0) {
+                drawOrder(parent)
+            }
+        }
     }
 
     /** Draw one kind of change to an element as the changes now say: false when it could not be. */
@@ -562,14 +586,19 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 return [change, at]
             })
             for (const [change, at] of again) {
-                if (at?.element.parentElement && change.op.op === 'reorder') {
-                    orders.delete(at.element.parentElement)
+                const parent = change.op.op === 'reorder' ? at?.element.parentElement : null
+                if (parent && orders.has(parent)) {
+                    // What was drawn is where it was published, and what else moved there still goes back.
+                    const { moved: before } = orderOf(parent)
+                    const still = [...parent.childNodes].filter((node) => before.has(node))
+                    orders.set(parent, { was: unmoved(parent), moved: new Set(still) })
                 }
                 Object.assign(change, at)
             }
             for (const [change, at] of again) {
                 say(change, !at || !draw(at.element, change.op.op))
             }
+            letGo()
             return { gone, back }
         },
         touched() {
