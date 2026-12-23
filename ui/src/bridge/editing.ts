@@ -5,7 +5,7 @@
 // it is a line in a tray and no more (D008). Outside edit mode the page's own links and controls work as its author
 // made them; the changes stay on it until Louvre's page takes them back.
 
-import { changesOn, LOADS, stylesNow } from './changes'
+import { changesOn, LOADS, LOOK_EVERY, stylesNow } from './changes'
 import type { Change, Styles } from './changes'
 import { MAX_VALUE, STYLE_PROPERTIES } from './edits'
 import type { Action, EditColors, EditKey, Op, OpKind, Picked, Target } from './edits'
@@ -106,6 +106,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
     let tabbed = false
     let touch = false
     let frame = 0
+    let look: ReturnType<typeof setTimeout> | undefined
     // What Louvre's page set before the page was whole, to look for again once it is.
     let early: Extract<ToBridge, { type: 'edit-set' }>[] = []
 
@@ -240,7 +241,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             }
         }
         let host = cut && !changes.on(cut.host, 'text') ? changes.again(cut.host, cut.target) : null
-        const { gone, back } = changes.settle(session?.host ?? null, (from, to) => {
+        const { gone, back, later } = changes.settle(session?.host ?? null, (from, to) => {
             selected = selected === from ? to : selected
             host = cut?.host === from ? to : host
         })
@@ -269,6 +270,11 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         }
         if (selected && aim && !selected.isConnected) {
             selected = changes.again(selected, aim)
+        }
+        if (later) {
+            // The page may not change again by then.
+            clearTimeout(look)
+            look = setTimeout(settle, LOOK_EVERY)
         }
     }
 

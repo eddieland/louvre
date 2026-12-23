@@ -682,6 +682,60 @@ describe('what the page draws again while a change stands', () => {
         expect(first.innerHTML).toBe(items)
     })
 
+    it('is looked for now and then while its element is gone, and found once the page draws it again', () => {
+        const rows = [0, 1, 2, 3, 4, 5].map((i) => `<li>Row ${String(i)}</li>`).join('')
+        load(`<main><ul>${rows}</ul><p>0</p></main>`)
+        for (const i of [1, 2, 3, 4]) {
+            click(`li:nth-child(${String(i)})`)
+            act({ kind: 'style', set: { color: 'blue' } })
+        }
+        one('ul').innerHTML = '<li>Row 5</li>'
+        editing?.touched()
+        editing?.settle()
+        vi.advanceTimersByTime(1100)
+        const named = vi.spyOn(document, 'querySelectorAll')
+        const looks = () => named.mock.calls.filter(([tag]) => tag === 'li').length
+        // A second of a page that changes every frame.
+        for (let i = 0; i < 60; i++) {
+            one('p').textContent = String(i)
+            vi.advanceTimersByTime(1000 / 60)
+            editing?.touched()
+            editing?.settle()
+        }
+        // For each of the four, whether every element like it is known; what they are named, once for all of them.
+        expect(looks()).toBeGreaterThan(0)
+        expect(looks()).toBeLessThanOrEqual(6 * 5)
+        // Drawn again just after a look, on a page that then stays as it is.
+        one('ul').innerHTML = rows
+        editing?.touched()
+        editing?.settle()
+        vi.advanceTimersByTime(200)
+        named.mockRestore()
+        expect([...document.querySelectorAll('li')].map((each) => each.style.color)).toEqual([
+            ...Array.from({ length: 4 }, () => 'blue'),
+            '',
+            '',
+        ])
+    })
+
+    it('is made to the words the page wrote on an element it had taken away, not to those before', () => {
+        load('<main><ul><li>Alpha is first</li><li id="beta">Beta costs 10 now</li></ul></main>')
+        const beta = one('#beta')
+        click('#beta')
+        press('Enter')
+        typeOn(' ok')
+        press('Enter')
+        beta.remove()
+        beta.textContent = 'Beta costs 99 now'
+        editing?.touched()
+        editing?.settle()
+        one('ul').append(beta)
+        editing?.touched()
+        editing?.settle()
+        vi.advanceTimersByTime(1000)
+        expect(beta.textContent).toBe('Beta costs 99 now ok')
+    })
+
     it('is on the words once, and off them, when the page takes them away and puts the same ones back', () => {
         const words = ['Shard the lock now', 'Warm the cache first', 'Measure it again soon']
         load(`<main><ul>${words.map((said, i) => `<li id="r${i}">${said}</li>`).join('')}</ul></main>`)

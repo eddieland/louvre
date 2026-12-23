@@ -73,6 +73,9 @@ export function siblings(element: Element): Element[] {
     return [...parent.children].filter((child) => child === element || (pickable(child) && shown(child)))
 }
 
+/** What `find` named a page's elements, by their tag, as long as the page's text is the one they were named in. */
+export type Named = Map<string, { text: PageText; named: ReadonlyMap<Element, Target> }>
+
 /** Names the page's elements, and finds them by those names. */
 export interface Names {
     /** Name an element, its words quoted from `text`, the page's as published. */
@@ -80,9 +83,9 @@ export interface Names {
     /**
      * Find the element a target names, by its opening words, and by which of its tag's it was where those are not
      * enough. On a `later` version than the one it was named on, that says nothing, so only words, a label, or an id
-     * that no other element has will do.
+     * that no other element has will do. Several looked for with nothing drawn in between share what is `known`.
      */
-    find: (target: Target, text: PageText, later: boolean) => Element | null
+    find: (target: Target, text: PageText, later: boolean, known?: Named) => Element | null
     /** Take these as the page's elements as published, in order, to name elements by which of them they were. */
     take: (elements: readonly Element[]) => void
     /** Whether an element is one of those. */
@@ -123,18 +126,28 @@ export function namesOf(doc: Document): Names {
         return () => (page ??= readText(doc.documentElement, (element) => element.matches(OWN)))
     }
 
-    const find: Names['find'] = (target, text, later) => {
-        const { tag, index, id, classes, quote: words, label } = target
-        const all = now(tag).filter((element) => pickable(element))
+    const allNamed = (tag: string, text: PageText, known: Named) => {
+        const before = known.get(tag)
+        if (before?.text === text) {
+            return before.named
+        }
         const anew = reading()
+        const all = now(tag).filter((element) => pickable(element))
         const named = new Map(all.map((element) => [element, naming(element, text, anew)]))
+        known.set(tag, { text, named })
+        return named
+    }
+
+    const find: Names['find'] = (target, text, later, known = new Map()) => {
+        const { tag, index, id, classes, quote: words, label } = target
+        const named = allNamed(tag, text, known)
         const only = (among: Element[], same: (other: Target) => boolean) =>
             among.filter((element) => {
                 const other = named.get(element)
                 return other !== undefined && same(other)
             })
         const alike = (other: Target) => other.id === id && other.classes.join(' ') === classes.join(' ')
-        let found = only(all, (other) => other.quote?.exact === words?.exact && other.label === label)
+        let found = only([...named.keys()], (other) => other.quote?.exact === words?.exact && other.label === label)
         if (words) {
             if (found.length > 1) {
                 const near = only(found, ({ quote: at }) => at?.prefix === words.prefix && at.suffix === words.suffix)
