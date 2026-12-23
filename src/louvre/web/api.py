@@ -96,6 +96,8 @@ class EditsBody(_Body):
     version: Annotated[int, Field(ge=1)]
     note: Annotated[Text, Field(max_length=MAX_NOTE)] = ""
     ops: Ops
+    #: The page's name for this press of Send: a patch sent again under it, its answer lost, is kept once.
+    key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")] | None = None
 
 
 class CommentBody(_Body):
@@ -308,9 +310,10 @@ def threads(
 def send_edits(store: Reader, conn: Conn, person: Person, artifact_id: str, given: EditsBody) -> dict[str, object]:
     """Send what the signed-in person changed on a version's page to its agent: a thread, and the patch it carries.
 
-    The thread is given as the artifact's threads are, for the page to show at once.
+    The thread is given as the artifact's threads are, for the page to show at once. One sent already under the same key
+    is given again, and nothing more is sent.
     """
-    thread_id = patches.send(store, artifact_id, given.version, given.note, given.ops)
+    thread_id = patches.send(store, artifact_id, given.version, given.note, given.ops, key=given.key)
     threads = _dicts(_threads(store, conn, person, artifact_id, None)["threads"])
     return {
         "thread": next(t for t in threads if t["id"] == thread_id),

@@ -4,9 +4,11 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable, Sequence
+from html.parser import HTMLParser
 from itertools import count, pairwise
 from pathlib import Path
 from typing import Final, Literal
+from unittest import mock
 
 import pytest
 from canopy_artifacts.contract.limits import CONTEXT
@@ -14,9 +16,9 @@ from canopy_artifacts.contract.text import collapse, markdown_html, visible_text
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from louvre.core.edit_sources import MOST_DIFF, MOST_QUOTED, Found, found, place_json
+from louvre.core.edit_sources import MOST_DIFF, MOST_MARKDOWN, MOST_QUOTED, Found, found, place_json
 from louvre.core.edits import HideOp, Op, Opening, Quote, ReorderOp, Target, TextOp
-from louvre.core.page_source import MOST_OPEN, Budget, Page, TooMuchError
+from louvre.core.page_source import MOST_OPEN, MOST_SECONDS, Budget, Page, TooMuchError
 
 #: The two types a page is written in.
 type PageType = Literal["text/html", "text/markdown"]
@@ -241,6 +243,26 @@ def test_a_change_that_would_join_a_tag_or_a_reference_is_left_for_the_agent() -
     assert (at.applied, at.diff) == ([], "")
 
 
+@pytest.mark.parametrize("raw", ["iframe", "noembed", "noframes", "xmp"])
+def test_a_reference_python_refuses_is_no_reason_to_refuse_the_page(raw: str) -> None:
+    """Python reads no number of over 4,300 digits, and the contract's parser no reference in these elements."""
+    page = f"<p>Slow.</p><{raw}>&#{'1' * 5_000};</{raw}>"
+    text = visible_text("text/html", page)
+
+    at = found("text/html", page, [reworded(target(text, "p", 0, "Slow."), text, "Slow.", "Fast.")])
+
+    assert (at.applied, sources(page, at)) == ([0], ["Slow."])
+
+
+def test_a_change_that_would_make_a_reference_python_refuses_is_left_for_the_agent() -> None:
+    page = f"<p>&#a{'1' * 4_299}</p>"
+    text = visible_text("text/html", page)
+
+    at = found("text/html", page, [reworded(target(text, "p", 0, text[:120]), text, "a", "11")])
+
+    assert (at.applied, at.diff, sources(page, at)) == ([], "", ["a"])
+
+
 def test_a_diff_too_long_to_read_is_not_written_and_its_op_is_left_with_its_place() -> None:
     page = f"<p>{'word ' * MOST_DIFF}</p><p>Shard it.</p>\n"
     text = visible_text("text/html", page)
@@ -455,6 +477,30 @@ def test_an_end_tag_with_nothing_to_end_costs_no_look_through_what_is_open() -> 
     flat, deep = _seconds(lambda: Page(strays)), _seconds(lambda: Page("<span>" * MOST_OPEN + strays))
 
     assert deep < 4 * flat
+
+
+@pytest.mark.parametrize("page", ["<p>x</p>" + "<3 " * 650_000, "<p>x</p>" + "<b>" * 400 + " " * 1_900_000])
+def test_a_page_near_the_content_limit_is_read_within_the_budget(page: str) -> None:
+    """The first took 67 seconds, each bare `<` copying the text before it; the second 40, each end the space."""
+    assert _seconds(lambda: Page(page, Budget())) < 2 * MOST_SECONDS
+
+
+@pytest.mark.parametrize("page", ["<3 ", "x<br>", "<!-- c -->"])
+def test_the_parser_stops_once_the_budget_runs_out(page: str) -> None:
+    """The clock tells one more second each time it is looked at."""
+    with (
+        mock.patch.object(HTMLParser, "close", autospec=True, side_effect=AssertionError("read to its end")),
+        pytest.raises(TooMuchError),
+    ):
+        Page(page * 10_000, Budget(10, clock=count().__next__))
+
+
+def test_markdown_past_its_size_has_no_places() -> None:
+    source = "Slow.\n\n" + "a" * (MOST_MARKDOWN - 7)
+    op = HideOp(op="hide", target=target(visible_text("text/markdown", source), "p", 0, "Slow."))
+
+    assert found("text/markdown", source, [op]).places != [None]
+    assert found("text/markdown", f"{source}a", [op]).places == [None]
 
 
 def test_many_ops_on_a_page_of_like_elements_cost_little_more_than_one() -> None:
