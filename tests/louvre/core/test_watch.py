@@ -6,7 +6,7 @@ from typing import Final
 import pytest
 from canopy_artifacts.contract.refusals import Code, Refused
 
-from louvre.core import accounts, receipts, watch
+from louvre.core import accounts, pending, receipts, watch
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions, Option
 from louvre.core.presence import Activity, Presence, noted
@@ -77,6 +77,21 @@ def test_a_comment_seen_or_being_answered_changes_its_receipt(sam: Store, ana: S
 
     assert watch.changed(asked, seen) == [Part.THREADS]
     assert watch.changed(seen, watch.token(ana, artifact)) == [Part.THREADS, Part.PRESENCE]
+
+
+def test_a_comment_seen_as_of_a_time_before_anothers_changes_its_receipt(
+    sam: Store,
+    ana: Store,
+    artifact: str,
+) -> None:
+    older, newer = (str(ana.comment(artifact, None, words)["thread_id"]) for words in ("Ship it?", "When?"))
+    receipts.saw(sam, [newer])
+    before = watch.token(ana, artifact)
+
+    pending.pending(sam)
+
+    assert receipts.of(ana, artifact)[older]["seen_at"] is not None
+    assert watch.changed(before, watch.token(ana, artifact)) == [Part.THREADS]
 
 
 def test_a_versions_note_kept_after_it_is_published_changes_the_artifact(sam: Store, ana: Store, artifact: str) -> None:

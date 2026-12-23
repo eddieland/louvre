@@ -50,7 +50,8 @@ def token(store: Store, artifact_id: str) -> str:
             "SELECT (SELECT v.note FROM versions v WHERE v.artifact_id = %(a)s AND v.n = %(latest)s) AS note,"
             " (SELECT max(ch.seq) FROM changes ch JOIN threads t ON t.id = ch.thread_id WHERE t.artifact_id = %(a)s)"
             " AS changed,"
-            " (SELECT max(t.seen_at) FROM threads t WHERE t.artifact_id = %(a)s) AS seen,"
+            # Over every thread, not the latest: one can be marked as of a time before another's (receipts.saw).
+            " (SELECT sum(extract(epoch FROM t.seen_at)) FROM threads t WHERE t.artifact_id = %(a)s) AS seen,"
             " (SELECT max(e.seq) FROM decision_events e JOIN decisions d ON d.id = e.decision_id"
             " WHERE d.artifact_id = %(a)s) AS decided",
             {"a": artifact_id, "latest": latest},
