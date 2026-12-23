@@ -222,7 +222,14 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const writable = signedIn && latest
     const isMap = shown?.content_type === 'application/geo+json'
     // The reader edits the latest version, or one they have changes on, not yet sent (ui/DESIGN.md, "Editing").
-    const editable = signedIn && !isMap && comparing === null && (latest || trays.get(version).tray.changes.length > 0)
+    // The version whose page the map kit draws, as its bridge says: a map on an HTML page takes no edits either.
+    const [mapped, setMapped] = useState<number | null>(null)
+    const editable =
+        signedIn &&
+        !isMap &&
+        mapped !== version &&
+        comparing === null &&
+        (latest || trays.get(version).tray.changes.length > 0)
     const editing = useEditing({
         artifactId: artifact.id,
         trays,
@@ -482,6 +489,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const onBridge = (message: FromBridge) => {
         switch (message.type) {
             case 'layout': {
+                if (message.map === true && mapped !== version) {
+                    setMapped(version)
+                }
                 if (JSON.stringify(message.places) !== JSON.stringify(places)) {
                     setPlaces(message.places)
                 }

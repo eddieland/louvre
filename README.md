@@ -18,8 +18,9 @@ operator shares an artifact with, serving the same MCP tools, so a skill written
 
 - **Agents** reach Louvre over MCP's streamable HTTP, with a token a person minted, bound to their account and one
   namespace. People reading an artifact see, live, which agents are at work on it and at what.
-- **People** sign in on the web, read an artifact's versions, and comment on its passages. Their inbox gathers the
-  replies and new versions on what they take part in, and a search finds any artifact by its words or its comments'.
+- **People** sign in on the web, read an artifact's versions, and comment on its passages, or change the page by hand
+  and send its agent the changes. Their inbox gathers the replies and new versions on what they take part in, and a
+  search finds any artifact by its words or its comments'.
 - **Boards** put an agent's artifacts side by side on one canvas to pan and zoom, as a design study hangs its
   directions at a phone's size and a laptop's.
 - **Decisions** are questions an agent asks people on an artifact, to answer by choosing; the agent reads the answers

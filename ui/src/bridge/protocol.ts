@@ -213,7 +213,8 @@ export const MAX_LABEL = 200
 /** What the bridge tells the page. */
 export type FromBridge =
     | { channel: typeof CHANNEL; type: 'ready' }
-    | { channel: typeof CHANNEL; type: 'layout'; height: number; places: Record<string, Place> }
+    /** How tall the page is, where its passages are, and whether the map kit draws it, so no one edits it by hand. */
+    | { channel: typeof CHANNEL; type: 'layout'; height: number; places: Record<string, Place>; map?: boolean }
     | { channel: typeof CHANNEL; type: 'selection'; selected: Selected | null }
     | { channel: typeof CHANNEL; type: 'click'; id: string | null }
     | { channel: typeof CHANNEL; type: 'hover'; id: string | null }
@@ -306,7 +307,13 @@ export function fromBridge(data: unknown): FromBridge | null {
                     read[id] = found
                 }
             }
-            return { channel: CHANNEL, type: 'layout', height, places: read }
+            return {
+                channel: CHANNEL,
+                type: 'layout',
+                height,
+                places: read,
+                ...(message['map'] === true && { map: true }),
+            }
         }
         case 'selection': {
             return { channel: CHANNEL, type: 'selection', selected: selectedOf(message['selected']) }

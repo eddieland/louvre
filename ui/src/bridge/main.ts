@@ -303,7 +303,7 @@ function start(): void {
                 places[id] = { top: first.top + scrollY, bottom: last.bottom + scrollY }
             }
         }
-        send({ channel: CHANNEL, type: 'layout', height, places })
+        send({ channel: CHANNEL, type: 'layout', height, places, ...('LouvreMap' in globalThis && { map: true }) })
     }
 
     const refresh = (again: boolean) => {

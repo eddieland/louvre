@@ -378,6 +378,28 @@ Light:
 | --- | --- |
 | ![A plan in the house style, Phone, 390, light](house-style-plan/phone-light.png) | ![A plan in the house style, Laptop, 1440, light](house-style-plan/laptop-light.png) |
 
+## An artifact edited by hand, its changes not yet sent
+
+`/a/{plan}`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![An artifact edited by hand, its changes not yet sent, Small phone, 360, dark](editing/phone-small-dark.png) | ![An artifact edited by hand, its changes not yet sent, Phone, 390, dark](editing/phone-dark.png) | ![An artifact edited by hand, its changes not yet sent, Tablet, 820, dark](editing/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![An artifact edited by hand, its changes not yet sent, Tablet landscape, 1180, dark](editing/tablet-landscape-dark.png) | ![An artifact edited by hand, its changes not yet sent, Laptop, 1440, dark](editing/laptop-dark.png) | ![An artifact edited by hand, its changes not yet sent, Wide, 1920, dark](editing/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![An artifact edited by hand, its changes not yet sent, Phone, 390, light](editing/phone-light.png) | ![An artifact edited by hand, its changes not yet sent, Laptop, 1440, light](editing/laptop-light.png) |
+
 ## An artifact, two agents at work on it
 
 `/a/{at_work}`

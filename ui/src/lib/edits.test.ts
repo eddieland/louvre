@@ -4,6 +4,7 @@ import { MAX_ID, MAX_OPS } from '@/bridge/edits'
 import type { Op, Target } from '@/bridge/edits'
 
 import {
+    carry,
     discard,
     EMPTY,
     FULL,
@@ -19,6 +20,7 @@ import {
     restore,
     restyling,
     save,
+    sent,
     settle,
     TYPING_PAUSE,
     undo,
@@ -469,5 +471,52 @@ describe('lineOf', () => {
         expect(next.said).toBe('Restyled a heading, “Cache report”: weight regular to bold.')
         expect(back.said).toBe('Restyled a heading, “Cache report”: size 44px to 40px.')
         expect(lineOf(rewrite('b'.repeat(500))).said.length).toBeLessThan(120)
+    })
+})
+
+describe('a later version', () => {
+    it('takes the changes after those made there, each marked as made on an earlier page, and no undo', () => {
+        const there = trayOf(['x', LAST])
+        const tray = carry(trayOf(['a', HIDE], ['b', rewrite('fast')]), there)
+
+        expect(ids(tray)).toEqual(['x', 'a', 'b'])
+        expect(tray.past).toEqual([])
+        expect(replay(tray)).toEqual([
+            { type: 'edit-set', id: 'x', op: LAST },
+            { type: 'edit-set', id: 'a', op: HIDE, later: true },
+            { type: 'edit-set', id: 'b', op: rewrite('fast'), later: true },
+        ])
+    })
+
+    it('marks only what was made on the earlier page as undo and redo go back and forth', () => {
+        const op = rewrite('fast')
+        const again = record(carry(trayOf(['a', op])), 'a', rewrite('quick'), 1).tray
+        const back = undo(again)
+
+        expect(back.send).toEqual([{ type: 'edit-set', id: 'a', op, later: true }])
+        expect(redo(back.tray).send).toEqual([{ type: 'edit-set', id: 'a', op: rewrite('quick') }])
+    })
+
+    it('is still marked after a reload', () => {
+        const storage = memory()
+        save(storage, 'k', carry(trayOf(['a', HIDE])), '')
+
+        expect(restore(storage, 'k').send).toEqual([{ type: 'edit-set', id: 'a', op: HIDE, later: true }])
+    })
+
+    it('takes no more than a patch holds', () => {
+        const many = Array.from({ length: MAX_OPS }, (_, i): [string, Op] => [`c${String(i)}`, HIDE])
+
+        expect(carry(trayOf(...many), trayOf(['x', LAST])).changes).toHaveLength(MAX_OPS)
+    })
+})
+
+describe('sent', () => {
+    it('leaves what was changed since, and nothing sent to undo', () => {
+        const before = trayOf(['a', HIDE], ['b', rewrite('fast')])
+        const since = record(before, 'b', rewrite('quick'), 9e6).tray
+
+        expect(sent(before, before.changes)).toEqual(EMPTY)
+        expect(sent(since, before.changes)).toMatchObject({ changes: [{ id: 'b', op: rewrite('quick') }], past: [] })
     })
 })
