@@ -7,6 +7,7 @@ import {
     carry,
     discard,
     EMPTY,
+    found,
     FULL,
     keyOf,
     lineOf,
@@ -471,6 +472,15 @@ describe('lineOf', () => {
         expect(next.said).toBe('Restyled a heading, “Cache report”: weight regular to bold.')
         expect(back.said).toBe('Restyled a heading, “Cache report”: size 44px to 40px.')
         expect(lineOf(rewrite('b'.repeat(500))).said.length).toBeLessThan(120)
+    })
+})
+
+describe('found', () => {
+    it('takes back what was said of a change whose element is on the page again', () => {
+        const tray = trayOf(['a', HIDE])
+
+        expect(found(missed(tray, 'a'), 'a')).toEqual(tray)
+        expect(found(tray, 'a')).toBe(tray)
     })
 })
 

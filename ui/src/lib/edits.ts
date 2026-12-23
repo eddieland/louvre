@@ -252,6 +252,11 @@ export function missed(tray: Tray, id: string): Tray {
     return opIn(tray, id) === null || tray.missed.includes(id) ? tray : { ...tray, missed: [...tray.missed, id] }
 }
 
+/** Note that what a change is on is on the page again: its scripts had taken it away. */
+export function found(tray: Tray, id: string): Tray {
+    return tray.missed.includes(id) ? { ...tray, missed: tray.missed.filter((one) => one !== id) } : tray
+}
+
 /** What to send the bridge to show every change on a page as published: after a reload, or on another version. */
 export function replay(tray: Tray): EditSet[] {
     return sends(

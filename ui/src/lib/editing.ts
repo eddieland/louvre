@@ -16,6 +16,7 @@ import {
     carry,
     discard,
     EMPTY,
+    found,
     MAX_NOTE,
     missed,
     putBack,
@@ -41,7 +42,10 @@ const LAST_WORD = 300
 const EDGE = 16
 
 /** What the frame says that edit mode takes: what the reader did in it, and that it is ready to be told of edits. */
-export type OfEdits = Extract<FromBridge, { type: 'ready' | 'edit-op' | 'edit-selected' | 'edit-missed' | 'edit-key' }>
+export type OfEdits = Extract<
+    FromBridge,
+    { type: 'ready' | 'edit-op' | 'edit-selected' | 'edit-missed' | 'edit-found' | 'edit-key' }
+>
 
 /** What edit mode needs of the artifact's page. */
 export interface EditingGiven {
@@ -159,6 +163,8 @@ export function useEditing(given: EditingGiven): Editing {
     const post = useSendEdits(artifactId)
     // What Send waits for: the frame saying nothing is selected, which it says after its last word on what was typed.
     const quiet = useRef<(() => void) | null>(null)
+    // The version whose page has said it is there: the focus given to a frame still loading goes to nothing in it.
+    const ready = useRef<number | null>(null)
     // Whether a change moved what is selected, so that it is brought into view where it is now.
     const moving = useRef(false)
 
@@ -187,16 +193,15 @@ export function useEditing(given: EditingGiven): Editing {
         const { tray: now } = trays.get(version)
         switch (message.type) {
             case 'ready': {
+                ready.current = version
                 setPicked(null)
                 forward(applied.map(({ id, op }) => ({ type: 'edit-set', id, op })))
                 forward(replay(now))
                 if (on) {
                     mode(true)
-                    // Turned on before the page was there, whose keys went to nothing: it is given the focus anew.
-                    const frame = frameRef.current
-                    if (frame && document.activeElement === frame) {
-                        frame.blur()
-                        frame.focus({ preventScroll: true })
+                    // Turned on before the page was there to take the focus, which nothing else has had since.
+                    if (document.activeElement === document.body || document.activeElement === toggleRef.current) {
+                        frameRef.current?.focus({ preventScroll: true })
                     }
                 }
                 break
@@ -226,6 +231,10 @@ export function useEditing(given: EditingGiven): Editing {
             }
             case 'edit-missed': {
                 trays.set(version, { tray: missed(now, message.id) })
+                break
+            }
+            case 'edit-found': {
+                trays.set(version, { tray: found(now, message.id) })
                 break
             }
             case 'edit-key': {
@@ -262,7 +271,9 @@ export function useEditing(given: EditingGiven): Editing {
             toggleRef.current?.focus()
         } else if (editable) {
             setAt(version)
-            frameRef.current?.focus({ preventScroll: true })
+            if (ready.current === version) {
+                frameRef.current?.focus({ preventScroll: true })
+            }
         }
     }
 
