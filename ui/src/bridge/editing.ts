@@ -272,6 +272,13 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         }
     }
 
+    /** Do the same at once where the page has drawn again what is typed in or selected, since it is acted on now. */
+    const settled = () => {
+        if ((session?.host ?? selected)?.isConnected === false) {
+            settle()
+        }
+    }
+
     // --- Selecting ---
 
     const select = (element: Element | null, reveal = false) => {
@@ -279,6 +286,8 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             finish(true)
         }
         selected = element
+        // Named now, not at the next frame: the page may have drawn it again by then, and this is how it is found.
+        aim = element && changes.name(element)
         if (reveal) {
             element?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         }
@@ -471,10 +480,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         }
         if (event.type === 'keydown') {
             tabbed = (event as KeyboardEvent).key === 'Tab'
-            if (session?.host.isConnected === false) {
-                // The page drew it again just now, and this key is still meant for its words.
-                settle()
-            }
+            settled()
             if (session && doc.activeElement !== session.host) {
                 session.typing.focus()
             }
@@ -517,11 +523,13 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             }
             case 'click':
             case 'dblclick': {
-                const on = target && !inside ? pick(target) : null
-                const { clientX: x, clientY: y } = event as MouseEvent
                 if (inside) {
                     break
                 }
+                const { clientX: x, clientY: y, detail } = event as MouseEvent
+                // Drawn again between the press and its end, an element hears no click: what holds it does.
+                const at = detail > 0 ? (doc.elementFromPoint(x, y) ?? target) : target
+                const on = at && pick(at)
                 // A phone has no double click to give: a second tap on what is selected edits its words.
                 if (on && (event.type === 'dblclick' || (touch && on === selected)) && changes.host(on)) {
                     type(on, { x, y })
@@ -633,6 +641,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         if (!mode) {
             return
         }
+        settled()
         if (selected && !shown(selected)) {
             selected = null
         }
@@ -670,6 +679,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             } else if (message.type === 'edit-do') {
                 if (mode) {
                     held = false
+                    settled()
                     act(message.action)
                 }
             } else if (map) {
