@@ -318,7 +318,8 @@ def _markdown_changes(
         escaped = _Rewrite(n, words, _MARKDOWN_MARKS.sub(r"\\\1", after), after)
         plain = visible_text("text/markdown", f"x {after} x") == collapse(f"x {after} x")
         first.append(typed if plain else escaped)
-        second.append(escaped if plain else typed)
+        if typed != escaped:
+            second.append(escaped if plain else typed)
     made = _holding(holds, (), first, budget)
     done = {r.n for r in made}
     made = _holding(holds, made, [r for r in second if r.n not in done], budget)

@@ -32,7 +32,7 @@ from louvre.core.source_diff import Change, Place, line_starts
 
 #: The most elements open at once in a page that is read. A browser nests no deeper.
 MOST_OPEN: Final = 512
-#: The most seconds of work one answer puts into finding places: a page near the content limit is read in half of it.
+#: The most seconds of work one answer puts into finding places. Most pages near the content limit read in half of it.
 MOST_SECONDS: Final = 3.0
 #: How many tags and texts are read between looks at the budget.
 _BETWEEN_LOOKS: Final = 256
