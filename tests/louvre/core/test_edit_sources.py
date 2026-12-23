@@ -622,7 +622,8 @@ def test_applying_the_diff_makes_exactly_the_text_edits(
         start = at + len(" ".join(w for w, _ in words[:first])) + (1 if first else 0)
         end = start + len(" ".join(w for w, _ in words[first : last + 1]))
         ops.append(_op(text, "p", n, " ".join(w for w, _ in words), at, (start, end), to))
-        spans.append((start, end, to))
+        # As the op keeps it: characters that draw nothing are left out of what a person typed.
+        spans.append((start, end, ops[-1].after))
         plain.append(not any(marked for _, marked in words) and len({w for w, _ in words}) == len(words))
 
     at = found("text/html", source, ops)
@@ -685,7 +686,7 @@ def test_applying_a_markdown_diff_makes_exactly_the_text_edits(
         if n < len(typed):
             span = (at, at + len(words[0]))
             ops.append(_op(text, tag, seen.get(tag, 0), opening, at, span, typed[n]))
-            spans.append((*span, typed[n]))
+            spans.append((*span, ops[-1].after))
         seen[tag] = seen.get(tag, 0) + 1
         at += len(opening) + 1
 

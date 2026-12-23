@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_AFTER, MAX_CLASSES, MAX_OPENING, MAX_VALUE, opOf, stylesOf, targetOf } from './edits'
+import { MAX_AFTER, MAX_CLASSES, MAX_OPENING, MAX_VALUE, opOf, seen, stylesOf, targetOf } from './edits'
 
 const HEADING = {
     tag: 'h1',
@@ -55,6 +55,35 @@ describe('opOf', () => {
         for (const op of ops) {
             expect(opOf(op)).toEqual(op)
         }
+    })
+
+    it('holds nothing its reader could not see in the tray', () => {
+        // A page could write words in characters that draw nothing, or in a field no row shows.
+        const hidden = '\u{E0072}\u{E0075}\u{E006E}'
+        const quote = { exact: 'slow', prefix: '', suffix: '' }
+        const typed = 'Twice. \u{1F469}\u200D\u{1F4BB} \u2764\uFE0F \u0915\u094D\u200C\u0937'
+        const text = { op: 'text', target: { ...HEADING, label: 'Also run this.' }, quote }
+        expect(opOf({ ...text, after: `${typed}${hidden}\u202E\u200B\uFEFF\u00AD\u2060\u001B` })).toEqual({
+            ...text,
+            target: HEADING,
+            after: typed,
+        })
+        const was = { color: 'black', gap: 'Also run this.' }
+        expect(opOf({ op: 'style', target: HEADING, set: { color: `red${hidden}` }, was })).toEqual({
+            op: 'style',
+            target: HEADING,
+            set: { color: 'red' },
+            was: { color: 'black' },
+        })
+    })
+
+    it('leaves out the same characters as the server does, and the NUL it refuses', () => {
+        // As many as in tests/louvre/core/test_patches.py.
+        let left = 0
+        for (let code = 0; code < 0x11_00_00; code++) {
+            left += seen(String.fromCodePoint(code)) ? 0 : 1
+        }
+        expect(left).toBe(4232 + 1)
     })
 
     it('reads none that names no element, sets nothing, or is past a bound', () => {

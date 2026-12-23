@@ -77,7 +77,7 @@ export interface TextOp {
     target: Target
     /** The words replaced: the smallest run of whole words that changed, never empty. */
     quote: Anchor
-    /** What they became; empty when they were deleted. */
+    /** What they became, as they are seen (`seen`); empty when they were deleted. */
     after: string
 }
 
@@ -169,6 +169,17 @@ export type EditKey = 'undo' | 'redo' | 'escape'
 export const EDIT_KEYS: readonly EditKey[] = ['undo', 'redo', 'escape']
 
 const TAG = /^[a-z][a-z0-9-]*$/u
+/**
+ * Characters that draw nothing, or turn others about, as `_UNSEEN` of louvre.core.edits: the page's scripts could write
+ * words in them, which the reader would then send unseen as their own. The joiners and the two selectors that emoji
+ * and some scripts need are not among them.
+ */
+const UNSEEN = new RegExp(
+    String.raw`[\0-\x08\x0E-\x1F\x7F-\x9F\xAD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B\u200E\u200F` +
+        String.raw`\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0D\uFEFF\uFFA0\uFFF0-\uFFFB\u{1BCA0}-\u{1BCA3}` +
+        String.raw`\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]`,
+    'gu',
+)
 
 function record(value: unknown): Record<string, unknown> | null {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -182,6 +193,11 @@ function finite(value: unknown): value is number {
 
 function words(value: unknown, most: number): value is string {
     return typeof value === 'string' && value.length <= most
+}
+
+/** Words as they are seen: without the characters that draw nothing. */
+export function seen(text: string): string {
+    return text.replaceAll(UNSEEN, '')
 }
 
 /** Read a passage as an op quotes one, or null when it is not one: its words not empty and within `most`. */
@@ -221,7 +237,8 @@ export function targetOf(value: unknown): Target | null {
     if (quote !== null && quote !== undefined && !quoted) {
         return null
     }
-    const said = typeof label === 'string' && label.trim() ? label.trim().slice(0, MAX_TARGET_LABEL) : null
+    // With words, those name it, and a label beside them would be shown nowhere.
+    const said = !quoted && typeof label === 'string' && label.trim() ? label.trim().slice(0, MAX_TARGET_LABEL) : null
     return { tag, index, id, classes: named, quote: quoted, label: said }
 }
 
@@ -237,7 +254,7 @@ export function stylesOf(value: unknown): Partial<Record<StyleProperty, string>>
         if (!property || !words(to, MAX_VALUE)) {
             return null
         }
-        set[property] = to
+        set[property] = seen(to)
     }
     return set
 }
@@ -256,12 +273,17 @@ export function opOf(value: unknown): Op | null {
         case 'text': {
             const quote = quoteOf(read['quote'], MAX_AFTER)
             const { after } = read
-            return quote && words(after, MAX_AFTER) ? { op: 'text', target, quote, after } : null
+            return quote && words(after, MAX_AFTER) ? { op: 'text', target, quote, after: seen(after) } : null
         }
         case 'style': {
             const set = stylesOf(read['set'])
-            const was = stylesOf(read['was'])
-            return set && was && Object.keys(set).length > 0 ? { op: 'style', target, set, was } : null
+            const before = stylesOf(read['was'])
+            if (!set || !before || Object.keys(set).length === 0) {
+                return null
+            }
+            // Of one that is not set, nothing is shown.
+            const was = Object.fromEntries(Object.entries(before).filter(([name]) => Object.hasOwn(set, name)))
+            return { op: 'style', target, set, was }
         }
         case 'hide': {
             return { op: 'hide', target }

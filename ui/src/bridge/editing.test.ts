@@ -682,6 +682,38 @@ describe('what the page draws again while a change stands', () => {
         expect(first.innerHTML).toBe(items)
     })
 
+    it('is on the words once, and off them, when the page takes them away and puts the same ones back', () => {
+        const words = ['Shard the lock now', 'Warm the cache first', 'Measure it again soon']
+        load(`<main><ul>${words.map((said, i) => `<li id="r${i}">${said}</li>`).join('')}</ul></main>`)
+        const rows = [...document.querySelectorAll('li')]
+        const filter = (text: string) => {
+            one('ul').replaceChildren(...rows.filter((row) => row.textContent.includes(text)))
+            editing?.touched()
+            editing?.settle()
+        }
+        click('#r1')
+        press('Enter')
+        typeOn(' then wait')
+        press('Enter')
+        const { id } = last()
+        // As fast as a person types in the page's own filter.
+        for (const text of ['S', 'Sh', 'Sha', 'Shar', 'Shard', 'Shard ', 'Shard t', 'Shard th']) {
+            filter(text)
+        }
+        filter('')
+        expect(one('#r1').textContent).toBe('Warm the cache first then wait')
+        click('#r1')
+        press('Enter')
+        typeOn(' please')
+        // Taken away as it is typed in, too.
+        filter('Shard')
+        filter('')
+        expect(one('#r1').textContent).toBe('Warm the cache first then wait please')
+        expect(last()).toMatchObject({ id, op: { quote: { exact: 'first' }, after: 'first then wait please' } })
+        set(id, null)
+        expect(rows.map((row) => row.textContent)).toEqual(words)
+    })
+
     it('goes back in its place though the page drew only a like one beside it anew', () => {
         const items = ['One', 'Two', 'Three', 'Four'].map((word) => `<li id="${word}">${word}</li>`).join('')
         load(`<main><ul>${items}</ul></main>`)
