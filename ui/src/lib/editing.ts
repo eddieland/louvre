@@ -393,10 +393,16 @@ export function useEditing(given: EditingGiven): Editing {
             setSaid('')
             setSending({ version, now: { state: 'sent', changes: went.length } })
         }
-        const patch = { version, note: words.trim(), ops: changes.map(({ op }) => op) }
+        const last = doubt.current
+        const wrote = words.trim()
+        // The same again goes under the same key, which the server keeps once, even one still on its way.
+        const again =
+            last?.patch.version === version &&
+            last.patch.note === wrote &&
+            unchanged(trays.get(version).tray, last.changes)
+        const patch = again ? last.patch : { version, note: wrote, ops: changes.map(({ op }) => op), key: newKey() }
         try {
-            const last = doubt.current
-            const known = last && (await threadOf(last.patch))
+            const known = last && !again ? await threadOf(last.patch) : null
             if (last && known) {
                 arrived(known, last.changes)
                 return
@@ -509,6 +515,11 @@ export function heldOf(sent: Sent | null, threads: readonly Thread[], present: r
 
 function recorded(tray: Tray, { id, op, more }: Extract<OfEdits, { type: 'edit-op' }>): Done {
     return record(tray, id, op, Date.now(), more)
+}
+
+/** A name for one press of Send. The browser's own are only for a page served over HTTPS. */
+function newKey(): string {
+    return Array.from({ length: 2 }, () => Math.random().toString(36).slice(2)).join('-')
 }
 
 /** How far to scroll so that what spans `top` to `bottom` is between two edges: the least that shows most of it. */

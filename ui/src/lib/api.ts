@@ -892,6 +892,8 @@ export interface Patch {
     note: string
     /** The changes. */
     ops: readonly Op[]
+    /** The page's name for this press of Send: sent again under it, a patch is kept once. */
+    key?: string
 }
 
 /** Send a patch to a page's agent, giving the thread that carries it, and read the threads again. */
