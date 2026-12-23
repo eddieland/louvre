@@ -14,7 +14,8 @@ patch says how many ops are left, and `read` gives them from there.
 
 import json
 import logging
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Final
 
@@ -33,6 +34,10 @@ MOST: Final = 50
 #: patch's diff has a bound of its own (`louvre.core.edit_sources.MOST_DIFF`).
 MOST_OPS_SHOWN: Final = 12_000
 MOST_SHOWN: Final = 24_000
+#: How many answers of one server find places at a time: it is work, which threads only share, and a slow page's keeps
+#: everyone else waiting. An answer that has no turn within `TURN_WITHIN` seconds gives its ops without places.
+MOST_FINDING: Final = 2
+TURN_WITHIN: Final = 1.0
 #: Reads ops as they are kept.
 _OPS: Final = TypeAdapter[Sequence[Op]](Ops)
 
@@ -157,9 +162,34 @@ def _within(store: Store, rows: Sequence[Row], skip: int = 0) -> list[dict[str, 
     Returns:
         The patches; one past the bound has none of its ops, and says how many it has.
     """
+    if not rows:
+        return []
+    with _turn(store) as budget:
+        return _held(store, rows, skip, budget)
+
+
+@contextmanager
+def _turn(store: Store) -> Iterator[Budget]:
+    """Take a turn at finding places, for one answer, while the block lasts.
+
+    Yields:
+        The work it may put in: none where its turn did not come.
+    """
+    turns = store.finding
+    if turns is None:
+        yield Budget()
+    elif turns.acquire(timeout=TURN_WITHIN):
+        try:
+            yield Budget()
+        finally:
+            turns.release()
+    else:
+        yield Budget(0)
+
+
+def _held(store: Store, rows: Sequence[Row], skip: int, budget: Budget) -> list[dict[str, object]]:
     given: list[dict[str, object]] = []
     left = MOST_SHOWN
-    budget = Budget()
     for row in rows:
         ops = _OPS.validate_python(row["ops"])
         head = {

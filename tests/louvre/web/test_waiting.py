@@ -322,6 +322,25 @@ def test_what_a_person_says_as_a_wait_s_answer_is_made_is_still_to_read(
     assert [[a["choices"] for a in d["answers"]] for d in listed(unread["decisions"])] == [[["Wait"]]]
 
 
+def test_only_so_many_answers_find_places_at_a_time(
+    app: FastAPI,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    patches.send(Store(conn, accounts.person_scope(person(conn, "ana"))), artifact, 1, "Not needed.", HIDES)
+
+    with running(app) as url, httpx2.Client(base_url=url) as client:
+        for _ in range(patches.MOST_FINDING):
+            assert app.state.database.finding.acquire(blocking=False)
+        without = feedback_wait(client, secret, artifact)
+        app.state.database.finding.release()
+        given = feedback_wait(client, secret, artifact)
+
+    assert [[op["source"] for op in e["ops"]] for e in listed(without["edits"])] == [[None]]
+    assert [[op["source"]["text"] for op in e["ops"]] for e in listed(given["edits"])] == [["# R"]]
+
+
 def test_a_wait_s_answer_leaves_nothing_it_holds_to_read(
     app: FastAPI,
     agent: MakeAgent,
