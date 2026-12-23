@@ -16,6 +16,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from pydantic import TypeAdapter, ValidationError
 
 from louvre.core import accounts, inbox, patches, receipts
+from louvre.core import pending as pending_module
 from louvre.core.db import Connection, connect
 from louvre.core.edit_sources import MOST_DIFF
 from louvre.core.edits import MAX_NOTE, MOST_OPS, MOST_STYLED, Op, Ops, StyleProperty, TextOp, in_words
@@ -169,6 +170,23 @@ def test_pending_carries_a_patch_and_a_receipt_reads_seen(conn: Connection, sam:
     assert patch["thread_id"] == thread
     assert receipts.of(ana(conn), artifact)[thread]["seen_at"] is not None
     assert edits(pending(sam)) == []
+
+
+def test_pending_gives_a_patch_without_its_places_once_its_own_time_is_up(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    """What asks as a session starts does not wait long, and must not lose what was found while it did."""
+    patches.send(ana(conn), artifact, 1, "Tighter.", EDITS)
+
+    with mock.patch.object(pending_module, "FINDING_WITHIN", 0.0):
+        [patch] = edits(pending(sam))
+
+    assert (patch["note"], patch["diff"], patch["applied"]) == ("Tighter.", "", [])
+    assert [op["source"] for op in patch["ops"]] == [None] * len(EDITS)
+    [again] = edits(patches.read(sam, artifact))
+    assert again["ops"][0]["source"] is not None
 
 
 def test_a_patch_that_cannot_be_given_is_not_seen(conn: Connection, sam: Store, artifact: str) -> None:
