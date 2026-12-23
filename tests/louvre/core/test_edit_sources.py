@@ -2,8 +2,9 @@
 
 import subprocess
 import tempfile
-from collections.abc import Sequence
-from itertools import pairwise
+import time
+from collections.abc import Callable, Sequence
+from itertools import count, pairwise
 from pathlib import Path
 from typing import Final, Literal
 
@@ -15,7 +16,7 @@ from hypothesis import strategies as st
 
 from louvre.core.edit_sources import MOST_DIFF, MOST_QUOTED, Found, found, place_json
 from louvre.core.edits import HideOp, Op, Opening, Quote, ReorderOp, Target, TextOp
-from louvre.core.page_source import Page
+from louvre.core.page_source import MOST_OPEN, Budget, Page, TooMuchError
 
 #: The two types a page is written in.
 type PageType = Literal["text/html", "text/markdown"]
@@ -141,6 +142,46 @@ def test_a_copy_a_script_wrote_beside_an_element_is_not_taken_for_it() -> None:
     copy = target("Report Slow. Slow. Shard it.", "p", 0, "Slow.")
 
     assert found("text/html", page, [HideOp(op="hide", target=copy)]).places == [None]
+
+
+@pytest.mark.parametrize(
+    ("page", "tag", "index", "words", "after"),
+    [
+        # A browser gives a table a body its source leaves out, so May's is the browser's second and the source's first.
+        (
+            "<table><tr><th>Region</table>May<table><tbody><tr><td>us<td>0</table>June<table><tbody><tr><td>us<td>0</table>",
+            "tbody",
+            1,
+            "us 0",
+            "May",
+        ),
+        # And opens again, in the next paragraph, a `b` that was left open.
+        ("<p><b>Cost\n<p>us <b>0</b> requests, eu <b>0</b> requests", "b", 2, "0", "us"),
+    ],
+)
+def test_an_index_a_browser_s_own_elements_moved_is_held_to_the_text_either_side(
+    page: str,
+    tag: str,
+    index: int,
+    words: str,
+    after: str,
+) -> None:
+    text = visible_text("text/html", page)
+
+    [place] = found("text/html", page, [HideOp(op="hide", target=target(text, tag, index, words, after=after))]).places
+
+    assert place is not None
+    assert place.start == page.index(f"<{tag}>", page.index(after))
+
+
+def test_words_a_script_added_are_not_taken_for_the_source_s_only_ones() -> None:
+    page = '<p id="s">Cache slow.</p><script>more()</script>'
+    text = "Cache slow. Disk slow."
+    on = target(text, "p", 0, text, id="s")
+
+    at = found("text/html", page, [reworded(on, text, "slow.", "fast.", after="Disk")])
+
+    assert (at.applied, at.diff, sources(page, at)) == ([], "", ['<p id="s">Cache slow.</p>'])
 
 
 def test_the_diff_makes_the_text_ops_whose_words_no_tag_crosses() -> None:
@@ -332,6 +373,123 @@ def test_markdown_words_not_in_the_source_as_they_are_are_left_with_their_lines(
 
     assert (at.applied, at.diff) == ([], "")
     assert sources(NOTES, at) == ["The cache is *slow* under\nload, see [the run][run]."]
+
+
+TABLE: Final = "| before | after |\n|---|---|\n| *very* slow | very slow |\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "tag", "opening", "words"),
+    [
+        (TABLE, "td", "very slow", "very slow"),
+        (
+            'A *very* slow page, see [the log](x.md "very slow") now.\n',
+            "p",
+            "A very slow page, see the log now.",
+            "very slow",
+        ),
+        ("Set my\\_var here, see [docs](https://x/my_var).\n", "p", "Set my_var here, see docs.", "my_var"),
+        ("R&amp;D costs, see [plan](http://x/R&D).\n", "p", "R&D costs, see plan.", "R&D"),
+    ],
+)
+@pytest.mark.parametrize("to", ["", "fast"])
+def test_a_copy_of_markdown_words_elsewhere_in_their_lines_is_not_taken_for_them(
+    source: str,
+    tag: str,
+    opening: str,
+    words: str,
+    to: str,
+) -> None:
+    text = visible_text("text/markdown", source)
+
+    at = found("text/markdown", source, [reworded(target(text, tag, 0, opening), text, words, to)])
+
+    assert (at.applied, at.diff, sources(source, at)) == ([], "", [source.rstrip().rsplit("\n", 1)[-1]])
+
+
+def test_markdown_words_whose_copy_is_elsewhere_in_their_lines_are_still_found() -> None:
+    text = visible_text("text/markdown", TABLE)
+    on = target(text, "td", 1, "very slow", after="very slow")
+
+    at = found("text/markdown", TABLE, [reworded(on, text, "very slow", "", after="very slow")])
+
+    assert at.applied == [0]
+    assert "| *very* slow |  |" in patched(TABLE, at.diff, "page.md")
+
+
+def test_an_op_left_out_of_a_markdown_diff_leaves_the_rest_in_it() -> None:
+    source = f"{TABLE}\nThe cache is slow.\n\nShard [run] now.\n\n[run]: https://ci.test/slow\n"
+    text = visible_text("text/markdown", source)
+    ops = [
+        # Its place is another cell's.
+        reworded(target(text, "td", 0, "very slow"), text, "very slow", "fast"),
+        reworded(target(text, "p", 0, "The cache is slow."), text, "slow.", "fast."),
+        # Its place is its own, but the link goes by the word.
+        reworded(target(text, "p", 1, "Shard run now."), text, "run", "it"),
+        reworded(target(text, "p", 1, "Shard run now."), text, "now.", "*soon*."),
+    ]
+
+    at = found("text/markdown", source, ops)
+
+    assert at.applied == [1, 3]
+    assert patched(source, at.diff, "page.md") == source.replace("cache is slow.", "cache is fast.").replace(
+        "now.",
+        r"\*soon\*\.",
+    )
+
+
+@pytest.mark.parametrize("nested", ["<div>", "<span>", "<b><p>x</p>"])
+def test_a_page_nested_past_any_browser_s_depth_has_no_places(nested: str) -> None:
+    page = nested * (MOST_OPEN + 1) + "Slow."
+    text = visible_text("text/html", page)
+
+    with pytest.raises(TooMuchError):
+        Page(page)
+    assert found("text/html", page, [HideOp(op="hide", target=target(text, "div", 0, "Slow."))]).places == [None]
+
+
+def test_an_end_tag_with_nothing_to_end_costs_no_look_through_what_is_open() -> None:
+    """Told by the time each takes beside the other: with a look through all that is open, it was over 10 times."""
+    strays = "</i>" * 50_000
+
+    flat, deep = _seconds(lambda: Page(strays)), _seconds(lambda: Page("<span>" * MOST_OPEN + strays))
+
+    assert deep < 4 * flat
+
+
+def test_many_ops_on_a_page_of_like_elements_cost_little_more_than_one() -> None:
+    page = "<p>0" * 20_000
+    text = visible_text("text/html", page)
+    op = HideOp(op="hide", target=target(text, "p", 10_000, "0", after="0 " * 10_000))
+    unhurried = Budget(60)
+
+    one = _seconds(lambda: found("text/html", page, [op], unhurried))
+    fifty = _seconds(lambda: found("text/html", page, [op] * 50, unhurried))
+
+    assert fifty < 4 * one
+
+
+def _seconds(work: Callable[[], object]) -> float:
+    began = time.thread_time()
+    work()
+    return time.thread_time() - began
+
+
+@pytest.mark.parametrize(("content_type", "page"), [("text/html", "<p>Slow.</p>\n"), ("text/markdown", "Slow.\n")])
+def test_ops_past_the_budget_have_no_place_and_are_not_in_the_diff(content_type: PageType, page: str) -> None:
+    op = reworded(target("Slow.", "p", 0, "Slow."), "Slow.", "Slow.", "Fast.")
+
+    whole = found(content_type, page, [op], Budget(1_000, clock=count().__next__))
+    # A clock that tells one more second each time it is looked at.
+    cut = [found(content_type, page, [op], Budget(n, clock=count().__next__)) for n in range(20)]
+
+    assert whole.applied == [0]
+    assert (cut[0].places, cut[0].diff) == ([None], "")
+    assert cut[-1] == whole
+    for at in cut:
+        assert patched(page, at.diff, "page.html" if content_type == "text/html" else "page.md") == (
+            page.replace("Slow", "Fast") if at.applied else page
+        )
 
 
 #: What parts two words of a generated page, as its source writes it, all one space to a reader, and what crosses a tag.
@@ -559,7 +717,8 @@ def test_every_element_markdown_renders_with_words_has_its_lines(source: str) ->
     for element in page.elements:
         words = collapse(page.raw[element.raw : element.raw_end])
         if words:
-            quote = {"exact": words[:160], "prefix": "", "suffix": ""}
+            before, after = collapse(page.raw[: element.raw]), collapse(page.raw[element.raw :])[len(words[:160]) :]
+            quote = {"exact": words[:160], "prefix": before[-CONTEXT:], "suffix": after[:CONTEXT]}
             on = {"tag": element.tag, "index": seen.get(element.tag, 0), "id": "", "classes": (), "label": None}
             ops.append(HideOp(op="hide", target=Target.model_validate({**on, "quote": quote})))
         seen[element.tag] = seen.get(element.tag, 0) + 1

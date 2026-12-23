@@ -6,24 +6,38 @@ place of each element and of each run of text between tags, so that words quoted
 its words, lead back to the source (louvre.core.edit_sources).
 
 Its elements are those a browser makes of the markup, near enough: an end tag HTML lets a page leave out is supplied,
-and what a browser makes of a page with its tags crossed is not worked out. Whoever asks for an element's place checks
-its words, so a difference finds nothing rather than the wrong thing.
+and what a browser makes of a page with its tags crossed, or adds to one, as a `tbody`, is not worked out. So neither an
+element's index nor its words are enough to find it, nor a passage's words: the text either side has to agree too, and
+a difference finds nothing rather than the wrong thing. An `id` that no other element has is enough for an element.
+
+A page is anyone's, and may be made to be slow to read. One nested past `MOST_OPEN` is not read, and reading and finding
+take only what time a `Budget` allows.
 """
 
 import html
 import re
+import time
 from bisect import bisect_right
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from html.parser import HTMLParser
 from typing import Final, Literal, override
 
 from canopy_artifacts.contract.text import Anchor, collapse, visible_text
 
-from louvre.core.edits import MAX_LABEL, MAX_OPENING, Opening, Quote, Target
+from louvre.core.edits import MAX_LABEL, MAX_OPENING, Quote, Target
 from louvre.core.source_diff import Change, Place, line_starts
 
+#: The most elements open at once in a page that is read. A browser nests no deeper.
+MOST_OPEN: Final = 512
+#: The most seconds of work one answer puts into finding places: a page near the content limit is read in half of it.
+MOST_SECONDS: Final = 3.0
+#: How many tags and texts are read between looks at the budget.
+_BETWEEN_LOOKS: Final = 256
+#: How many of an element's first characters `Page` looks it up by: fewer than any words cut short have.
+_LOOKED_UP: Final = 16
 #: The most times a passage's words may be in an element, and still be told apart.
 _MOST_ALIKE: Final = 10_000
 #: The most characters of a run of text a change is tried in: a try reads all of it.
@@ -119,6 +133,30 @@ _IMPLIED: Final[Mapping[str, tuple[frozenset[str], frozenset[str]]]] = {
 #: A character reference, as `html.unescape` reads one.
 _REFERENCE: Final = re.compile(r"&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)")
 _WORD: Final = re.compile(r"\S+")
+
+
+class TooMuchError(Exception):
+    """A page is nested too deep, or takes too long, to be read for its places."""
+
+
+class Budget:
+    """The work one answer may put into finding places, in seconds of its own thread's processor time.
+
+    It is looked at between steps, so what is under way when it runs out is finished.
+    """
+
+    def __init__(self, seconds: float = MOST_SECONDS, clock: Callable[[], float] = time.thread_time) -> None:
+        """Allow `seconds` from now, as `clock` tells them."""
+        self._clock = clock
+        self._until = clock() + seconds
+
+    def spent(self) -> bool:
+        """Look whether it has run out.
+
+        Returns:
+            Whether it has.
+        """
+        return self._clock() >= self._until
 
 
 @dataclass
@@ -226,10 +264,14 @@ class Page:
     whitespace is one space, as the page's own text nodes hold it; every span here is of `raw` but where it says `text`.
     """
 
-    def __init__(self, content: str) -> None:
-        """Read `content`."""
+    def __init__(self, content: str, budget: Budget | None = None) -> None:
+        """Read `content`, within `budget`.
+
+        Raises:
+            TooMuchError: It is nested past `MOST_OPEN`, or the budget ran out.
+        """
         reader = _Reader(content)
-        reader.read()
+        reader.read(budget)
         self.elements = reader.elements
         self.raw = "".join(reader.parts)
         self._runs = reader.runs
@@ -256,48 +298,40 @@ class Page:
             It, or None where that is in doubt.
         """
         named = self._by_tag.get(target.tag, [])
-        agreeing = [e for e in named if self._agrees(e, target)]
-        beside = [e for e in agreeing if self._beside(e, target.quote) == (True, True)]
         by_index = named[target.index] if target.index < len(named) else None
-        if by_index is not None and by_index.id == target.id and any(e is by_index for e in agreeing):
-            # Only a script moves an index from the source's: without one, the element there with the words is it.
-            if not self._scripted:
-                return by_index
-            if len(beside) == 1 and beside[0] is by_index:
-                return by_index
+        there = by_index is not None and by_index.id == target.id and self._is(by_index, target)
+        # A script moves an index from the source's, so with one the element there has to be the only one like it.
+        if there and not self._scripted:
+            return by_index
+        only = self._only(target)
+        if there and only is not None:
+            return only
         if target.id:
-            of_id = [e for e in self.elements if e.id == target.id]
+            of_id = self._by_id.get(target.id, [])
             if len(of_id) == 1 and of_id[0].tag == target.tag:
                 return of_id[0]
-        # Words on one side are not enough, though they are the source's only ones: a script may have written a copy
-        # of the element beside it, and the copy be the one meant.
-        return beside[0] if len(beside) == 1 else None
+        return only
 
     def words(self, element: Element, quote: Quote) -> tuple[int, int] | None:
         """Find the words a text op replaced, in its element.
 
         Returns:
-            Their span of the raw text, or None where they are not there, or which they are is in doubt.
+            Their span of the raw text, or None where they are not there with the text either side that the op quotes,
+            though the source has them once: a script may have written the ones meant. None too where two copies do.
         """
         anchor = Anchor.of(quote.exact, quote.prefix, quote.suffix)
         start, end = self._text_span(element)
         beside: list[int] = []
-        whole: list[int] = []
         at = self.text.find(anchor.exact, start, end) if anchor.exact else -1
         seen = 0
         while at != -1:
             seen += 1
             if seen > _MOST_ALIKE:
                 return None
-            if self._sides(at, at + len(anchor.exact), anchor) == (True, True):
+            if self._sides(at, at + len(anchor.exact), anchor):
                 beside.append(at)
-            if self._stands_alone(at, at + len(anchor.exact)):
-                whole.append(at)
             at = self.text.find(anchor.exact, at + 1, end)
-        candidates = beside or whole
-        if len(candidates) != 1:
-            return None
-        return self.raw_span(candidates[0], candidates[0] + len(anchor.exact))
+        return self.raw_span(beside[0], beside[0] + len(anchor.exact)) if len(beside) == 1 else None
 
     def raw_span(self, start: int, end: int) -> tuple[int, int]:
         """Find a span of the text, which starts and ends in words, in the raw text.
@@ -317,6 +351,55 @@ class Page:
         if k < 0 or not (self._runs[k].raw <= start and end <= self._runs[k].raw_end):
             return None
         return self._runs[k] if self._runs[k].pieces and self._runs[k].whole(start, end) else None
+
+    def _is(self, element: Element, target: Target) -> bool:
+        """Hold an element of the target's tag to its opening words, and the text either side of them.
+
+        Words on one side are not enough, though they are the source's only ones: a script may have written a copy of
+        the element beside it, and the copy be the one meant.
+
+        Returns:
+            Whether they agree.
+        """
+        if not self._agrees(element, target):
+            return False
+        if target.quote is None:
+            return True
+        start, _ = self._text_span(element)
+        anchor = Anchor.of(target.quote.exact, target.quote.prefix, target.quote.suffix)
+        return self._sides(start, start + len(anchor.exact), anchor)
+
+    def _only(self, target: Target) -> Element | None:
+        """Look for the one element a target's words name.
+
+        Returns:
+            It, or None where there is none, or more than one.
+        """
+        only: Element | None = None
+        words = "" if target.quote is None else collapse(target.quote.exact)
+        for element in self._by_words.get((target.tag, _first(words)), []):
+            if self._is(element, target):
+                if only is not None:
+                    return None
+                only = element
+        return only
+
+    @cached_property
+    def _by_words(self) -> Mapping[tuple[str, str], Sequence[Element]]:
+        """Each tag's elements, by the first word each opens with, cut at `_LOOKED_UP`."""
+        by_words: dict[tuple[str, str], list[Element]] = {}
+        for element in self.elements:
+            start, end = self._text_span(element)
+            words = self.text[start : min(end, start + _LOOKED_UP)]
+            by_words.setdefault((element.tag, _first(words)), []).append(element)
+        return by_words
+
+    @cached_property
+    def _by_id(self) -> Mapping[str, Sequence[Element]]:
+        by_id: dict[str, list[Element]] = {}
+        for element in self.elements:
+            by_id.setdefault(element.id, []).append(element)
+        return by_id
 
     def _agrees(self, element: Element, target: Target) -> bool:
         """Hold an element of the target's tag to its words, or for one with none, to its label.
@@ -339,29 +422,12 @@ class Page:
         # Opening words cut short may end in a word; a cell's `1` is not the `100` of another.
         return past == end or self.text[past] == " " or len(words) >= MAX_OPENING // 2
 
-    def _beside(self, element: Element, quote: Opening | None) -> tuple[bool, bool]:
-        """Hold the text either side of an element's opening words to what a target quotes of it.
-
-        Returns:
-            Whether that before it is the target's, and that after it; both, for one with no words.
-        """
-        if quote is None:
-            return True, True
-        start, _ = self._text_span(element)
-        anchor = Anchor.of(quote.exact, quote.prefix, quote.suffix)
-        return self._sides(start, start + len(anchor.exact), anchor)
-
-    def _sides(self, start: int, end: int, anchor: Anchor) -> tuple[bool, bool]:
+    def _sides(self, start: int, end: int, anchor: Anchor) -> bool:
         before = self.text[max(0, start - len(anchor.prefix) - 1) : start].rstrip()
         after = self.text[end : end + len(anchor.suffix) + 1].lstrip()
-        return (
-            before.endswith(anchor.prefix) if anchor.prefix else start == 0,
-            after.startswith(anchor.suffix) if anchor.suffix else end >= len(self.text),
+        return (before.endswith(anchor.prefix) if anchor.prefix else start == 0) and (
+            after.startswith(anchor.suffix) if anchor.suffix else end >= len(self.text)
         )
-
-    def _stands_alone(self, start: int, end: int) -> bool:
-        before, after = self.text[max(0, start - 1) : start], self.text[end : end + 1]
-        return not (before.isalnum() or after.isalnum())
 
     def _text_span(self, element: Element) -> tuple[int, int]:
         """Find an element's words in the text.
@@ -386,6 +452,10 @@ class Page:
     def _raw_at(self, at: int) -> int:
         word = bisect_right(self._starts, at) - 1
         return self._words[word] + at - self._starts[word]
+
+
+def _first(words: str) -> str:
+    return words[:_LOOKED_UP].split(" ", 1)[0]
 
 
 @dataclass(frozen=True)
@@ -418,14 +488,22 @@ class _Reader(HTMLParser):
         self._met: list[tuple[int, _Tag | str | None]] = []
         self._raw = 0
         self._open: list[Element] = []
+        #: How many of each tag are open, so that an end with nothing to end costs no look through them.
+        self._tags: Counter[str] = Counter()
         self._hidden = 0
 
-    def read(self) -> None:
-        """Read the page: its elements, its text, and the runs of it."""
+    def read(self, budget: Budget | None) -> None:
+        """Read the page, within `budget`: its elements, its text, and the runs of it.
+
+        Raises:
+            TooMuchError: It is nested past `MOST_OPEN`, or the budget ran out.
+        """
         self.feed(self._content)
         self.close()
         starts = [*(at for at, _ in self._met), len(self._content)]
-        for (at, met), end in zip(self._met, starts[1:], strict=True):
+        for n, ((at, met), end) in enumerate(zip(self._met, starts[1:], strict=True)):
+            if len(self._open) > MOST_OPEN or (budget is not None and n % _BETWEEN_LOOKS == 0 and budget.spent()):
+                raise TooMuchError
             match met:
                 case str(shown):
                     if not self._hidden:
@@ -495,10 +573,11 @@ class _Reader(HTMLParser):
         labels = tuple(attrs[name] for name in ("alt", "aria-label", "title") if attrs.get(name, "").strip())
         element = Element(tag.name, attrs.get("id", ""), labels, at, end, self._raw, self._raw)
         self.elements.append(element)
-        if tag.closed and (kind == "hidden" or any(e.tag in _FOREIGN for e in self._open)):
+        if tag.closed and (kind == "hidden" or self._any_open(_FOREIGN)):
             return
         if tag.name not in _VOID:
             self._open.append(element)
+            self._tags[element.tag] += 1
             self._hidden = int(kind == "hidden")
 
     def _end(self, name: str, at: int, end: int) -> None:
@@ -510,8 +589,8 @@ class _Reader(HTMLParser):
                 if kind == "block":
                     self._space()
                 return
-        opened = next((k for k in reversed(range(len(self._open))) if self._open[k].tag == name), None)
-        if opened is not None:
+        if self._tags[name]:
+            opened = next(k for k in reversed(range(len(self._open))) if self._open[k].tag == name)
             within = self._open[opened + 1 :]
             if kind == "inline" and any(_kind(e.tag) == "block" for e in within):
                 # A block outlives a phrase that ends inside it.
@@ -532,6 +611,8 @@ class _Reader(HTMLParser):
             self._end_open(frozenset({"p"}), _P_WITHIN, at)
 
     def _end_open(self, ended: frozenset[str], within: frozenset[str], at: int) -> None:
+        if not self._any_open(ended):
+            return
         first = len(self._open)
         for k in reversed(range(len(self._open))):
             if self._open[k].tag in within:
@@ -542,11 +623,15 @@ class _Reader(HTMLParser):
             self._close(element, at, implied=True)
         del self._open[first:]
 
+    def _any_open(self, tags: Iterable[str]) -> bool:
+        return any(self._tags[tag] for tag in tags)
+
     def _close(self, element: Element, end: int, *, implied: bool = False) -> None:
         while implied and end > element.start and self._content[end - 1].isspace():
             end -= 1
         element.end = end
         element.raw_end = self._raw
+        self._tags[element.tag] -= 1
 
     def _space(self) -> None:
         self.parts.append(" ")

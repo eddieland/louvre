@@ -59,6 +59,8 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
         ).fetchone()
     found_threads = [_thread(t, comments) for t in threads]
     found_decisions = [_decision(d, answers) for d in decisions]
+    # Before they are marked seen: were this to fail, they would read Seen and no agent have them.
+    edits = patches.carried(store, [str(t["thread_id"]) for t in threads])
     # Seen up to what was read, not now: a comment or answer written since this read is still to find.
     receipts.saw(store, *_newest(threads, "thread_id", "person_at"))
     receipts.saw_answers(store, *_newest(decisions, "decision_id", "answered_at"))
@@ -66,7 +68,7 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
     return {
         "threads": found_threads,
         "decisions": found_decisions,
-        "edits": patches.carried(store, [str(t["thread_id"]) for t in threads]),
+        "edits": edits,
         "more": {"threads": _more(threads), "decisions": _more(decisions)},
         "since": int(str(cursors["since"])),
         "decisions_since": int(str(cursors["decisions_since"])),
