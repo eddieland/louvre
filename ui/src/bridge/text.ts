@@ -27,12 +27,14 @@ export interface PageText {
     range: (start: number, end: number) => Range | null
     /** The span of the text a Range of the page covers, or null when it covers none. */
     span: (range: Range) => { start: number; end: number } | null
+    /** The span of the text an element of the page covered as it was read, or null when it covered none. */
+    within: (element: Element) => { start: number; end: number } | null
 }
 
 /** Elements whose contents a page does not show. */
 const HIDDEN = new Set(['script', 'style', 'template', 'title', 'noscript'])
 /** Elements that sit inside a line of text, so their tags part no words: canopy_artifacts.contract.text's _INLINE. */
-const INLINE = new Set([
+export const INLINE: ReadonlySet<string> = new Set([
     'a',
     'abbr',
     'b',
@@ -75,6 +77,7 @@ interface Run {
  */
 export function readText(root: Node, skip: (element: Element) => boolean = () => false): PageText {
     const runs: Run[] = []
+    const elements = new WeakMap<Element, { start: number; end: number }>()
     let raw = ''
     const space = () => {
         runs.push({ at: raw.length, node: null })
@@ -96,7 +99,9 @@ export function readText(root: Node, skip: (element: Element) => boolean = () =>
                 if (block) {
                     space()
                 }
+                const start = raw.length
                 walk(element)
+                elements.set(element, { start, end: raw.length })
                 if (block) {
                     space()
                 }
@@ -163,6 +168,19 @@ export function readText(root: Node, skip: (element: Element) => boolean = () =>
         return null
     }
 
+    // The text between two raw positions, without the spaces at its ends.
+    const trimmed = (start: number, end: number): { start: number; end: number } | null => {
+        let from = textOf[start] ?? text.length
+        let to = textOf[end] ?? text.length
+        while (from < to && text.charAt(from) === ' ') {
+            from++
+        }
+        while (to > from && text.charAt(to - 1) === ' ') {
+            to--
+        }
+        return to > from ? { start: from, end: to } : null
+    }
+
     return {
         text,
         range(start, end) {
@@ -184,18 +202,11 @@ export function readText(root: Node, skip: (element: Element) => boolean = () =>
         span(range) {
             const start = rawPosition(runs, range.startContainer, range.startOffset, false)
             const end = rawPosition(runs, range.endContainer, range.endOffset, true)
-            if (start === null || end === null) {
-                return null
-            }
-            let from = textOf[start] ?? text.length
-            let to = textOf[end] ?? text.length
-            while (from < to && text.charAt(from) === ' ') {
-                from++
-            }
-            while (to > from && text.charAt(to - 1) === ' ') {
-                to--
-            }
-            return to > from ? { start: from, end: to } : null
+            return start === null || end === null ? null : trimmed(start, end)
+        },
+        within(element) {
+            const span = elements.get(element)
+            return span ? trimmed(span.start, span.end) : null
         },
     }
 }

@@ -17,12 +17,15 @@
 // It also passes on what the page's own scripts threw, and the loads the page's policy refused, which a line before
 // them kept (louvre.web.app.WATCH), so Louvre can tell the page's agent (louvre.core.page_errors). The page's scripts
 // could report the same themselves: it is the page's word about itself, and no more.
+//
+// In edit mode (./editing) the reader changes the page itself, and what the page's clicks and keys do is the editor's.
 
 import { CHANNEL, KEYS, mapPlaceOf, pageErrorOf } from './protocol'
 import type { Colors, FromBridge, MapChange, MapPlace, Mark, Place, Selected, ToBridge } from './protocol'
 import { CONTROLS, ELEMENTS, labelOf, wordsOf } from './elements'
+import { editingOf } from './editing'
 import { locate, quote, readText } from './text'
-import type { PageText } from './text'
+import type { Anchor, PageText } from './text'
 
 /** The most characters of a passage, as the server's MAX_EXACT. */
 const MAX_EXACT = 4000
@@ -136,6 +139,8 @@ function start(): void {
     }
     seen.louvreReport = reportError
     const doc = document
+    // Before Louvre's own elements are on the page: it names the page's by where they were as it was loaded.
+    const editing = editingOf({ doc, send, moved: () => refresh(false) })
     const sheet = doc.createElement('style')
     sheet.dataset['louvre'] = ''
     const numbers = doc.createElement('div')
@@ -159,14 +164,18 @@ function start(): void {
     let spots: Spots | null = null
     let picked = false
 
+    const passage = (anchor: Anchor): Range | null => {
+        const at = locate(read.text, anchor)
+        return at === null ? null : read.range(at, at + anchor.exact.length)
+    }
+
     const locateAll = () => {
         ranges = new Map()
         for (const mark of marks) {
             if (mark.place || mark.change) {
                 continue
             }
-            const at = locate(read.text, mark.anchor)
-            const range = at === null ? null : read.range(at, at + mark.anchor.exact.length)
+            const range = editing.place(mark.anchor) ?? passage(mark.anchor)
             if (range) {
                 ranges.set(mark.id, range)
             }
@@ -175,13 +184,17 @@ function start(): void {
 
     const paint = () => {
         if (colors) {
-            sheet.textContent =
+            const css =
                 `::highlight(louvre-rest){background-color:${colors.rest}}` +
                 `::highlight(louvre-strong){background-color:${colors.strong}}` +
                 `::highlight(louvre-resolved){background-color:${colors.resolved}}` +
                 `::highlight(louvre-change){background-color:${colors.change}}` +
                 `::highlight(louvre-change-strong){background-color:${colors.changeStrong}}` +
                 'html[data-louvre-pointer],html[data-louvre-pointer] *{cursor:pointer!important}'
+            // Written only when it changes: the browser styles the whole page again for it, on every key typed.
+            if (sheet.textContent !== css) {
+                sheet.textContent = css
+            }
         }
         const rest: Range[] = []
         const strong: Range[] = []
@@ -302,11 +315,16 @@ function start(): void {
             pending = 0
             if (reread) {
                 reread = false
-                read = readText(doc.documentElement, own)
+                editing.settle()
+                // While the reader types, the marks follow the words as published, and nothing reads the page's anew.
+                if (!editing.typing()) {
+                    read = readText(doc.documentElement, own)
+                }
                 locateAll()
             }
             paint()
             report()
+            editing.draw()
         })
     }
 
@@ -342,6 +360,10 @@ function start(): void {
         }
         if (message.type === 'show') {
             doc.dispatchEvent(new CustomEvent('louvre:show', { detail: { id: message.id } }))
+            return
+        }
+        if (message.type !== 'marks') {
+            editing.hear(message)
             return
         }
         marks = message.marks
@@ -523,6 +545,7 @@ function start(): void {
     }
     new MutationObserver((records) => {
         if (records.some((r) => !(r.target instanceof Element && own(r.target)) && !numbers.contains(r.target))) {
+            editing.touched()
             refresh(true)
         }
     }).observe(doc.documentElement, { childList: true, characterData: true, subtree: true })
