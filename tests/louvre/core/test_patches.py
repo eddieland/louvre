@@ -22,7 +22,7 @@ from louvre.core.patches import MOST_OPS_SHOWN, MOST_SHOWN
 from louvre.core.pending import pending
 from louvre.core.purge import purge
 from louvre.core.store import Store
-from louvre.core.wait import Waiting
+from louvre.core.wait import Wait
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: The page people edit.
@@ -85,6 +85,17 @@ def edits(found: Mapping[str, object]) -> list[dict[str, Any]]:
     return listed
 
 
+def waited(store: Store, artifact: str) -> Mapping[str, object]:
+    """Wait on an artifact whose feedback is there already.
+
+    Returns:
+        What the wait's first look answered.
+    """
+    found = Wait(artifact_id=artifact).look(store)
+    assert found is not None
+    return found
+
+
 def test_a_patch_opens_a_thread_whose_comment_says_it_in_words(conn: Connection, sam: Store, artifact: str) -> None:
     thread = patches.send(ana(conn), artifact, 1, " Tighter. ", EDITS)
 
@@ -112,7 +123,7 @@ def test_a_waiting_agent_gets_the_patch_with_each_op_s_place_and_a_diff_that_app
 ) -> None:
     thread = patches.send(ana(conn), artifact, 1, "Tighter.", EDITS)
 
-    [patch] = edits(Waiting(sam).wait(artifact_id=artifact))
+    [patch] = edits(waited(sam, artifact))
 
     assert (patch["thread_id"], patch["artifact_id"], patch["version"]) == (thread, artifact, 1)
     assert (patch["note"], patch["author"]["display_name"], patch["more"]) == ("Tighter.", "Ana Lima", 0)
@@ -184,7 +195,7 @@ def test_a_resolved_thread_s_patch_is_read_only_by_its_thread(conn: Connection, 
     thread = patches.send(ana(conn), artifact, 1, "", EDITS)
     ana(conn).resolve(thread, resolved=True)
 
-    assert edits(Waiting(sam).wait(artifact_id=artifact)) == []
+    assert edits(waited(sam, artifact)) == []
     assert edits(patches.read(sam, artifact)) == []
     assert [e["thread_id"] for e in edits(patches.read(sam, artifact, thread))] == [thread]
 
