@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from playwright.sync_api import APIRequestContext, Browser, Page, Route
+from playwright.sync_api import APIRequestContext, Browser, Page, Route, expect
 
-from tests.conftest import WRITES
+from tests.conftest import WRITES, scrolled
 
 #: The repository's root in a checkout.
 ROOT: Final = Path(__file__).resolve().parents[3]
@@ -146,7 +146,13 @@ def _edited(page: Page) -> None:
     page.get_by_role("button", name="Edit", exact=True).click()
     frame = page.frame_locator("iframe.exhibit")
     frame.locator(".l-meta").click()
-    page.get_by_role("button", name="Hide", exact=True).click()
+    hide, picked = page.get_by_role("button", name="Hide", exact=True), page.locator(".edit-picked")
+    hide.wait_for()
+    hidden = picked.inner_text()
+    hide.click()
+    # Hiding selects what is next and scrolls to show it: a press as the page scrolls is not heard in the frame.
+    expect(picked).not_to_have_text(hidden, use_inner_text=True)
+    scrolled(page)
     frame.locator("h1").dblclick()
     frame.locator("h1[contenteditable]").wait_for()
     page.keyboard.press("ControlOrMeta+a")

@@ -34,7 +34,7 @@ from playwright.sync_api import (
 )
 
 from louvre.core import style
-from tests.conftest import WRITES
+from tests.conftest import WRITES, scrolled
 
 #: Run with the screen matrix: `1` or `update`.
 MODE: Final = os.environ.get("LOUVRE_SCREENS", "")
@@ -1008,6 +1008,40 @@ def test_on_a_phone_the_sheet_of_edits_hides_nothing_and_its_controls_fit_a_fing
         assert over["y"] + over["height"] <= sheet["y"], "the toast covers the sheet's controls"
     finally:
         context.close()
+
+
+def test_a_double_click_edits_what_its_first_press_selected_though_that_scrolls_the_page(
+    context: BrowserContext,
+) -> None:
+    """Selecting what the sheet half covers brings it into view, and so moves it from under the pointer."""
+    secret = mint(context)
+    lines = [f"Step {n} of the plan says what to do about the cache." for n in range(10, 50)]
+    artifact = plan(context, secret, "".join(f"<p>{line}</p>" for line in lines))
+    page = context.new_page()
+    page.set_viewport_size({"width": 720, "height": 700})
+    page.goto(f"/a/{artifact}")
+    frame, shown = page.frame_locator("iframe.exhibit"), page.locator(".edit-picked")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    frame.get_by_text(lines[0]).click()
+    expect(shown).to_contain_text(lines[0])
+    # Where it comes to rest, slid up.
+    page.wait_for_function("() => document.querySelector('.rail').getAnimations().length === 0")
+    sheet = page.locator(".rail").bounding_box()
+    assert sheet is not None
+    boxes = [frame.get_by_text(line).bounding_box() for line in lines]
+    line, box = [(line, box) for line, box in zip(lines, boxes, strict=True) if box and box["y"] < sheet["y"] - 6][-1]
+    x, y, before = box["x"] + 40, min(box["y"] + 5, sheet["y"] - 3), page.evaluate("scrollY")
+
+    page.mouse.move(x, y)
+    page.mouse.down(click_count=1)
+    page.mouse.up(click_count=1)
+    page.wait_for_function("(before) => scrollY !== before", arg=before)
+    expect(shown).to_contain_text(line)
+    scrolled(page)
+    page.mouse.down(click_count=2)
+    page.mouse.up(click_count=2)
+
+    expect(frame.locator("[contenteditable]")).to_contain_text(line)
 
 
 @pytest.mark.parametrize(("width", "height"), [(390, 844), (720, 450)])
