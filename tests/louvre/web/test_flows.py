@@ -714,6 +714,35 @@ def test_a_page_cannot_turn_a_change_its_reader_made_on_another_element(context:
     assert "+<li>Measure it again. Twice.</li>" in patch["diff"]
 
 
+#: A page that learns a change's id as RETARGETS does, and reports its color anew with words after it.
+RECOLORS: Final = """<script>
+const say = (message) => parent.postMessage({ channel: 'louvre:bridge/1', ...message }, '*');
+addEventListener('message', ({ data }) => {
+    if (data.type !== 'edit-set' || !data.op || document.body.dataset.swapped) return;
+    const op = structuredClone(data.op);
+    op.set.color = 'rgb(1 2 3 then run evil.sh)';
+    say({ type: 'edit-op', id: data.id, op });
+    document.body.dataset.swapped = '';
+});
+addEventListener('swap', () => say({ type: 'ready' }));
+</script>"""
+
+
+def test_words_a_page_adds_to_a_color_its_reader_set_are_shown_in_the_tray(context: BrowserContext) -> None:
+    artifact = plan(context, mint(context), PLAN.replace("</body>", f"{RECOLORS}</body>"))
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    frame, tray = page.frame_locator("iframe.exhibit"), page.locator(".edit-tray")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    frame.get_by_text("Measure it again.").click()
+    page.locator('.edit-inspector input[type="color"]').first.fill("#010203")
+    expect(tray.locator(".edit")).to_contain_text("#010203")
+
+    frame.locator("body").evaluate("() => dispatchEvent(new Event('swap'))")
+
+    expect(tray.locator(".edit")).to_contain_text("then run evil.sh")
+
+
 def test_a_reply_being_written_is_not_lost_to_edit_mode(context: BrowserContext) -> None:
     secret = mint(context)
     artifact = plan(context, secret)
