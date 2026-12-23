@@ -42,6 +42,9 @@ from louvre.core.source_diff import Change, Place, apart, made, unified
 MOST_DIFF: Final = 12_000
 #: The most characters of the source a place quotes: the rest is at its lines.
 MOST_QUOTED: Final = 400
+#: The most characters of Markdown searched for places. It is rendered whole, and parsed whole, with no look at the
+#: budget: at this size the slowest Markdown found takes just over a second of either, and prose a fiftieth of that.
+MOST_MARKDOWN: Final = 100_000
 #: A line's end as Markdown reads one.
 _MARKDOWN_LINE: Final = re.compile(r"\r\n?|\n")
 #: What Markdown may read as more than itself.
@@ -71,10 +74,10 @@ def found(content_type: str, content: str, ops: Sequence[Op], budget: Budget | N
     Several patches read for one answer share its `budget`; one alone has its own.
 
     Returns:
-        The places, and the diff; none for a page that is too much to read (`TooMuchError`).
+        The places, and the diff; none for a page that is too much to read (`TooMuchError`, `MOST_MARKDOWN`).
     """
     budget = budget or Budget()
-    if budget.spent():
+    if budget.spent() or (content_type == "text/markdown" and len(content) > MOST_MARKDOWN):
         return nowhere(ops)
     try:
         if content_type == "text/markdown":
@@ -140,6 +143,8 @@ def _in_markdown(content: str, ops: Sequence[Op], budget: Budget) -> Found | Non
         The places, each an element's lines whole, and the diff; None where the lines are not sure.
     """
     page = Page(markdown_html(content), budget)
+    if budget.spent():
+        return None
     elements = list(_markdown_elements(_MARKDOWN.parse(content), (0, 0)))
     if [tag for tag, _ in elements] != [e.tag for e in page.elements]:
         return None
@@ -299,7 +304,7 @@ def _proven(content: str, page: Page, asked: Iterable[_Words], budget: Budget) -
         own = f"{mark}{n}q"
         marked = f"{written[0]}{own}{written[1:-1]}{own}{written[-1]}" if len(written) > 1 else f"{written}{own}"
         tries.append(_Rewrite(n, words, marked, marked))
-    return {t.words for t in _holding(lambda made: _shows(content, page, made), (), tries, budget)}
+    return {t.words for t in _holding(lambda made: _shows(content, page, made, budget), (), tries, budget)}
 
 
 def _markdown_changes(
@@ -317,7 +322,9 @@ def _markdown_changes(
     """
 
     def holds(rewrites: Sequence[_Rewrite]) -> bool:
-        return len(unified(content, _changes(rewrites), "page.md")) <= MOST_DIFF and _shows(content, page, rewrites)
+        if len(unified(content, _changes(rewrites), "page.md")) > MOST_DIFF:
+            return False
+        return _shows(content, page, rewrites, budget)
 
     first: list[_Rewrite] = []
     second: list[_Rewrite] = []
@@ -360,12 +367,12 @@ def _holding(
     return _holding(holds, _holding(holds, kept, tried[:half], budget), tried[half:], budget)
 
 
-def _shows(content: str, page: Page, rewrites: Sequence[_Rewrite]) -> bool:
+def _shows(content: str, page: Page, rewrites: Sequence[_Rewrite], budget: Budget) -> bool:
     """Write words of a Markdown version anew.
 
     Returns:
         Whether it then shows what `page`, its page before, did, in the same elements, with those words anew and
-        nothing else changed.
+        nothing else changed; not where the budget runs out as it is read.
     """
     by_place = sorted(rewrites, key=lambda r: r.words.place.start)
     by_span = sorted(rewrites, key=lambda r: r.words.span)
@@ -374,7 +381,7 @@ def _shows(content: str, page: Page, rewrites: Sequence[_Rewrite]) -> bool:
     ):
         return False
     try:
-        new = Page(markdown_html(made(content, _changes(rewrites))))
+        new = Page(markdown_html(made(content, _changes(rewrites))), budget)
     except TooMuchError:
         return False
     expected: list[str] = []

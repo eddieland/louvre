@@ -275,8 +275,8 @@ class Page:
         Raises:
             TooMuchError: It is nested past `MOST_OPEN`, or the budget ran out.
         """
-        reader = _Reader(content)
-        reader.read(budget)
+        reader = _Reader(content, budget)
+        reader.read()
         self.elements = reader.elements
         self.raw = "".join(reader.parts)
         self._runs = reader.runs
@@ -480,25 +480,29 @@ class _Reader(HTMLParser):
     next one starts. So it is read whole first, and gone through after.
     """
 
-    def __init__(self, content: str) -> None:
-        """Read `content`, on `read`."""
+    def __init__(self, content: str, budget: Budget | None) -> None:
+        """Read `content`, on `read`, within `budget`."""
         super().__init__(convert_charrefs=True)
         self.elements: list[Element] = []
         #: The page's text, in the pieces its text and its tags add.
         self.parts: list[str] = []
         self.runs: list[Run] = []
         self._content = content
+        self._budget = budget
+        self._steps = 0
         self._lines = line_starts(content)
-        #: What was met, and where: a tag, the text the parser read, or None for what shows nothing, as a comment.
-        self._met: list[tuple[int, _Tag | str | None]] = []
+        #: What was met, and where: a tag, the pieces of text the parser read, or None for what shows nothing, as a
+        #: comment. A bare `<` parts a run of text in the parser's eyes, and not in a reader's.
+        self._met: list[tuple[int, _Tag | list[str] | None]] = []
         self._raw = 0
         self._open: list[Element] = []
         #: How many of each tag are open, so that an end with nothing to end costs no look through them.
         self._tags: Counter[str] = Counter()
         self._hidden = 0
+        self._trim = 0, 0
 
-    def read(self, budget: Budget | None) -> None:
-        """Read the page, within `budget`: its elements, its text, and the runs of it.
+    def read(self) -> None:
+        """Read the page: its elements, its text, and the runs of it.
 
         Raises:
             TooMuchError: It is nested past `MOST_OPEN`, or the budget ran out.
@@ -506,13 +510,14 @@ class _Reader(HTMLParser):
         self.feed(self._content)
         self.close()
         starts = [*(at for at, _ in self._met), len(self._content)]
-        for n, ((at, met), end) in enumerate(zip(self._met, starts[1:], strict=True)):
-            if len(self._open) > MOST_OPEN or (budget is not None and n % _BETWEEN_LOOKS == 0 and budget.spent()):
+        for (at, met), end in zip(self._met, starts[1:], strict=True):
+            self._step()
+            if len(self._open) > MOST_OPEN:
                 raise TooMuchError
             match met:
-                case str(shown):
+                case list():
                     if not self._hidden:
-                        self._text(shown, at, end)
+                        self._text("".join(met), at, end)
                 case _Tag(ends=True):
                     self._end(met.name, at, end)
                 case _Tag():
@@ -536,12 +541,11 @@ class _Reader(HTMLParser):
 
     @override
     def handle_data(self, data: str) -> None:
-        # A bare `<` splits a run of text in the parser's eyes, and not in a reader's.
-        if self._met and isinstance(self._met[-1][1], str):
-            at, before = self._met[-1]
-            self._met[-1] = (at, f"{before}{data}")
+        if self._met and isinstance(run := self._met[-1][1], list):
+            self._step()
+            run.append(data)
         else:
-            self._meet(data)
+            self._meet([data])
 
     @override
     def handle_comment(self, data: str) -> None:
@@ -559,7 +563,18 @@ class _Reader(HTMLParser):
     def unknown_decl(self, data: str) -> None:
         self._meet(None)
 
-    def _meet(self, met: _Tag | str | None) -> None:
+    def _step(self) -> None:
+        """Look at the budget every so many steps: tags and texts, as the parser meets them and as they are read.
+
+        Raises:
+            TooMuchError: It ran out.
+        """
+        if self._budget is not None and self._steps % _BETWEEN_LOOKS == 0 and self._budget.spent():
+            raise TooMuchError
+        self._steps += 1
+
+    def _meet(self, met: _Tag | list[str] | None) -> None:
+        self._step()
         line, column = self.getpos()
         self._met.append((self._lines[line - 1] + column, met))
 
@@ -632,11 +647,22 @@ class _Reader(HTMLParser):
         return any(self._tags[tag] for tag in tags)
 
     def _close(self, element: Element, end: int, *, implied: bool = False) -> None:
-        while implied and end > element.start and self._content[end - 1].isspace():
-            end -= 1
-        element.end = end
+        element.end = self._trimmed(end) if implied else end
         element.raw_end = self._raw
         self._tags[element.tag] -= 1
+
+    def _trimmed(self, end: int) -> int:
+        """Leave out the whitespace before `end`; all the elements that end there ask, so the last answer is kept.
+
+        Returns:
+            Where it starts.
+        """
+        if self._trim[0] != end:
+            start = end
+            while start and self._content[start - 1].isspace():
+                start -= 1
+            self._trim = end, start
+        return self._trim[1]
 
     def _space(self) -> None:
         self.parts.append(" ")
