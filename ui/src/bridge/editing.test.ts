@@ -360,6 +360,8 @@ describe('what the page draws again', () => {
         expect(document.activeElement).toBe(again)
         expect(again.textContent).toBe('We should shard it now\u{A0}')
         expect(document.getSelection()?.focusOffset).toBe('We should shard it now '.length)
+        vi.advanceTimersByTime(100)
+        expect(last().op).toMatchObject({ after: 'it now' })
         // Drawn once more, before the page says so: a key is for its words all the same.
         one('#shard').outerHTML = shard
         press('Backspace')

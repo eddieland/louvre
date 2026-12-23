@@ -258,6 +258,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
                 host,
                 typing: typeIn(host, typing.left(), typed),
                 before: before && { ...before, element: host },
+                timer: undefined,
             }
             typed()
         } else if (cut) {
