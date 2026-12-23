@@ -12,6 +12,7 @@ import type { Hidden } from './draw'
 import { MAX_VALUE, STYLE_PROPERTIES } from './edits'
 import type { Op, OpKind, StyleProperty, Target } from './edits'
 import { namesOf, OWN, pickable, textHost } from './targets'
+import type { Named } from './targets'
 import { collapse, locate, quote, readText } from './text'
 import type { Anchor, PageText, View } from './text'
 import { keep } from './typing'
@@ -22,8 +23,13 @@ import type { Run } from './words'
 /** How many times in a second a change is put back on what the page draws again, so the two never fight. */
 const MOST_TRIES = 5
 const TRIES_WITHIN = 1000
+/**
+ * How often one not found for TRIES_WITHIN is looked for from then on, in milliseconds, since that names every element
+ * like it. Until then each change of the page is worth a look: one that fights is told by how fast it does.
+ */
+export const LOOK_EVERY = 200
 /** A change just made, for what is kept of how it stands. */
-const FRESH = { tries: 0, since: 0, missed: false, away: false, spent: false }
+const FRESH = { tries: 0, since: 0, missed: false, away: null, spent: false }
 /** A value that may load something, or that hides what it says: no property here needs one. */
 export const LOADS = /url\(|\\/iu
 
@@ -55,8 +61,11 @@ export interface Change extends Place {
     since: number
     /** Whether its element is not on the page now, which Louvre's page was told. */
     missed: boolean
-    /** Whether what it is on was nowhere on the page when last looked for, as while the page filters its list. */
-    away: boolean
+    /**
+     * Since when what it is on is not found, as while the page filters its list, when it was last looked for, and
+     * whether the element it was on was on the page then, with other words; or null.
+     */
+    away: { since: number; looked: number; there: boolean } | null
     /** Whether the page's scripts took it off each time it was put back, so it is left off until it is set again. */
     spent: boolean
 }
@@ -99,9 +108,13 @@ export interface Changes {
     /**
      * Put the changes back on what the page's scripts drew again, but for the words of `busy`, being typed in now, and
      * what the browser took out of it to type. Returns the ids of those whose element is newly gone, and of those said
-     * to be gone that are back; `moved` hears of each element found again.
+     * to be gone that are back; `moved` hears of each element found again. `later`: some are not looked for again yet,
+     * so it is to be called again in LOOK_EVERY.
      */
-    settle: (busy: Element | null, moved: (from: Element, to: Element) => void) => { gone: string[]; back: string[] }
+    settle: (
+        busy: Element | null,
+        moved: (from: Element, to: Element) => void,
+    ) => { gone: string[]; back: string[]; later: boolean }
     /** Hear that the page's nodes or words changed. */
     touched: () => void
     /**
@@ -188,9 +201,9 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         return names.has(element) || !element.isConnected ? page : reread()
     }
     const name = (element: Element): Target => names.name(element, baseWith(element))
-    const find = (target: Target, later: boolean): Element | null => {
+    const find = (target: Target, later: boolean, known?: Named): Element | null => {
         const page = base()
-        return names.find(target, names.whole(target.tag) ? page : reread(), later)
+        return names.find(target, names.whole(target.tag) ? page : reread(), later, known)
     }
     const on = (element: Element, kind: OpKind): Change | null =>
         [...changes.values()].find((change) => change.element === element && change.op.op === kind) ?? null
@@ -227,10 +240,15 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         return all.filter(({ element }) => !all.some((o) => o.element !== element && o.element.contains(element)))
     }
 
-    /** Forget an element's words, put back as published first if it left the page, which may show it again. */
+    /**
+     * Forget an element's words. If it left the page, which may show it again, they are put back as published first,
+     * unless the page's scripts have written others on it since.
+     */
     const forget = (host: Element) => {
-        if (!host.isConnected) {
-            hosts.get(host)?.kept.restore()
+        const words = hosts.get(host)
+        const run = on(host, 'text')?.run
+        if (words && !host.isConnected && (!run || readText(host).text === changed(words.text, run))) {
+            words.kept.restore()
         }
         hosts.delete(host)
     }
@@ -449,8 +467,8 @@ export function changesOn(doc: Document, moved: () => void): Changes {
     }
 
     /** Find what an op is on, as the page is now: its element, and the words or the sibling it names; or null. */
-    const found = (op: Op, later: boolean): Place | null => {
-        const element = find(op.target, later)
+    const found = (op: Op, later: boolean, known?: Named): Place | null => {
+        const element = find(op.target, later, known)
         if (!element) {
             return null
         }
@@ -467,7 +485,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 return { element, run: { start, end: start + op.quote.exact.length, after: op.after }, before: null }
             }
             case 'reorder': {
-                const before = op.before ? find(op.before, later) : null
+                const before = op.before ? find(op.before, later, known) : null
                 const lost = op.before && (!before || before.parentElement !== element.parentElement)
                 return lost || before === element ? null : { element, run: null, before }
             }
@@ -563,6 +581,8 @@ export function changesOn(doc: Document, moved: () => void): Changes {
             }
             const inside = busy && hosts.get(busy)?.inside
             const lost: Change[] = []
+            const now = performance.now()
+            let later = false
             // Each is found before any is drawn, since drawing one moves or changes what another is found by.
             for (const change of changes.values()) {
                 const { element, run } = change
@@ -577,21 +597,28 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 if (change.spent || inside?.has(element)) {
                     continue
                 }
-                const now = performance.now()
+                const { away } = change
+                const long = away !== null && now - away.since > TRIES_WITHIN
+                if (long && away.there === element.isConnected && now - away.looked < LOOK_EVERY) {
+                    later = true
+                    continue
+                }
                 if (now - change.since > TRIES_WITHIN) {
                     change.tries = 0
                     change.since = now
                 }
                 // Looked for in vain, it was not put back, so the page did not take it off.
-                change.spent = !change.away && ++change.tries > MOST_TRIES
+                change.spent = !away && ++change.tries > MOST_TRIES
                 if (run) {
                     forget(element)
                 }
                 lost.push(change)
             }
+            const known: Named = new Map()
             const again = lost.map((change): [Change, Place | null] => {
-                const at = change.spent ? null : found(change.op, false)
-                change.away = !change.spent && !at
+                const at = change.spent ? null : found(change.op, false, known)
+                const { isConnected: there } = change.element
+                change.away = change.spent || at ? null : { since: change.away?.since ?? now, looked: now, there }
                 if (at) {
                     rebound(change.element, at.element)
                 }
@@ -611,7 +638,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 say(change, !at || !draw(at.element, change.op.op))
             }
             letGo()
-            return { gone, back }
+            return { gone, back, later }
         },
         touched() {
             if (changes.size === 0 && hosts.size === 0) {
