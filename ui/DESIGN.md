@@ -185,7 +185,8 @@ margin are the page's own, and the artifact keeps its author's look.
 
 An agent revises a page while its reader has it open, so the page follows its latest version (REQUIREMENTS U16). While
 its tab is shown it keeps one question open to the server, answered as soon as the version, the threads, the presence,
-or the decisions change, and reads again only what did (REQUIREMENTS U23). The reads on a clock stay beneath it, for
+or the decisions change, and reads again only what did (REQUIREMENTS U23). Three pages of a browser do so at once, no
+more, and changes in a burst are read a few times rather than one by one. The reads on a clock stay beneath it, for
 what the server cannot hear of: the artifact as often as its threads, and every three seconds while an agent says it is
 revising. A reader never sees which of the two brought a change, nor that a question failed.
 

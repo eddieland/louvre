@@ -32,7 +32,18 @@ export interface Watching {
     onChange: (changed: readonly Part[], token: string) => void
     /** Wait, in milliseconds. */
     pause: (ms: number) => Promise<void>
+    /** The time, in milliseconds. */
+    now: () => number
 }
+
+/** The most watches one browser holds, over all its pages, as each keeps a connection and it opens only six to one
+ *  server that speaks HTTP/1.1, as `louvre up` does: past those, a comment would wait for a watch to end. */
+export const PLACES = 3
+/** How long the page waits before it asks again after a change, doubling while they come at once, in milliseconds: a
+ *  burst of them, or a server that calls everything changed each time, is read at a bounded rate. */
+export const FIRST_PAUSE = 250
+/** How long an answer takes to come when changes are no longer coming at once, in milliseconds. */
+export const SETTLED = 1000
 
 /** How long the page waits after a failed watch, doubling with each until the longest, in milliseconds. */
 export const FIRST_BACKOFF = 1000
@@ -49,13 +60,15 @@ const KEYS: Record<Part, (id: string) => string[]> = {
     decisions: () => ['decisions'],
 }
 
-/** Watch an artifact until told to stop, or until the server says the reader may not read it. */
-export async function watch({ since, signal, ask, onChange, pause }: Watching): Promise<void> {
+/** Watch an artifact until told to stop. */
+export async function watch({ since, signal, ask, onChange, pause, now }: Watching): Promise<void> {
     let token = since
     let failed = 0
+    let rush = 0
     const stopped = () => signal.aborted
     while (!stopped()) {
         let wait = 0
+        const asked = now()
         try {
             // oxlint-disable-next-line eslint/no-await-in-loop -- one question at a time, each from the last's answer
             const said = await ask(token)
@@ -66,19 +79,27 @@ export async function watch({ since, signal, ask, onChange, pause }: Watching): 
             token = said.token
             if (said.changed.length > 0) {
                 onChange(said.changed, token)
+                rush = now() - asked < SETTLED ? rush + 1 : 0
+                wait = Math.min(FIRST_PAUSE * 2 ** rush, THREADS_POLL)
+            } else {
+                rush = 0
             }
-            wait = said.held ? 0 : THREADS_POLL
+            if (!said.held) {
+                wait = THREADS_POLL
+            }
         } catch (error) {
             if (stopped()) {
                 return
             }
             if (error instanceof ApiError && REFUSED.has(error.status)) {
-                // Archived, or the reader signed out: the page finds out as it reads the artifact again.
+                // Archived, or the reader signed out: the page finds out as it reads the artifact again, and ends its
+                // watch unless the artifact was restored by then.
                 onChange(['artifact'], token)
-                return
+                wait = THREADS_POLL
+            } else {
+                wait = Math.min(FIRST_BACKOFF * 2 ** failed, LONGEST_BACKOFF)
+                failed++
             }
-            wait = Math.min(FIRST_BACKOFF * 2 ** failed, LONGEST_BACKOFF)
-            failed++
         }
         if (wait > 0) {
             // oxlint-disable-next-line eslint/no-await-in-loop -- as above
@@ -88,8 +109,9 @@ export async function watch({ since, signal, ask, onChange, pause }: Watching): 
 }
 
 /**
- * Keep one watch on an artifact while its page is shown, from the token its first read gave, and read again what
- * changes. With no token yet, or from a server that lets no page wait, there is none.
+ * Keep one watch on an artifact while its page is shown and the browser has a place for it, from the token its first
+ * read gave, and read again what changes. With no token, there is none: not read yet, no longer to be read, or from a
+ * server that lets no page wait.
  */
 export function useWatch(id: string, token: string | null | undefined): void {
     const client = useQueryClient()
@@ -102,7 +124,7 @@ export function useWatch(id: string, token: string | null | undefined): void {
         let since = from()
         let running: AbortController | null = null
         const sync = () => {
-            if (document.visibilityState === 'hidden') {
+            if (document.visibilityState === 'hidden' || !(sharesPlaces() || document.hasFocus())) {
                 running?.abort()
                 running = null
             } else if (!running) {
@@ -111,11 +133,13 @@ export function useWatch(id: string, token: string | null | undefined): void {
                     since,
                     signal,
                     ask: (last) =>
-                        request<Watched>(
-                            'GET',
-                            `/api/artifacts/${encodeURIComponent(id)}/watch?since=${encodeURIComponent(last)}`,
-                            undefined,
-                            signal,
+                        placed(last, () =>
+                            request<Watched>(
+                                'GET',
+                                `/api/artifacts/${encodeURIComponent(id)}/watch?since=${encodeURIComponent(last)}`,
+                                undefined,
+                                signal,
+                            ),
                         ),
                     onChange: (changed, next) => {
                         since = next
@@ -124,16 +148,46 @@ export function useWatch(id: string, token: string | null | undefined): void {
                         }
                     },
                     pause: (ms) => paused(ms, signal),
+                    now: () => performance.now(),
                 })
             }
         }
         sync()
         document.addEventListener('visibilitychange', sync)
+        window.addEventListener('focus', sync)
+        window.addEventListener('blur', sync)
         return () => {
             document.removeEventListener('visibilitychange', sync)
+            window.removeEventListener('focus', sync)
+            window.removeEventListener('blur', sync)
             running?.abort()
         }
     }, [client, enabled, id])
+}
+
+/**
+ * Whether this browser's pages can share out its places among them, by the Web Locks API. They cannot at a plain HTTP
+ * address (`louvre up --listen`), so there only the page with the focus watches, which is one at most.
+ */
+function sharesPlaces(): boolean {
+    return 'locks' in navigator
+}
+
+/** Ask in one of the browser's places; with none free, answer as a server that lets no more pages wait. */
+async function placed(since: string, ask: () => Promise<Watched>): Promise<Watched> {
+    if (!sharesPlaces()) {
+        return ask()
+    }
+    for (let n = 0; n < PLACES; n++) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- one place at a time, as the first free is enough
+        const said = await navigator.locks.request(`louvre-watch-${n}`, { ifAvailable: true }, (place) =>
+            place ? ask() : null,
+        )
+        if (said) {
+            return said
+        }
+    }
+    return { token: since, changed: [], held: false }
 }
 
 /** Wait `ms`, or until `signal` ends it. */

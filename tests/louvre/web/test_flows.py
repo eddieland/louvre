@@ -13,7 +13,7 @@ from collections.abc import Iterator, Sequence
 from typing import Any, Final
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext, CDPSession, ConsoleMessage, FrameLocator, Page, expect
+from playwright.sync_api import Browser, BrowserContext, CDPSession, ConsoleMessage, FrameLocator, Page, Request, expect
 
 from louvre.core import style
 from tests.conftest import WRITES
@@ -807,6 +807,36 @@ def test_a_new_version_and_a_comment_come_at_once_to_a_reader_who_keeps_their_pl
     expect(page.locator("iframe.exhibit")).to_have_css("height", tall)
     # The lines they were reading are where they were: the page scrolled only by what it added above them.
     assert abs(page.evaluate(top) - was) <= 1
+
+
+def test_a_reader_with_seven_pages_shown_still_comments_at_once(context: BrowserContext) -> None:
+    # Seven artifacts, as Chromium asks once for two pages that ask the same.
+    artifacts = [publish(context) for _ in range(7)]
+    pages = [context.new_page() for _ in artifacts]
+    watches = 0
+
+    def count(request: Request) -> None:
+        nonlocal watches
+        watches += "/watch?" in request.url
+
+    for page, artifact in zip(pages, artifacts, strict=True):
+        page.on("request", count)
+        page.goto(f"/a/{artifact}")
+        shown(page)
+    # A browser opens six connections to a server, so were each page to hold one, the comment would wait for a watch's
+    # end, up to 25 seconds.
+    took = pages[0].evaluate(
+        """async ([url, headers]) => {
+            const from = performance.now();
+            const said = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ body: 'Ship it?' }) });
+            return said.status === 201 ? performance.now() - from : null;
+        }""",
+        [f"/api/artifacts/{artifacts[0]}/threads", {**WRITES, "Content-Type": "application/json"}],
+    )
+
+    assert took is not None
+    assert took < DEADLINE * 1000
+    assert watches > 0
 
 
 def test_a_reader_searches_finds_a_comment_and_opens_its_thread_then_goes_back(context: BrowserContext) -> None:

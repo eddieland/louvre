@@ -124,7 +124,8 @@ function ArtifactPage() {
     const { artifactId } = Route.useParams()
     // Read again while the page is shown, so a version an agent publishes comes to it (ui/DESIGN.md, "Following").
     const detail = useQuery({ ...artifactQuery(artifactId), refetchInterval: THREADS_POLL })
-    useWatch(artifactId, detail.data?.watch)
+    // Not while it is refused: an artifact restored is watched afresh as it comes back.
+    useWatch(artifactId, detail.error ? null : detail.data?.watch)
     const session = useQuery(sessionQuery)
     if (detail.error) {
         const missing = detail.error instanceof ApiError && detail.error.status === 404
