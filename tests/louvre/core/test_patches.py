@@ -11,7 +11,7 @@ from typing import Any, Final
 from unittest import mock
 
 import pytest
-from canopy_artifacts.contract.limits import MAX_BODY
+from canopy_artifacts.contract.limits import MAX_BODY, MAX_EXACT
 from canopy_artifacts.contract.refusals import Code, Refused
 from pydantic import TypeAdapter, ValidationError
 
@@ -453,6 +453,16 @@ def test_what_a_person_put_in_holds_nothing_they_could_not_see() -> None:
     assert text.after == seen
     assert isinstance(style, StyleOp)
     assert style.set == {StyleProperty.COLOR: "red"}
+
+
+def test_the_page_and_the_server_leave_out_the_same_characters() -> None:
+    """As many as `ui/src/bridge/edits.test.ts` counts, which leaves out a NUL too."""
+    quoted = "".join(chr(c) for c in range(1, 0x110000) if not 0xD800 <= c <= 0xDFFF)
+    parts = [quoted[at : at + MAX_EXACT] for at in range(0, len(quoted), MAX_EXACT)]
+
+    ops = [TextOp.model_validate({**GIVEN[0], "after": part}) for part in parts]
+
+    assert len(quoted) - sum(len(op.after) for op in ops) == 4232
 
 
 def test_what_a_line_quotes_of_the_page_cannot_pass_for_a_line_of_the_person_s() -> None:

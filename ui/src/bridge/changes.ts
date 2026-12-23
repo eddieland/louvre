@@ -23,7 +23,7 @@ import type { Run } from './words'
 const MOST_TRIES = 5
 const TRIES_WITHIN = 1000
 /** A change just made, for what is kept of how it stands. */
-const FRESH = { tries: 0, since: 0, missed: false, spent: false }
+const FRESH = { tries: 0, since: 0, missed: false, away: false, spent: false }
 /** A value that may load something, or that hides what it says: no property here needs one. */
 export const LOADS = /url\(|\\/iu
 
@@ -55,6 +55,8 @@ export interface Change extends Place {
     since: number
     /** Whether its element is not on the page now, which Louvre's page was told. */
     missed: boolean
+    /** Whether what it is on was nowhere on the page when last looked for, as while the page filters its list. */
+    away: boolean
     /** Whether the page's scripts took it off each time it was put back, so it is left off until it is set again. */
     spent: boolean
 }
@@ -225,10 +227,18 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         return all.filter(({ element }) => !all.some((o) => o.element !== element && o.element.contains(element)))
     }
 
+    /** Forget an element's words, put back as published first if it left the page, which may show it again. */
+    const forget = (host: Element) => {
+        if (!host.isConnected) {
+            hosts.get(host)?.kept.restore()
+        }
+        hosts.delete(host)
+    }
+
     /** Take what is known of an element's words to the one the page's scripts drew in its place. */
     const carry = (from: Element, to: Element) => {
         if (hosts.has(from) && from !== to) {
-            hosts.delete(from)
+            forget(from)
             wordsOf(to)
         }
     }
@@ -572,14 +582,16 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                     change.tries = 0
                     change.since = now
                 }
-                change.spent = ++change.tries > MOST_TRIES
+                // Looked for in vain, it was not put back, so the page did not take it off.
+                change.spent = !change.away && ++change.tries > MOST_TRIES
                 if (run) {
-                    hosts.delete(element)
+                    forget(element)
                 }
                 lost.push(change)
             }
             const again = lost.map((change): [Change, Place | null] => {
                 const at = change.spent ? null : found(change.op, false)
+                change.away = !change.spent && !at
                 if (at) {
                     rebound(change.element, at.element)
                 }
