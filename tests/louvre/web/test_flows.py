@@ -977,6 +977,35 @@ def test_on_a_phone_the_sheet_of_edits_hides_nothing_and_its_controls_fit_a_fing
         context.close()
 
 
+@pytest.mark.parametrize(("width", "height"), [(390, 844), (720, 450)])
+def test_what_tab_reaches_after_the_sheet_of_edits_is_not_behind_it(
+    context: BrowserContext,
+    width: int,
+    height: int,
+) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": height})
+    page.goto(f"/a/{artifact}")
+    hide_in_edit_mode(page, "This plan replaces")
+    page.get_by_role("button", name="Send to the agent").focus()
+    page.keyboard.press("Tab")
+
+    # In the page after the sheet, and the last thing on it: the browser counts it as in view though the sheet hides it.
+    archive = page.get_by_role("button", name="Archive this artifact")
+    expect(archive).to_be_focused()
+    page.wait_for_function(
+        """(on) => {
+            const { left, top, width, height } = on.getBoundingClientRect();
+            return document.elementFromPoint(left + width / 2, top + height / 2) === on
+                && top + height <= document.querySelector(".rail").getBoundingClientRect().top;
+        }""",
+        arg=archive.element_handle(),
+        timeout=5_000,
+    )
+
+
 def test_a_change_made_again_on_the_new_version_leaves_the_older_where_it_was(context: BrowserContext) -> None:
     secret = mint(context)
     artifact = plan(context, secret)

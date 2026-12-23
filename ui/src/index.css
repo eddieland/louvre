@@ -1456,6 +1456,10 @@
         body.editing {
             padding-bottom: 50dvh;
         }
+        /* What the keyboard goes to is scrolled clear of the sheet, which the browser does not know hides it. */
+        html:has(body.editing) {
+            scroll-padding-bottom: 46dvh;
+        }
         /* The way to the changes, and out, however far down the sheet the reader is. */
         body.editing .sheet-head {
             position: sticky;
