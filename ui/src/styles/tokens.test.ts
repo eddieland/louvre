@@ -33,6 +33,15 @@ describe('tokens', () => {
         }
     })
 
+    it("a field's placeholder is a text token, not the half-strength ink a browser is given for one", () => {
+        const rules = readFileSync(resolve(import.meta.dirname, '../index.css'), 'utf8')
+        const muted = ['.composer', '.search-field'].map((field) => {
+            const rule = rules.split(`\n    ${field} {`)[1]?.split('\n    }')[0] ?? ''
+            return /&::placeholder \{\s+color: var\(--muted\);/u.test(rule)
+        })
+        expect(muted).toEqual([true, true])
+    })
+
     it('the system light theme and the chosen one are the same values', () => {
         expect(SYSTEM_LIGHT).toStrictEqual(LIGHT)
     })

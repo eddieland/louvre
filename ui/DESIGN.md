@@ -11,8 +11,9 @@ A gallery at night. The artifact is the exhibit, hung on a warm wall in a frame 
 label beside it, quiet and small. The conversation is marginalia: notes set in the margin level with the passage they
 speak to, numbered like sidenotes, with no boxes around them. Serif for what people read, a small sans for what Louvre
 says about it. One accent, oxblood, marks what is live, selected, or the action to take; nothing else is colored for
-decoration. The one other hue, a quiet sage, marks words a version changed, and only while versions are compared
-(Changes). Dark is the theme the operator lives in (REQUIREMENTS U2); light is its equal, from the same tokens.
+decoration. The one other hue, a quiet sage, marks words that changed, and only in two places: those a version changed,
+while versions are compared (Changes), and those a reader's own edits put in, in the tray they are sent from. Dark is
+the theme the operator lives in (REQUIREMENTS U2); light is its equal, from the same tokens.
 
 An artifact keeps its author's look. Louvre styles its own chrome and the margin, never what is inside the frame.
 
@@ -35,7 +36,7 @@ and a theme difference is a token change, never a rule written for one theme.
 | `hl-strong` | accent at 30% | accent at 24% | An anchored passage hovered or active, as a full band. |
 | `shadow` | black at 60% | ink at 28% | The frame's and an active thread's shadow. |
 | `chg` | sage at 20% | green at 16% | Words a later version added or rewrote, at rest, while comparing versions. |
-| `chg-strong` | sage at 38% | green at 30% | Those words hovered or active. |
+| `chg-strong` | sage at 38% | green at 30% | Those words hovered or active; and words added, where a note in the margin lists a change. |
 
 Text reads at 4.5:1 or better (WCAG AA) on `wall` and `paper` in both themes: `ink` 14 to 17, `muted` 5.0 to 7.0,
 `accent` 5.7 to 8.2. `faint` does not (2.2 to 3.4), which is why it is never text; the mock-up uses it for three small

@@ -1157,8 +1157,190 @@
                 border-bottom-color: var(--accent);
                 outline: none;
             }
+            &::placeholder {
+                color: var(--muted);
+            }
         }
     }
+    /*
+     * Editing the page by hand: what is selected with its controls, and the tray of changes not yet sent, each noted
+     * as a comparison notes one. In the margin, or a phone's sheet; no box, and nothing filled but what sends it.
+     */
+    .edits {
+        font-size: 0.9375rem;
+        line-height: 1.45;
+        & .action[aria-disabled],
+        & .pill[aria-disabled],
+        & .button[aria-disabled] {
+            cursor: default;
+            opacity: 0.6;
+        }
+    }
+    .edit-tray {
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--rule);
+    }
+    .edit-count {
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+    }
+    .edit-hint,
+    .edit-sent,
+    .edit-missed,
+    .edit-to {
+        display: block;
+        font-family: var(--font-ui);
+        font-size: 0.75rem;
+        color: var(--muted);
+    }
+    .edit-sent {
+        color: var(--ink);
+    }
+    /* The element's own words, as the inbox quotes a passage: one line, enough to say which it is. */
+    .edit-words {
+        display: block;
+        overflow: hidden;
+        color: var(--muted);
+        font-style: italic;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        &[data-whole] {
+            overflow-wrap: anywhere;
+            white-space: normal;
+        }
+    }
+    .edit-list {
+        display: grid;
+        gap: 0.875rem;
+        margin: 0.5rem 0 0.75rem;
+    }
+    .edit {
+        min-width: 0;
+    }
+    .edit-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.75rem;
+        & > .action {
+            flex: none;
+        }
+    }
+    .edit-part {
+        display: block;
+        overflow-wrap: anywhere;
+        & ins,
+        & del {
+            white-space: pre-wrap;
+        }
+    }
+    /* A property, what it was, and what it is, on one line where they fit. */
+    .edit-value {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 0.5rem;
+        & .gone-quote {
+            margin: 0;
+        }
+    }
+    .edit-name {
+        font-family: var(--font-ui);
+        font-size: 0.75rem;
+        color: var(--muted);
+    }
+    .edit-row {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-family: var(--font-ui);
+        font-size: 0.8125rem;
+        /* The row's height is its name's: a fieldset does not center what it holds in a height of its own. */
+        & > .edit-name {
+            flex: 0 0 3.5rem;
+            line-height: 2rem;
+        }
+    }
+    .edit-step {
+        font-size: 1rem;
+        line-height: 1.25rem;
+    }
+    .edit-reset {
+        margin-left: auto;
+    }
+    .edit-size {
+        min-width: 2.75rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .swatch {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-right: 1rem;
+        color: var(--muted);
+        cursor: pointer;
+        &:hover {
+            color: var(--ink);
+        }
+        & input {
+            appearance: none;
+            width: 1.25rem;
+            height: 1.25rem;
+            padding: 0;
+            border: 1px solid var(--faint);
+            border-radius: 50%;
+            background: none;
+            cursor: pointer;
+        }
+        & input::-webkit-color-swatch-wrapper {
+            padding: 2px;
+        }
+        & input::-webkit-color-swatch {
+            border: 0;
+            border-radius: 50%;
+        }
+        & input::-moz-color-swatch {
+            border: 2px solid var(--wall);
+            border-radius: 50%;
+        }
+        /* No color set: an empty ring, not the black an input must start from. */
+        & input[data-clear] {
+            border-style: dashed;
+        }
+        & input:is([data-clear], [data-drawn])::-webkit-color-swatch {
+            opacity: 0;
+        }
+        & input:is([data-clear], [data-drawn])::-moz-color-swatch {
+            opacity: 0;
+        }
+        /* A color an input cannot hold: the ring filled with the color itself. */
+        & input[data-drawn] {
+            padding: 2px;
+            background-clip: content-box;
+        }
+    }
+    .edit-inspector > .actions {
+        margin-block: 0.375rem;
+    }
+    .edit-send {
+        /* The note grows with its words, one kept from before a reload too; where it cannot, it scrolls. */
+        & textarea {
+            overflow-y: auto;
+            field-sizing: content;
+        }
+        & .edit-to {
+            margin: 0.5rem 0 0.75rem;
+        }
+        & .who {
+            color: var(--ink);
+        }
+        & .edit-hint {
+            margin-bottom: 0.75rem;
+        }
+    }
+
     .actions {
         display: flex;
         align-items: center;
@@ -1335,6 +1517,53 @@
         }
         .entry-title {
             font-size: 1.1875rem;
+        }
+    }
+
+    /* A finger's targets, on a phone or any screen touched: 44 px, the words where they were. */
+    @media (width <= 600px), (pointer: coarse) {
+        .edits {
+            & .action,
+            & .pill,
+            & .button,
+            & .swatch {
+                min-width: 2.75rem;
+                min-height: 2.75rem;
+            }
+            /* Wider than its words, which stay in line with what is above and below them. */
+            & .action {
+                margin-inline: -0.625rem;
+                padding-inline: 0.625rem;
+            }
+            & .edit-reset {
+                margin-left: auto;
+            }
+            & .actions {
+                gap: 1.25rem;
+            }
+            & .swatch input {
+                width: 1.75rem;
+                height: 1.75rem;
+            }
+            & .button {
+                align-items: center;
+                width: 100%;
+            }
+            /* 16 px, under which a phone zooms the page into the field. */
+            & textarea {
+                min-height: 2.75rem;
+                padding: 0.625rem 0;
+                font-size: 1rem;
+            }
+        }
+        .edit-head {
+            align-items: center;
+            & > .change-kind {
+                margin: 0;
+            }
+        }
+        .edit-list {
+            gap: 0.25rem;
         }
     }
 
