@@ -117,12 +117,21 @@ describe('the tray', () => {
         }
     })
 
+    it('shows which element a change of words is in, so the same words changed in another look different', () => {
+        const other: Op = { ...REWRITE, target: target('h1', 'Lock report') }
+        const { container } = render(<EditTray {...PROPS} tray={trayOf(REWRITE, other)} />)
+
+        const words = [...container.querySelectorAll('.edit-words')].map((one) => one.textContent)
+        expect(words).toEqual(['Cache report', 'Lock report'])
+        expect(button('Put back: Rewrote a heading, “Lock report”: “slow” to “fast”.')).toBeDefined()
+    })
+
     it('names each Put back by its change, so two of a kind are told apart', () => {
         const other: Op = { ...REWRITE, after: 'quick' }
         render(<EditTray {...PROPS} tray={trayOf(REWRITE, other)} />)
 
-        expect(button('Put back: Rewrote a heading: “slow” to “fast”.')).toBeDefined()
-        expect(button('Put back: Rewrote a heading: “slow” to “quick”.')).toBeDefined()
+        expect(button('Put back: Rewrote a heading, “Cache report”: “slow” to “fast”.')).toBeDefined()
+        expect(button('Put back: Rewrote a heading, “Cache report”: “slow” to “quick”.')).toBeDefined()
     })
 
     it('puts one change back, undoes, redoes, and discards', () => {
@@ -222,6 +231,35 @@ describe('the tray', () => {
 
         expect(live?.textContent).toBe('3 changes sent to the agent.')
         expect(document.activeElement).toBe(screen.getByRole('region'))
+    })
+
+    it('says of what was sent that the agent has it, whatever was put back on the page since', () => {
+        const { container, rerender } = render(
+            <EditTray {...PROPS} tray={EMPTY} sending={{ state: 'sent', changes: 2 }} />,
+        )
+        const live = container.querySelector('output.edit-withdrawn')
+        expect(live?.textContent).toBe('To take one back, reply on the thread.')
+        rerender(<EditTray {...PROPS} tray={EMPTY} withdrawn={1} />)
+
+        expect(live?.textContent).toBe('You put back 1 change the agent still has. Say so in a reply on the thread.')
+    })
+
+    it('says of what was sent with no answer that it may have arrived', () => {
+        render(<EditTray {...PROPS} sending={{ state: 'failed', why: 'Louvre did not answer.', unsure: true }} />)
+
+        expect(screen.getByRole('alert').textContent).toBe(
+            'They may not have arrived: Louvre did not answer. It is safe to send again: the agent gets them once. ' +
+                'Your changes are still here.',
+        )
+    })
+
+    it('says of a note written since the changes were sent that it did not go, and what it was', () => {
+        const sent = { state: 'sent', changes: 1 } as const
+        const { container, rerender } = render(<EditTray {...PROPS} tray={EMPTY} note="Shorter" sending={sent} />)
+        expect(container.querySelector('.edit-note-left')?.textContent).toContain('“Shorter”')
+
+        rerender(<EditTray {...PROPS} tray={EMPTY} sending={sent} />)
+        expect(container.querySelector('.edit-note-left')).toBeNull()
     })
 
     it('says of a change that its element is not on the page', () => {

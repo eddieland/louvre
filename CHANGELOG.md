@@ -3,7 +3,14 @@
 What each release of Louvre changes for the people who read in it, publish to it, or run it. AGENTS.md says what earns
 an entry and how to write one.
 
-## 0.2.1 (unreleased)
+## 0.3.0 (unreleased)
+
+- **Change the page yourself, and send the changes.** Press Edit on an HTML or Markdown page to rewrite its words where
+  they are, restyle, hide, or move anything on it, and see each change at once. Undo what you do not want, add a note,
+  and send the rest together: the agent that is waiting gets them as edits to make to its source, and its next version
+  takes their place. It works on a phone too, and by the keyboard alone.
+  ([#132](https://github.com/eddieland/louvre/pull/132), [#134](https://github.com/eddieland/louvre/pull/134),
+  [#135](https://github.com/eddieland/louvre/pull/135), [#137](https://github.com/eddieland/louvre/pull/137))
 
 - **You and your agent hear each other at once.** A comment reaches a waiting agent as you post it, and its new
   version, reply, or question comes to your open page in a moment rather than up to fifteen seconds later, with the

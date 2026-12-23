@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
+import { MAX_OPS } from '@/bridge/edits'
 import { mapPlaceOf } from '@/bridge/protocol'
 import type { FromBridge, MapPlace, Mark, Place, Selected } from '@/bridge/protocol'
 import type { Anchor } from '@/bridge/text'
 import { ChangeNote } from '@/components/change-note'
 import { ChangesSummary } from '@/components/changes-summary'
 import { DecisionCard } from '@/components/decision'
+import { EditPanel, HeldLine } from '@/components/editing'
 import { Frame, MOST_HEIGHT } from '@/components/frame'
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
@@ -36,6 +38,7 @@ import type { Account, Decision, Detail, RecordedError, Thread, ThreadPlace } fr
 import { changeMarks, featureMarks, featureNotes, notesOf, SUMMARY, tally } from '@/lib/changes'
 import { answerBody } from '@/lib/answers'
 import { passageId, rank } from '@/lib/decisions'
+import { heldOf, useEditing, useStaying, useStranded, useTrays, useUnsent } from '@/lib/editing'
 import { follow, REVISING_POLL, revising } from '@/lib/follow'
 import { ago, count, provenancePair, roman, whereSaid } from '@/lib/format'
 import { clearSelection, showPlace } from '@/lib/frame'
@@ -149,7 +152,13 @@ function ArtifactPage() {
     if (!detail.data || !session.data) {
         return <Header />
     }
-    return <Exhibit key={artifactId} detail={detail.data} account={session.data.account} />
+    return (
+        <Exhibit
+            key={`${artifactId} ${session.data.account?.id ?? ''}`}
+            detail={detail.data}
+            account={session.data.account}
+        />
+    )
 }
 
 function Exhibit({ detail, account }: { detail: Detail; account: Account | null }) {
@@ -157,7 +166,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const search = Route.useSearch()
     const navigate = useNavigate()
     const demo = useQuery(sessionQuery).data?.demo ?? false
-    const version = Math.min(search.v ?? artifact.latest_version, artifact.latest_version)
+    const trays = useTrays(artifact.id, account?.id ?? '')
+    const version = useStaying(trays, artifact.latest_version, search.v)
     const latest = version === artifact.latest_version
     const shown = versions.find((v) => v.n === version)
     // Opened from a board's frame: shown at the frame's width, with the way back to the board.
@@ -183,12 +193,6 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const threads = threadsResult.data?.threads ?? []
     // The agents at work on it now, read again every few seconds while the page is shown.
     const present = useQuery(presenceQuery(artifact.id)).data?.present ?? []
-    // While an agent says it is revising, the artifact is read again sooner, so its new version comes as it lands.
-    useQuery({
-        ...artifactQuery(artifact.id),
-        refetchInterval: revising(present) ? REVISING_POLL : false,
-        refetchIntervalInBackground: false,
-    })
     const writes = useThreadWrites(artifact.id)
     const { artifact: markRead } = useMarkRead()
     // Open decisions first, those awaiting the reader before the rest, each group newest first.
@@ -200,6 +204,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const theme = useTheme()
     const narrow = useMedia(NARROW)
     const touch = useMedia(TOUCH)
+    const inFrame = useInFrame()
 
     const [active, setActive] = useState<string | null>(search.t ?? null)
     const [hover, setHover] = useState<string | null>(null)
@@ -224,10 +229,47 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     const frameRef = useRef<HTMLIFrameElement>(null)
     const railRef = useRef<HTMLElement>(null)
+    const toggleRef = useRef<HTMLButtonElement>(null)
     const goneRef = useRef<HTMLDivElement>(null)
 
     const signedIn = account !== null
     const writable = signedIn && latest
+    const isMap = shown?.content_type === 'application/geo+json'
+    // The reader edits the latest version, or one they have changes on, not yet sent (ui/DESIGN.md, "Editing").
+    // The version, before the latest, that the reader left changes on: the one shown, else the newest such.
+    const stranded = useStranded(trays, version, artifact.latest_version)
+    const left = useUnsent(trays, stranded ?? version).tray.changes.length
+    // The version whose page the map kit draws, as its bridge says: a map on an HTML page takes no edits either.
+    const [mapped, setMapped] = useState<number | null>(null)
+    const { tray: kept } = useUnsent(trays, version)
+    const editable =
+        signedIn &&
+        !isMap &&
+        mapped !== version &&
+        comparing === null &&
+        (latest || kept.changes.length + kept.past.length > 0)
+    const editing = useEditing({
+        artifactId: artifact.id,
+        trays,
+        version,
+        editable,
+        drawn: comparing === null,
+        frameRef,
+        railRef,
+        toggleRef,
+        narrow,
+        theme,
+    })
+    const held = heldOf(editing.sent, threads, present)
+    // While an agent says it is revising, or one is here that has not done what the reader sent it, what it does is
+    // read again sooner, so it comes as it lands.
+    const soon = revising(present) || (held !== null && !held.done && present.length > 0) ? REVISING_POLL : false
+    useQuery({ ...artifactQuery(artifact.id), refetchInterval: soon, refetchIntervalInBackground: false })
+    useQuery({
+        ...threadsQuery(artifact.id, version),
+        refetchInterval: held === null ? false : soon,
+        refetchIntervalInBackground: false,
+    })
     // What the page threw, or was refused, as it ran here, recorded once each for its agent (ui/DESIGN.md, "Page
     // errors"): by a signed-in reader, whose report Louvre takes for the page's word about itself.
     const pageErrors = useQuery({ ...pageErrorsQuery(artifact.id, version), enabled: signedIn }).data?.errors ?? []
@@ -247,7 +289,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // What the margin holds, in its order: the comparison's summary and changes, or the threads and a draft.
     const railed: { id: string; anchor: Anchor | null }[] =
         comparing === null
-            ? [...unplaced, ...anchored, ...(draft ? [draft] : [])]
+            ? editing.on
+                ? []
+                : [...unplaced, ...anchored, ...(draft ? [draft] : [])]
             : [{ id: SUMMARY, anchor: null }, ...unplacedChanges, ...placedChanges]
     const order =
         comparing === null ? [...unplaced, ...anchored, ...gone].map((t) => t.id) : railed.map((item) => item.id)
@@ -264,7 +308,12 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             ? [{ id: t.id, anchor: t.anchor, place: mapPlace(t.place), state: t.state, n: numbers.get(t.id) ?? null }]
             : [],
     )
-    const marks: Mark[] = comparing === null ? threadMarks : [...changeMarks(wordChanges), ...featureMarks(mapChanges)]
+    const marks: Mark[] =
+        comparing === null
+            ? editing.on
+                ? []
+                : threadMarks
+            : [...changeMarks(wordChanges), ...featureMarks(mapChanges)]
     if (draft?.anchor) {
         marks.push({ id: 'draft', anchor: draft.anchor, place: draft.place, state: 'draft', n: null })
     }
@@ -408,6 +457,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         pendingScroll.current = id
         void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: here })
     }
+    // The thread that carries the changes last sent, out of edit mode, which has the margin.
+    const openSent = () => {
+        if (editing.sent) {
+            if (editing.on) {
+                editing.leave()
+            }
+            openThread(editing.sent.threadId)
+        }
+    }
     const scrollPending = useEffectEvent(() => {
         const id = pendingScroll.current
         const thread = threads.find((t) => t.id === id)
@@ -417,14 +475,57 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         // A thread on a passage waits for the bridge to place it; one on the page, or on words gone, is in the margin.
         if (places[id] || !thread.anchor || isGone(thread)) {
             pendingScroll.current = null
+            // What led here is gone from the page, and the focus with it.
+            noteOf(railRef.current, id)?.focus({ preventScroll: true })
             scrollToPassage(id)
         }
     })
     useEffect(() => scrollPending())
 
+    // Edit mode takes the margin from the threads; what the reader is writing there is theirs to send or drop first.
+    const writing = () => {
+        const fields = railRef.current?.querySelectorAll<HTMLTextAreaElement>('.thread textarea') ?? []
+        const unsent = draft !== null || [...fields].some((field) => field.value.trim() !== '')
+        if (unsent) {
+            setToast({ text: 'Send or cancel your comment, then edit the page.' })
+        }
+        return unsent
+    }
+    const toggleEditing = () => {
+        if (!editing.on && writing()) {
+            return
+        }
+        setActive(null)
+        setHover(null)
+        setSelection(null)
+        editing.toggle()
+    }
+
+    // The reader's unsent changes, taken to the version that came while they made them.
+    const takeEdits = (from: number) => {
+        if (!editing.on && writing()) {
+            return
+        }
+        const { taken, clashed, from: old } = editing.take(from, artifact.latest_version)
+        const stayed = old.changes.length
+        if (stayed > 0) {
+            const why = [
+                clashed > 0 ? `${clashed} made again on version ${roman(artifact.latest_version)}` : '',
+                stayed > clashed ? `${stayed - clashed} past the ${MAX_OPS} one patch holds` : '',
+            ]
+            const rest = `${stayed} left on version ${roman(from)}: ${why.filter(Boolean).join(', ')}.`
+            setToast({ text: `${count(taken, 'change')} taken. ${rest}` })
+        }
+        void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: framed })
+    }
+
     const onKey = (key: string) => {
         if (key === 'Escape') {
             close()
+        } else if (key === 'e') {
+            if (editable) {
+                toggleEditing()
+            }
         } else if (key === 'c' && selection && (selection.selected.anchor || selection.selected.label)) {
             commentOn(selection.selected)
         } else if (key === 'j') {
@@ -436,10 +537,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     const onBridge = (message: FromBridge) => {
         switch (message.type) {
-            case 'ready': {
-                break
-            }
             case 'layout': {
+                if (message.map === true && mapped !== version) {
+                    setMapped(version)
+                }
                 if (JSON.stringify(message.places) !== JSON.stringify(places)) {
                     setPlaces(message.places)
                 }
@@ -466,13 +567,22 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 break
             }
             case 'key': {
-                onKey(message.key)
+                // The page's own scripts can say any key was pressed, and edit mode is the reader's alone to turn on.
+                if (message.key === 'e') {
+                    if (editable && !editing.on) {
+                        setToast({ text: 'To change this page, press Edit in the toolbar.' })
+                    }
+                } else {
+                    onKey(message.key)
+                }
                 break
             }
             case 'answer': {
                 // An answer from the page's own controls is a draft the reader sends or discards, never a comment by
                 // itself; it waits for a comment the reader is writing, and replaces an answer not yet sent.
-                if (!writable) {
+                if (editing.on) {
+                    break
+                } else if (!writable) {
                     setToast({ text: signedIn ? 'Answers go on the latest version.' : 'Sign in to send your answer.' })
                 } else if (draft && !draft.answer) {
                     setToast({ text: 'Send or cancel your comment, then answer again.' })
@@ -490,12 +600,13 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 }
                 break
             }
+            case 'ready':
             case 'edit-selected':
             case 'edit-op':
             case 'edit-missed':
             case 'edit-found':
             case 'edit-key': {
-                // This page never turns edit mode on, so a message from it is the artifact's own, and says nothing.
+                editing.hear(message)
                 break
             }
             default: {
@@ -517,6 +628,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     }
 
     const onWindowKey = useEffectEvent((event: KeyboardEvent) => {
+        if (editing.key(event)) {
+            return
+        }
         const target = event.target instanceof Element ? event.target : null
         const typing = target?.closest('input, textarea, select') !== null && target !== null
         const chord = event.metaKey || event.ctrlKey || event.altKey
@@ -525,7 +639,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         if (typing || chord || (control && event.key !== 'Escape')) {
             return
         }
-        if (['j', 'k', 'c', 'Escape'].includes(event.key)) {
+        if (['j', 'k', 'c', 'e', 'Escape'].includes(event.key)) {
             onKey(event.key)
         }
     })
@@ -549,15 +663,38 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // version they read marked; one who chose a version, or is writing, is told, and stays.
     const followed = useRef(artifact.latest_version)
     const onVersion = useEffectEvent(() => {
+        if (editing.sending) {
+            // Whether the reader's changes are sent decides where they go: it is asked again once they have, or not.
+            return
+        }
         const was = followed.current
         const now = artifact.latest_version
         followed.current = Math.max(was, now)
-        const pinned = search.v !== undefined
+        // One who sent changes from the version they are on waits for the agent's, whichever they had chosen.
+        const sentHere = editing.sent?.version === version
+        const pinned = search.v !== undefined && !sentHere
+        const base = sentHere ? version : was
+        const waiting = trays.get(was).tray.changes.length
+        if (now > was && waiting > 0 && !pinned) {
+            // Changes not sent are on the version they were made on, which the page stays at until they are taken on.
+            void navigate({
+                to: '/a/$artifactId',
+                params: { artifactId: artifact.id },
+                search: { ...framed, v: was },
+                replace: true,
+            })
+            setToast({
+                text: `Version ${roman(now)} is here. ${count(waiting, 'change')} of yours not sent.`,
+                undo: () => takeEdits(was),
+                label: `Take to version ${roman(now)}`,
+            })
+            return
+        }
         const showChanges = () =>
             void navigate({
                 to: '/a/$artifactId',
                 params: { artifactId: artifact.id },
-                search: { ...framed, changes: was },
+                search: { ...framed, changes: base },
                 // It is the page they are reading, so they stay where they were in it.
                 resetScroll: false,
             })
@@ -575,6 +712,17 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
     })
     useEffect(() => onVersion())
+
+    // Edit mode ends as its version gives way to a new one, and what had the focus, the old frame or the margin's
+    // controls, goes with it: the reader goes on in the new one.
+    const edited = useRef(false)
+    const keepFocus = useEffectEvent((on: boolean) => {
+        if (edited.current && !on && document.activeElement === document.body) {
+            frameRef.current?.focus({ preventScroll: true })
+        }
+        edited.current = on
+    })
+    useEffect(() => keepFocus(editing.on), [editing.on])
 
     // Opened at a decision, from the list of decisions or an agent's link: scroll to it once it has loaded.
     const scrolledTo = useRef<string | null>(null)
@@ -614,9 +762,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     useEffect(() => mark())
 
     useEffect(() => {
-        document.body.classList.toggle('sheet-open', narrow && active !== null)
-        return () => document.body.classList.remove('sheet-open')
-    }, [narrow, active])
+        document.body.classList.toggle('sheet-open', narrow && (active !== null || editing.on))
+        document.body.classList.toggle('editing', editing.on)
+        document.body.classList.toggle('editing-bare', editing.bare && inFrame)
+        return () => document.body.classList.remove('sheet-open', 'editing', 'editing-bare')
+    }, [narrow, active, editing.on, editing.bare, inFrame])
 
     // The margin, placed by hand after every render: each thread level with its passage, moved aside to fit.
     const draftTop = (offset: number) => {
@@ -689,6 +839,14 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
     }
 
+    // Words the reader has changed on the page are in no version yet, so no comment can be on them.
+    const onEdited = (error: unknown): never => {
+        if (editing.changed && error instanceof ApiError && error.code === 'anchor_not_found') {
+            throw new Error('Those words are your own change, in no version yet. Comment on the page, or put it back.')
+        }
+        throw error
+    }
+
     const note = (thread: Thread | Draft) => {
         const id = thread.id
         return (
@@ -712,7 +870,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                         // A place's words are the server's to say, from the version: the page sends the place alone.
                         const onMap = thread.place
                         const anchor = onMap ? null : thread.anchor
-                        const made = await writes.start.mutateAsync({ anchor, place: onMap, body })
+                        const made = await writes.start.mutateAsync({ anchor, place: onMap, body }).catch(onEdited)
                         clearSelection(frameRef.current)
                         setDraft(null)
                         setActive(made.thread_id)
@@ -737,8 +895,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const kind = { 'text/html': 'HTML', 'text/markdown': 'Markdown', 'application/geo+json': 'GeoJSON' }[
         shown?.content_type ?? 'text/html'
     ]
-    const isMap = shown?.content_type === 'application/geo+json'
+    // The margin holds the threads: neither a comparison's changes nor the reader's own.
+    const commenting = comparing === null && !editing.on
     const activeThread = threads.find((t) => t.id === active)
+    const threadsTitle = activeThread || draft ? 'Comments' : ''
+    const sheetTitle = editing.on ? 'Editing' : comparing === null ? threadsTitle : 'Changes'
     return (
         <>
             <Header
@@ -812,12 +973,30 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             Changes
                         </button>
                     ) : null}
-                    {comparing === null && freshIds.length > 0 ? (
+                    {editable ? (
+                        <button
+                            ref={toggleRef}
+                            type="button"
+                            className="pill"
+                            aria-pressed={editing.on}
+                            onClick={toggleEditing}
+                        >
+                            Edit
+                            {editing.unsent > 0 ? (
+                                <span className="text-accent tabular-nums">
+                                    {' '}
+                                    {editing.unsent}
+                                    <span className="long"> unsent</span>
+                                </span>
+                            ) : null}
+                        </button>
+                    ) : null}
+                    {commenting && freshIds.length > 0 ? (
                         <button type="button" className="pill text-accent" onClick={nextFresh}>
                             {freshIds.length} new
                         </button>
                     ) : null}
-                    {comparing === null && goneOpen.length > 0 ? (
+                    {commenting && goneOpen.length > 0 ? (
                         <button
                             type="button"
                             className="pill text-accent"
@@ -836,19 +1015,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             <span className="short">{goneOpen.length} removed</span>
                         </button>
                     ) : null}
-                    {writable && comparing === null && isMap && touch && 'geolocation' in navigator ? (
+                    {writable && commenting && isMap && touch && 'geolocation' in navigator ? (
                         <button type="button" className="pill" disabled={locating} onClick={commentHere}>
                             <span className="long">{locating ? 'Finding you…' : 'Comment where you are'}</span>
                             <span className="short">{locating ? 'Finding…' : 'Here'}</span>
                         </button>
                     ) : null}
-                    {writable && comparing === null ? (
+                    {writable && commenting ? (
                         <button type="button" className="pill" onClick={() => startDraft(null)}>
                             <span className="long">Comment on the page</span>
                             <span className="short">Comment</span>
                         </button>
                     ) : null}
-                    {comparing === null ? (
+                    {commenting ? (
                         <div className="filters">
                             <button
                                 type="button"
@@ -877,7 +1056,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             </nav>
             <PresenceLine present={present} numberOf={(id) => numbers.get(id) ?? null} />
             <PageErrorsLine errors={pageErrors} />
-            {latest ? null : (
+            {held && editing.sent && !editing.on ? (
+                <HeldLine held={held} changes={editing.sent.changes} onOpen={openSent} />
+            ) : null}
+            {signedIn && comparing === null && stranded !== null ? (
+                <p className="older">
+                    {left === 1 ? '1 change of yours, not sent, is' : `${left} changes of yours, not sent, are`} on
+                    version {roman(stranded)}.{' '}
+                    <button type="button" className="link" onClick={() => takeEdits(stranded)}>
+                        Take {left === 1 ? 'it' : 'them'} to version {roman(artifact.latest_version)}
+                    </button>
+                </p>
+            ) : null}
+            {latest || stranded === version ? null : (
                 <p className="older">
                     This is version {roman(version)}. Comments go on the latest,{' '}
                     <Link to="/a/$artifactId" params={{ artifactId: artifact.id }} search={framed} className="link">
@@ -976,16 +1167,22 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                         />
                     </div>
                 </div>
-                <aside ref={railRef} className="rail" aria-label="Comments">
+                <aside ref={railRef} className="rail" aria-label={editing.on ? 'Editing' : 'Comments'}>
                     {narrow ? (
                         <div className="sheet-head">
-                            <span className="label">
-                                {comparing === null ? (activeThread || draft ? 'Comments' : '') : 'Changes'}
-                            </span>
-                            <button type="button" className="action" onClick={close}>
+                            <span className="label">{sheetTitle}</span>
+                            {editing.on && editing.unsent > 0 ? (
+                                <button type="button" className="action action-primary" onClick={editing.toTray}>
+                                    Review {count(editing.unsent, 'change')}
+                                </button>
+                            ) : null}
+                            <button type="button" className="action" onClick={editing.on ? toggleEditing : close}>
                                 Close
                             </button>
                         </div>
+                    ) : null}
+                    {editing.on ? (
+                        <EditPanel panel={editing.panel} present={present} held={held} onOpen={openSent} />
                     ) : null}
                     {comparing === null ? null : (
                         <>
@@ -1010,20 +1207,18 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             ))}
                         </>
                     )}
-                    {comparing === null && threads.length === 0 && !draft && !narrow ? (
+                    {commenting && threads.length === 0 && !draft && !narrow ? (
                         <p className="rail-empty">
                             {writable
                                 ? 'No comments yet. Select words in the page to comment on them.'
                                 : 'No comments yet.'}
                         </p>
                     ) : null}
-                    {comparing === null ? [...unplaced, ...anchored].map((t) => note(t)) : null}
+                    {commenting ? [...unplaced, ...anchored].map((t) => note(t)) : null}
                     {draft ? note(draft) : null}
                     <div ref={goneRef} className="gone">
-                        {comparing === null && gone.length > 0 ? (
-                            <p className="gone-title">Not in this version</p>
-                        ) : null}
-                        {comparing === null ? gone.map((t) => note(t)) : null}
+                        {commenting && gone.length > 0 ? <p className="gone-title">Not in this version</p> : null}
+                        {commenting ? gone.map((t) => note(t)) : null}
                     </div>
                 </aside>
             </main>
@@ -1062,7 +1257,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                     )}
                 </footer>
             ) : null}
-            {selection && writable && !draft ? (
+            {selection && writable && !draft && !editing.on ? (
                 <button
                     type="button"
                     className="add"
@@ -1081,8 +1276,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             type="button"
                             className="action action-primary"
                             onClick={() => {
-                                toast.undo?.()
                                 setToast(null)
+                                toast.undo?.()
                             }}
                         >
                             {toast.label ?? 'Undo'}
@@ -1091,6 +1286,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 </output>
             ) : null}
         </>
+    )
+}
+
+/** Whether the keyboard is in the artifact's frame, kept current: the browser's `:focus` is not of a frame it is in. */
+function useInFrame(): boolean {
+    return useSyncExternalStore(
+        (listener) => {
+            const heard = ['focus', 'blur', 'focusin'] as const
+            heard.forEach((name) => globalThis.addEventListener(name, listener))
+            return () => heard.forEach((name) => globalThis.removeEventListener(name, listener))
+        },
+        () => document.activeElement?.classList.contains('exhibit') === true,
+        () => false,
     )
 }
 

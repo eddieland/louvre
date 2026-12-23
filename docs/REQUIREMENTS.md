@@ -231,10 +231,9 @@ with a comment; the page says over its margin what the page threw, and whether i
 
 ### U22. A person edits the page itself, and its agent gets the changes as one patch
 
-In progress, at the operator's word, outside the milestones: the agent's half is built (2026-12-23), and the page's is
-not. A comment is a slow way to say what an edit shows. A person changes an open page in place: its words, an element's
-style, whether it shows, and its order among its siblings. What they keep they send together, with a note, as one
-patch.
+Built (2026-12-23), at the operator's word, outside the milestones. A comment is a slow way to say what an edit shows.
+A person changes an open page in place: its words, an element's style, whether it shows, and its order among its
+siblings. What they keep they send together, with a note, as one patch.
 
 A patch is sent as a comment is: it opens a thread on the whole artifact whose comment says the changes in words, so its
 receipt (U18), the inbox, a reply, and resolving it are a thread's, and canopy's readers read it unchanged. It goes when
@@ -248,6 +247,11 @@ person saw, and a wrong place is worse than none. The changes to words come as a
 too, where the words are in the source in one piece, so the agent applies them and does the rest by hand. A map takes no
 edits. What a patch quotes is the page's, whose scripts are untrusted (L7): it is held to a bound and handed on as data,
 and nothing is sent without the person's own act.
+
+The person sees each change as they make it, undoes it, and keeps it through a reload, on a laptop, on a phone, and by
+the keyboard alone (ui/DESIGN.md, "Editing"). A version that comes while they have changes not sent does not move them
+or lose any: they take the changes to it, each found again by its element's words, or are told which are not there. Once
+sent, the page says who has them, and the agent's version takes their place, its changes marked (U16).
 
 ### U23. What one side of a review does reaches the other at once
 

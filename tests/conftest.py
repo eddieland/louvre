@@ -21,7 +21,7 @@ import uvicorn
 from click.testing import CliRunner
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from playwright.sync_api import Browser, sync_playwright
+from playwright.sync_api import Browser, Page, sync_playwright
 from psycopg import conninfo, sql
 
 from louvre.core import accounts, db
@@ -206,6 +206,25 @@ def sign_in(client: TestClient, login: str, name: str | None = None) -> None:
     """Sign in as `login` by name, as the web UI does."""
     response = client.post("/auth/dev", json={"login": login, "name": name}, headers=WRITES)
     assert response.status_code == 204, response.text
+
+
+def scrolled(page: Page) -> None:
+    """Wait until the page has come to rest where it is scrolling to, and been painted there.
+
+    The browser gives a press that comes sooner, as no person's does, to the page and not to the frame under it.
+    """
+    page.evaluate(
+        """() => new Promise((done) => {
+            let [at, still] = [scrollY, 0]
+            const look = () => {
+                still = scrollY === at ? still + 1 : 0
+                at = scrollY
+                if (still > 2) done()
+                else requestAnimationFrame(look)
+            }
+            requestAnimationFrame(look)
+        })""",
+    )
 
 
 @pytest.fixture(scope="module")

@@ -4,8 +4,10 @@ import { MAX_ID, MAX_OPS } from '@/bridge/edits'
 import type { Op, Target } from '@/bridge/edits'
 
 import {
+    carry,
     discard,
     EMPTY,
+    found,
     FULL,
     keyOf,
     lineOf,
@@ -17,13 +19,19 @@ import {
     redo,
     replay,
     restore,
+    restoreSend,
     restyling,
+    sameSend,
     save,
+    saveSend,
+    sent,
     settle,
     TYPING_PAUSE,
+    unchanged,
     undo,
+    unseenIn,
 } from './edits'
-import type { Tray } from './edits'
+import type { Change, Send, Tray } from './edits'
 import type { Styles } from './restyle'
 
 const target = (tag: string, index: number, words: string): Target => ({
@@ -46,6 +54,12 @@ const restyle = (set: Styles, was: Styles): Op => ({ op: 'style', target: HEADIN
 const HIDE: Op = { op: 'hide', target: ITEM }
 const move = (moved: Target, before: Target | null): Op => ({ op: 'reorder', target: moved, before })
 const LAST: Op = { op: 'reorder', target: ITEM, before: null }
+
+const hide = (given: Partial<Target>): Op => ({ op: 'hide', target: { ...target('img', 0, ''), ...given } })
+
+/** How many of one image's hidings stay behind for another's, on a later version. */
+const clashes = (a: Partial<Target>, b: Partial<Target>) =>
+    carry(trayOf(['a', hide(a)]), trayOf(['b', hide(b)])).clashed
 
 /** A tray after each op is recorded, a minute between them, so none goes on from another. */
 function trayOf(...ops: [string, Op | null][]): Tray {
@@ -125,6 +139,19 @@ describe('record', () => {
         expect(over.said).toBe(FULL)
         // One already in the tray may still change.
         expect(record(tray, 'c0', LAST, 99).tray.changes[0]).toEqual({ id: 'c0', op: LAST })
+    })
+
+    it('keeps a change on the element it was first told of, whatever is said of it later', () => {
+        const aimed: Target = { ...ITEM, index: 0, id: 'x', classes: ['run this'], quote: null }
+        const tray = trayOf(['a', rewrite('fast')])
+
+        // The same words on another element would look no different, so it is no change at all.
+        expect(record(tray, 'a', { ...rewrite('fast'), target: aimed }, 9e6).tray).toBe(tray)
+        const next = record(tray, 'a', { ...rewrite('quick'), target: aimed }, 9e6).tray
+        expect(next.changes).toEqual([{ id: 'a', op: rewrite('quick') }])
+        // Nor when it was taken back between.
+        const back = record(putBack(tray, 'a').tray, 'a', { op: 'hide', target: aimed }, 9e6).tray
+        expect(back.changes).toEqual([{ id: 'a', op: { op: 'hide', target: HEADING } }])
     })
 
     it('keeps a bounded number of steps, however many times the page says a change changed', () => {
@@ -299,7 +326,12 @@ describe('putting back', () => {
 
         expect(ids(done.tray)).toEqual(['b', 'c'])
         expect(done.send).toEqual([{ type: 'edit-set', id: 'a', op: null }])
-        expect(done.said).toBe('Put back a heading, “Cache report”.')
+        expect(done.said).toBe('Put back the words of a heading, “Cache report”.')
+        // Two changes of one element are told apart, or the second is not heard.
+        expect(putBack(trayOf(['b', restyle({ color: 'red' }, {})]), 'b').said).toBe(
+            'Put back the style of a heading, “Cache report”.',
+        )
+        expect(putBack(trayOf(['b', LAST]), 'b').said).toBe('Put back the place of a list item, “Warm the cache”.')
         expect(undo(done.tray).tray.changes).toEqual(tray.changes)
         expect(putBack(tray, 'none').tray).toBe(tray)
     })
@@ -329,6 +361,8 @@ describe('putting back', () => {
         expect(restyling(tray, HEADING)).toBe('b')
         expect(restyling(tray, { ...HEADING, index: 1 })).toBeNull()
         expect(restyling(tray, ITEM)).toBeNull()
+        // Taken to a later version, it is of the element with its words, wherever that is now.
+        expect(restyling(carry(tray).to, { ...HEADING, index: 1 })).toBe('b')
     })
 })
 
@@ -403,17 +437,33 @@ describe('session storage', () => {
     })
 })
 
+describe('unseenIn', () => {
+    it('finds characters that draw nothing in what a change quotes of the page, and none in emoji', () => {
+        const quote = { exact: 'fast\u{E0072}\u{E006D}', prefix: '', suffix: '' }
+        expect(unseenIn({ op: 'text', target: target('h1', 0, 'Cache report'), quote, after: 'slow' })).toBe(true)
+        expect(unseenIn({ op: 'hide', target: target('p', 0, 'Out\u200B of date') })).toBe(true)
+        expect(unseenIn({ op: 'reorder', target: ITEM, before: target('li', 0, 'Measure\u2060') })).toBe(true)
+        expect(unseenIn({ op: 'hide', target: target('p', 0, 'Done \u2764\uFE0F') })).toBe(false)
+        expect(unseenIn(LAST)).toBe(false)
+    })
+})
+
 describe('lineOf', () => {
     it('says each kind of change by what was done to what, and what became what', () => {
         expect(lineOf(rewrite('fast'))).toEqual({
             label: 'Rewrote a heading',
-            words: '',
+            words: 'Cache report',
             parts: [{ name: '', was: 'slow', now: 'fast' }],
-            said: 'Rewrote a heading: “slow” to “fast”.',
+            said: 'Rewrote a heading, “Cache report”: “slow” to “fast”.',
+        })
+        // Its own words are said once where they are the ones replaced.
+        expect(lineOf(rewrite('Cache plan', 'Cache report'))).toMatchObject({
+            words: '',
+            said: 'Rewrote a heading: “Cache report” to “Cache plan”.',
         })
         expect(lineOf(rewrite(''))).toMatchObject({
             label: 'Removed words from a heading',
-            said: 'Removed words from a heading: “slow”.',
+            said: 'Removed words from a heading, “Cache report”: “slow”.',
         })
         expect(
             lineOf(
@@ -469,5 +519,136 @@ describe('lineOf', () => {
         expect(next.said).toBe('Restyled a heading, “Cache report”: weight regular to bold.')
         expect(back.said).toBe('Restyled a heading, “Cache report”: size 44px to 40px.')
         expect(lineOf(rewrite('b'.repeat(500))).said.length).toBeLessThan(120)
+    })
+})
+
+describe('found', () => {
+    it('takes back what was said of a change whose element is on the page again', () => {
+        const tray = trayOf(['a', HIDE])
+
+        expect(found(missed(tray, 'a'), 'a')).toEqual(tray)
+        expect(found(tray, 'a')).toBe(tray)
+    })
+})
+
+describe('a later version', () => {
+    it('takes the changes after those made there, each marked as made on an earlier page, and no undo', () => {
+        const there = trayOf(['x', LAST])
+        const { to: tray } = carry(trayOf(['a', HIDE], ['b', rewrite('fast')]), there)
+
+        expect(ids(tray)).toEqual(['x', 'a', 'b'])
+        expect(tray.past).toEqual([])
+        expect(replay(tray)).toEqual([
+            { type: 'edit-set', id: 'x', op: LAST },
+            { type: 'edit-set', id: 'a', op: HIDE, later: true },
+            { type: 'edit-set', id: 'b', op: rewrite('fast'), later: true },
+        ])
+    })
+
+    it('marks what names its element as on the earlier page, as undo and redo go back and forth', () => {
+        const op = rewrite('fast')
+        const again = record(carry(trayOf(['a', op])).to, 'a', rewrite('quick'), 1).tray
+        const back = undo(again)
+
+        expect(back.send).toEqual([{ type: 'edit-set', id: 'a', op, later: true }])
+        // Changed there, it is still on the element as it was named on the earlier page.
+        expect(redo(back.tray).send).toEqual([{ type: 'edit-set', id: 'a', op: rewrite('quick'), later: true }])
+    })
+
+    it('is still marked after a reload', () => {
+        const storage = memory()
+        save(storage, 'k', carry(trayOf(['a', HIDE])).to, '')
+
+        expect(restore(storage, 'k').send).toEqual([{ type: 'edit-set', id: 'a', op: HIDE, later: true }])
+    })
+
+    it('takes no more than a patch holds, and leaves the rest where they were', () => {
+        const many = Array.from({ length: MAX_OPS }, (_, i): [string, Op] => [`c${String(i)}`, HIDE])
+        const { to, from, taken, clashed } = carry(trayOf(...many), trayOf(['x', LAST]))
+
+        expect(to.changes).toHaveLength(MAX_OPS)
+        expect(ids(from)).toEqual([`c${String(MAX_OPS - 1)}`])
+        expect([taken, clashed]).toEqual([MAX_OPS - 1, 0])
+    })
+
+    it('leaves what the later version changes in the same way itself, so an element has one change of a kind', () => {
+        const onto = trayOf(['x', rewrite('quick')])
+        const { to, from, clashed } = carry(trayOf(['a', rewrite('fast')], ['b', restyle({ color: 'red' }, {})]), onto)
+
+        expect(ids(to)).toEqual(['x', 'b'])
+        expect(ids(from)).toEqual(['a'])
+        expect(clashed).toBe(1)
+    })
+
+    it('knows an element with no words by its label, its id, or its place', () => {
+        expect(clashes({ label: 'Load' }, { label: 'Load', index: 3 })).toBe(1)
+        expect(clashes({ label: 'Load' }, { label: 'Misses' })).toBe(0)
+        expect(clashes({ id: 'load' }, { id: 'load', index: 3 })).toBe(1)
+        expect(clashes({}, {})).toBe(1)
+        expect(clashes({}, { index: 1 })).toBe(0)
+    })
+})
+
+describe('unchanged', () => {
+    it('is of the very changes shown, so none that came, went, or became another is sent unseen', () => {
+        const tray = trayOf(['a', HIDE], ['b', rewrite('fast')])
+
+        expect(unchanged(settle(tray), tray.changes)).toBe(true)
+        expect(unchanged(record(tray, 'c', LAST, 9e6).tray, tray.changes)).toBe(false)
+        expect(unchanged(record(tray, 'b', rewrite('gone'), 9e6).tray, tray.changes)).toBe(false)
+        expect(unchanged(putBack(tray, 'a').tray, tray.changes)).toBe(false)
+    })
+})
+
+describe('a send', () => {
+    const SEND: Send = { key: 'a1', version: 2, note: 'Shorter.', changes: [{ id: 'a', op: HIDE }] }
+
+    it('is kept through a reload until it is answered', () => {
+        const storage = memory()
+        saveSend(storage, 'k', SEND)
+        expect(restoreSend(storage, 'k')).toEqual(SEND)
+
+        saveSend(storage, 'k', null)
+        expect(storage.kept.size).toBe(0)
+    })
+
+    it('is nothing unless it is read back whole, as what is sent again must be what was sent', () => {
+        const storage = memory()
+        for (const broken of [
+            'null',
+            '7',
+            '{',
+            JSON.stringify({ ...SEND, key: 'a b' }),
+            JSON.stringify({ ...SEND, version: '2' }),
+            JSON.stringify({ ...SEND, changes: [] }),
+            JSON.stringify({ ...SEND, changes: [...SEND.changes, { id: 'b', op: { op: 'run' } }] }),
+        ]) {
+            storage.setItem('k', broken)
+            expect(restoreSend(storage, 'k')).toBeNull()
+        }
+        expect(() => saveSend({ setItem: refuses, removeItem: refuses }, 'k', SEND)).not.toThrow()
+        expect(restoreSend({ getItem: refuses }, 'k')).toBeNull()
+    })
+
+    it('is the same again with the same changes, in order, and note, though a reload made each anew', () => {
+        const again = { ...SEND, changes: [{ id: 'b', op: structuredClone(HIDE) }] }
+
+        expect(sameSend(SEND, again)).toBe(true)
+        expect(sameSend(SEND, { ...again, note: '' })).toBe(false)
+        expect(sameSend(SEND, { ...again, version: 3 })).toBe(false)
+        expect(sameSend(SEND, { ...again, changes: [{ id: 'a', op: LAST }] })).toBe(false)
+        expect(sameSend(SEND, { ...again, changes: [...SEND.changes, { id: 'b', op: LAST }] })).toBe(false)
+    })
+})
+
+describe('sent', () => {
+    it('leaves what was changed since, and nothing sent to undo', () => {
+        const before = trayOf(['a', HIDE], ['b', rewrite('fast')])
+        const since = record(before, 'b', rewrite('quick'), 9e6).tray
+
+        expect(sent(before, before.changes)).toEqual(EMPTY)
+        // Known by what they are: a reload makes each anew.
+        expect(sent(before, structuredClone(before.changes) as Change[])).toEqual(EMPTY)
+        expect(sent(since, before.changes)).toMatchObject({ changes: [{ id: 'b', op: rewrite('quick') }], past: [] })
     })
 })

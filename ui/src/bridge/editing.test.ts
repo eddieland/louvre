@@ -123,6 +123,22 @@ afterEach(() => {
     vi.useRealTimers()
 })
 
+describe('the page while it is edited', () => {
+    it('is a stop for Tab, so a keyboard comes back into it, and is left as it was', () => {
+        const off = () => editing?.hear({ channel: CHANNEL, type: 'edit', on: false, colors })
+        expect(document.body.tabIndex).toBe(0)
+        off()
+        expect(document.body.hasAttribute('tabindex')).toBe(false)
+
+        document.body.setAttribute('tabindex', '-1')
+        editing?.hear({ channel: CHANNEL, type: 'edit', on: true, colors })
+        expect(document.body.tabIndex).toBe(0)
+        off()
+        expect(document.body.getAttribute('tabindex')).toBe('-1')
+        document.body.removeAttribute('tabindex')
+    })
+})
+
 describe('selecting', () => {
     it('holds on a page that draws all of itself again before the next frame', () => {
         click('#shard')
@@ -213,10 +229,13 @@ describe('words', () => {
         const shard = one('#shard')
         expect(shard.getAttribute('contenteditable')).toBe('plaintext-only')
         typeWords(shard.firstChild, 'We must sha')
-        typeWords(shard.firstChild, 'We must shard it.\u{A0}')
-        expect(ops()).toHaveLength(0)
-        vi.advanceTimersByTime(100)
+        // At once, so a version that lands in this moment finds the reader with a change to keep.
         expect(ops()).toHaveLength(1)
+        typeWords(shard.firstChild, 'We must shard')
+        typeWords(shard.firstChild, 'We must shard it.\u{A0}')
+        expect(ops()).toHaveLength(1)
+        vi.advanceTimersByTime(100)
+        expect(ops()).toHaveLength(2)
         expect(last().op).toMatchObject({
             op: 'text',
             target: { id: 'shard' },
@@ -229,7 +248,7 @@ describe('words', () => {
         })
         press('Enter')
         expect(shard.outerHTML).toBe('<p id="shard">We must shard it.</p>')
-        expect(ops()).toHaveLength(1)
+        expect(ops()).toHaveLength(2)
         expect(selected()?.target.quote?.exact).toBe('We should shard it.')
     })
 

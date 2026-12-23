@@ -1340,6 +1340,47 @@
             margin-bottom: 0.75rem;
         }
     }
+    /*
+     * The margin while the reader edits: beside whatever they select, however far down the page it is. What was sent
+     * is a line under the tray, and once edit mode is off, one under the toolbar.
+     */
+    body.editing .rail {
+        align-self: stretch;
+    }
+    /* Nothing selected has no outline in the page, so the frame shows that the keyboard is in it. */
+    body.editing-bare .exhibit {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+    }
+    .edit-panel {
+        position: sticky;
+        top: 1rem;
+        max-height: calc(100dvh - 2rem);
+        overflow-y: auto;
+        padding-right: 0.25rem;
+        scrollbar-width: thin;
+    }
+    .edit-held {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 0.75rem;
+        max-width: 73.75rem;
+        margin: -0.5rem auto 1rem;
+        padding: 0 2rem;
+        font-family: var(--font-ui);
+        font-size: 0.8125rem;
+        color: var(--muted);
+        & .receipt {
+            margin: 0;
+            font-size: inherit;
+        }
+    }
+    .edit-panel .edit-held {
+        margin: 0.5rem 0 0;
+        padding: 0;
+        font-size: 0.75rem;
+    }
 
     .actions {
         display: flex;
@@ -1408,6 +1449,45 @@
         body.sheet-open .rail {
             transform: none;
         }
+        /* While editing, the sheet leaves over half the screen to the page, and the page room to scroll above it. */
+        body.editing .rail {
+            max-height: 44dvh;
+        }
+        body.editing {
+            padding-bottom: 50dvh;
+        }
+        /* What the keyboard goes to is scrolled clear of the sheet, which the browser does not know hides it. */
+        html:has(body.editing) {
+            scroll-padding-bottom: 46dvh;
+        }
+        /* The way to the changes, and out, however far down the sheet the reader is. */
+        body.editing .sheet-head {
+            position: sticky;
+            top: -0.75rem;
+            z-index: 1;
+            align-items: center;
+            margin: -0.75rem -1.25rem 0.5rem;
+            padding: 0.75rem 1.25rem 0.25rem;
+            background: var(--paper);
+        }
+        .edit-tray {
+            scroll-margin-top: 4rem;
+        }
+        /* Clear of the sheet, whose controls the reader is using. */
+        body.editing .toast {
+            bottom: calc(44dvh + 0.75rem);
+            width: max-content;
+            max-width: calc(100vw - 2rem);
+        }
+        .toast .action {
+            white-space: nowrap;
+        }
+        .edit-panel {
+            position: static;
+            max-height: none;
+            padding: 0;
+            overflow: visible;
+        }
         .rail > .thread,
         .rail > .gone {
             position: static;
@@ -1436,6 +1516,7 @@
         .older,
         .page-errors,
         .presence,
+        .edit-held,
         .compare-bar {
             padding: 0 1rem;
         }
@@ -1481,7 +1562,13 @@
             scrollbar-width: none;
         }
         .toolbar-right {
-            gap: 0.25rem;
+            gap: 0.125rem;
+        }
+        /* Two versions, Changes, Edit, Comment, and the filter fit a phone's one row; more scroll. */
+        .toolbar .pill {
+            min-width: 1.5rem;
+            padding-inline: 0.375rem;
+            text-align: center;
         }
         .stage {
             padding: 0 0 6rem;
@@ -1522,6 +1609,14 @@
 
     /* A finger's targets, on a phone or any screen touched: 44 px, the words where they were. */
     @media (width <= 600px), (pointer: coarse) {
+        body.editing .sheet-head .action,
+        .edit-held .action {
+            min-width: 2.75rem;
+            min-height: 2.75rem;
+        }
+        body.editing .sheet-head .action:last-child {
+            text-align: right;
+        }
         .edits {
             & .action,
             & .pill,

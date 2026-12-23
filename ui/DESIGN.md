@@ -59,7 +59,7 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **Wide (above 960 px):** the frame and the margin side by side, at most 1180 px together: the frame flexes, the
   margin is 300 px, 40 px between them. The reading measure inside the frame is at most 680 px.
 - **Narrow (960 px and below), a tablet in portrait too:** the margin becomes a bottom sheet that rises with the open
-  thread, at most 62% of the screen. The frame stays.
+  thread, at most 62% of the screen, 44% while the reader edits the page. The frame stays.
 - **Phone (600 px and below):** the frame goes; the page fills the screen under one hairline. The header is one line
   (wordmark, ticket) and the toolbar one row, with short labels. 20 px side padding.
 - Nothing scrolls sideways at any size. Every page is held to the screen matrix (REQUIREMENTS U4), and its
@@ -182,6 +182,54 @@ margin are the page's own, and the artifact keeps its author's look.
   the sheet, and the summary opens with the comparison. The toolbar's Open and All, and commenting on the page, wait
   until the comparison is left; selecting words and commenting leaves it, the comment on the page as it is.
 
+## Editing
+
+A signed-in reader changes the page itself, by hand, and sends the changes together to its agent (REQUIREMENTS U22).
+"Edit" in the toolbar, or `e`, turns it on, on the latest version of an HTML or Markdown artifact: a map takes no edits,
+and neither does a comparison, which shows the version as published, without the reader's changes. While it is on, the
+toolbar holds the versions, Changes, and Edit alone. Pressed inside the page, `e` only says where Edit is, since the
+page's own scripts could say it was pressed. It is refused while a comment or a reply is half written.
+
+- **In the page**, a click or a tap selects an element, outlined in `accent`; double click, a second tap, or Enter
+  edits its words where they are. The arrow keys go through the elements, Alt with them moves one, Delete hides one. The
+  page's own links and controls do nothing meanwhile. With nothing selected, the frame itself is outlined while it has
+  the keyboard.
+- **The margin** gives its place, as it does for Changes, to what is selected with its controls, then the tray: every
+  change not sent, as a comparison notes one, its element's opening words with it and "Put back", then Undo, Redo, a
+  note, and Send. Beside a long page it stays in view. In the narrow layout it is the sheet, at most 44% of the screen,
+  so the page keeps the rest, and what is selected is scrolled clear of it; "Review 4 changes" at the sheet's head goes
+  to the tray.
+- **Each change shows at once**, in the page and in the tray, and is undone with Undo, or Ctrl or Cmd Z in the page or
+  out of it. Nothing leaves the reader's browser until they send it.
+- **Out of it by key:** Tab goes on to the margin, and Shift+Tab, or Escape from what is selected there, back into the
+  page. In the page, Escape leaves the words, then the selection, then goes to the tray, then turns edit mode off, the
+  focus going back to Edit. The changes stay, on the page and in the tray, through a reload of the tab too, and Edit
+  says how many wait: "Edit 3 unsent", the count in `accent`.
+- **Send** sends what the tray showed as it was pressed, and nothing the page adds meanwhile: a tray that changed is
+  shown again, not sent. It says so at once, and holds the tray until it is known to have arrived. One that Louvre
+  refused is still there to send again. One it never answered, or failed at, may have arrived: the tray says so, and
+  that it is safe to send again, for each send has a key, kept with the tray through a reload, under which it is taken
+  once. What was changed meanwhile is sent apart, once the first has been sent again as it was. What was sent is the
+  agent's: put back on the page, the tray says to take it back in a reply. Sent, the changes stay on the page, and a
+  line says where they stand, as a comment's receipt does: Seen, Working, Done, then who has them. Out of edit mode the
+  line is under the toolbar, and opens the thread.
+- **A version that comes** after a send takes the place of the edits, its changes marked ("Following"). With changes not
+  sent, the page stays at the version they are on, and a toast and the line under the toolbar offer to take them to the
+  new one, where each is found by its element's words. One that is not found stays in the tray and says so. One made
+  again on the new version, or past what a patch holds, stays with the old one, and a toast says so.
+- **To a screen reader**, what is selected, each change, and who has what was sent are said politely as they change. The
+  tray is a list; an element is named by what it is and its own words.
+
+An edit is the page's word until its reader sends it, as an answer is ("Answers"): drawn as text, held to a bound, and
+taken only while edit mode is on. A row shows what changed and its element's opening words, and stays on the element it
+was first told of. What it does not show is sent unseen, and is the page's word alone: which of the page's like elements
+it is, its id and classes, those of the one it was moved before, and the words either side of a passage. An agent reads
+those as it reads the page, never as the reader's. What the reader put in is sent as they see it, without the characters
+that draw nothing; the page's own words have to match its source, so a row says when they hold any.
+
+A send that was never answered may have arrived, so the next one repeats it, and the server keeps it once. When the
+reader has since put back a change of it, the tray says that it goes again, before they press Send.
+
 ## Following
 
 An agent revises a page while its reader has it open, so the page follows its latest version (REQUIREMENTS U16). While
@@ -196,6 +244,7 @@ revising. A reader never sees which of the two brought a change, nor that a ques
   stay where they were on the screen: the page keeps the old version's room until the new one is laid out in it.
 - **A reader writing a comment**, or with a thread open to reply in, stays where they are, what they wrote kept, and
   the toast offers "Show changes"; the comment goes on the latest version, as every comment does.
+- **A reader with edits not sent** stays at the version they are on, and is offered to take them along ("Editing").
 - **A reader of an older version**, chosen by its pill, stays on it; the toast says the new one is out, and the note
   under the toolbar links to it.
 

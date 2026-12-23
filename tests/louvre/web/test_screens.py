@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from playwright.sync_api import APIRequestContext, Browser, Page, Route
+from playwright.sync_api import APIRequestContext, Browser, Page, Route, expect
 
-from tests.conftest import WRITES
+from tests.conftest import WRITES, scrolled
 
 #: The repository's root in a checkout.
 ROOT: Final = Path(__file__).resolve().parents[3]
@@ -138,6 +138,30 @@ def _map_changes_shown(page: Page) -> None:
         }""",
         timeout=DEADLINE * 1000,
     )
+
+
+def _edited(page: Page) -> None:
+    """The plan edited by hand and nothing sent: a line of it hidden, its title rewritten, and its lede selected."""
+    _artifact_shown(page)
+    page.get_by_role("button", name="Edit", exact=True).click()
+    frame = page.frame_locator("iframe.exhibit")
+    frame.locator(".l-meta").click()
+    hide, picked = page.get_by_role("button", name="Hide", exact=True), page.locator(".edit-picked")
+    hide.wait_for()
+    hidden = picked.inner_text()
+    hide.click()
+    # Hiding selects what is next and scrolls to show it: a press as the page scrolls is not heard in the frame.
+    expect(picked).not_to_have_text(hidden, use_inner_text=True)
+    scrolled(page)
+    frame.locator("h1").dblclick()
+    frame.locator("h1[contenteditable]").wait_for()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("Stored cards move to the new provider in four steps")
+    page.keyboard.press("Enter")
+    frame.locator(".l-lede").click()
+    page.get_by_role("button", name="Smaller").click()
+    page.wait_for_selector(".edit-tray .edit >> nth=2", state="attached")
+    page.mouse.move(0, 0)
 
 
 def _decision_waiting(page: Page) -> None:
@@ -275,6 +299,7 @@ SCENES: Final = (
     Scene("house-style", "An HTML artifact in the house style", "/a/{weekly}", _artifact_shown),
     Scene("house-style-decision", "A decision in the house style", "/a/{decision}", _artifact_shown),
     Scene("house-style-plan", "A plan in the house style", "/a/{plan}", _artifact_shown),
+    Scene("editing", "An artifact edited by hand, its changes not yet sent", "/a/{plan}", _edited),
     # Lee's own artifact, in Lee's namespace, so no other scene shows its agents.
     Scene("presence", "An artifact, two agents at work on it", "/a/{at_work}", _agents_at_work, login="lee"),
     Scene("house-style-map", "A map in the house style, drawn by the map kit", "/a/{map}", _map_drawn),
