@@ -30,6 +30,9 @@ export const LOADS = /url\(|\\/iu
 /** The values of some of the properties a reader may set. */
 export type Styles = Partial<Record<StyleProperty, string>>
 
+/** An op that changes words. */
+type TextOp = Extract<Op, { op: 'text' }>
+
 /** What an op is on, found on the page. */
 export interface Place {
     /** Its element. */
@@ -135,6 +138,8 @@ export function changesOn(doc: Document, moved: () => void): Changes {
     const hosts = new Map<Element, Words>()
     const looks = new Map<Element, Look>()
     const orders = new Map<Element, { was: ChildNode[]; moved: Set<Node> }>()
+    // Where each change to words that its quote fits more than one place in was made, by what it says.
+    const made = new Map<string, number>()
     let published: PageText | null = null
 
     // The page without the changes that stand, an element being typed in too, whose nodes are left as they are.
@@ -418,7 +423,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         switch (op.op) {
             case 'text': {
                 const words = hostOf(element) === element ? wordsOf(element) : null
-                const start = words ? startOf(op.quote, words, base()) : null
+                const start = words ? startOf(op.quote, words, base(), made.get(saying(op))) : null
                 if (start === null) {
                     if (!on(element, 'text')) {
                         hosts.delete(element)
@@ -501,11 +506,14 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 return null
             }
             const [page, from] = words.at === null ? [words.text, 0] : [base().text, words.at]
-            const op: Op = {
+            const op: TextOp = {
                 op: 'text',
                 target,
                 quote: quote(page, from + run.start, from + run.end),
                 after: run.after,
+            }
+            if (fitting(op.quote, words, base()).length > 1) {
+                made.set(saying(op), run.start)
             }
             changes.set(id, { id, op, element: host, run, before: null, ...FRESH })
             return op
@@ -674,8 +682,34 @@ function insert(parent: Element, { element, before }: Place): Node[] {
     return nodes
 }
 
-/** Where a quote starts in an element's words as published, or null when it is not in them. */
-function startOf({ exact, prefix, suffix }: Anchor, words: Words, page: PageText): number | null {
+/** What a change to words says, to know the same one by. */
+function saying({ target: { tag, index }, quote: { exact, prefix, suffix }, after }: TextOp): string {
+    return JSON.stringify([tag, index, exact, prefix, suffix, after])
+}
+
+/** Each place in an element's words as published that a quote of them is just what would be quoted of. */
+function fitting({ exact, prefix, suffix }: Anchor, words: Words, page: PageText): number[] {
+    const [text, from] = words.at === null ? [words.text, 0] : [page.text, words.at]
+    const places: number[] = []
+    for (let at = exact ? words.text.indexOf(exact) : -1; at !== -1; at = words.text.indexOf(exact, at + 1)) {
+        const here = quote(text, from + at, from + at + exact.length)
+        if (here.prefix === prefix && here.suffix === suffix) {
+            places.push(at)
+        }
+    }
+    return places
+}
+
+/**
+ * Where a quote starts in an element's words as published, or null when it is not in them. One that fits several places
+ * is where the change was `made`, or none where that is not known: a guess would put the reader's words elsewhere.
+ */
+function startOf(anchor: Anchor, words: Words, page: PageText, made: number | undefined): number | null {
+    const { exact, prefix, suffix } = anchor
+    const places = fitting(anchor, words, page)
+    if (places.length > 0) {
+        return places.find((place) => places.length === 1 || place === made) ?? null
+    }
     const at = words.at === null ? null : locate(page.text, { exact, prefix, suffix })
     if (at !== null && words.at !== null && at >= words.at && at + exact.length <= words.at + words.text.length) {
         return at - words.at

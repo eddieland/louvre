@@ -294,6 +294,28 @@ const reads = () => {
     return copy.textContent.replaceAll(/\s+/gu, ' ').trim()
 }
 
+describe('words that repeat for longer than a quote tells apart', () => {
+    const again = 'ha '.repeat(40).trim()
+
+    it('are changed where they were by undo and redo, and nowhere where that is not known', () => {
+        load(`<p>${again}</p>`)
+        const typed = `${'ha '.repeat(20)}X${'ha '.repeat(20).trim()}`
+        click('p')
+        press('Enter')
+        typeWords(one('p').firstChild, typed)
+        press('Enter')
+        const { id, op } = last()
+        set(id, null)
+        expect(one('p').textContent).toBe(again)
+        set(id, op)
+        expect(one('p').textContent).toBe(typed)
+        load(`<p>${again}</p>`)
+        set(id, op)
+        expect(one('p').textContent).toBe(again)
+        expect(missed()).toEqual([id])
+    })
+})
+
 describe('words beside what the reader hid', () => {
     it('show as typed, and are told without it', () => {
         load(HIDES)
