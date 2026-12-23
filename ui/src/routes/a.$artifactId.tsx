@@ -221,7 +221,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const signedIn = account !== null
     const writable = signedIn && latest
     const isMap = shown?.content_type === 'application/geo+json'
-    // The reader edits the latest version, or one they have changes on that they have not sent (ui/DESIGN.md, "Editing").
+    // The reader edits the latest version, or one they have changes on, not yet sent (ui/DESIGN.md, "Editing").
     const editable = signedIn && !isMap && comparing === null && (latest || trays.get(version).tray.changes.length > 0)
     const editing = useEditing({
         artifactId: artifact.id,
@@ -806,6 +806,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // The margin holds the threads: neither a comparison's changes nor the reader's own.
     const commenting = comparing === null && !editing.on
     const activeThread = threads.find((t) => t.id === active)
+    const threadsTitle = activeThread || draft ? 'Comments' : ''
+    const sheetTitle = editing.on ? 'Editing' : comparing === null ? threadsTitle : 'Changes'
     return (
         <>
             <Header
@@ -1077,15 +1079,12 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 <aside ref={railRef} className="rail" aria-label={editing.on ? 'Editing' : 'Comments'}>
                     {narrow ? (
                         <div className="sheet-head">
-                            <span className="label">
-                                {editing.on
-                                    ? 'Editing'
-                                    : comparing === null
-                                      ? activeThread || draft
-                                          ? 'Comments'
-                                          : ''
-                                      : 'Changes'}
-                            </span>
+                            <span className="label">{sheetTitle}</span>
+                            {editing.on && editing.unsent > 0 ? (
+                                <button type="button" className="action action-primary" onClick={editing.toTray}>
+                                    Review {count(editing.unsent, 'change')}
+                                </button>
+                            ) : null}
                             <button type="button" className="action" onClick={editing.on ? toggleEditing : close}>
                                 Close
                             </button>

@@ -276,7 +276,7 @@ export function carry(tray: Tray, onto: Tray = EMPTY): Tray {
     }
 }
 
-/** What is left once these changes were sent: those made, or made again, since, and nothing of what was sent to undo. */
+/** What is left once these changes were sent: those made, or made again, since, and nothing sent for undo to undo. */
 export function sent(tray: Tray, changes: readonly Change[]): Tray {
     const gone = new Set(changes.map(({ op }) => op))
     const left = tray.changes.filter(({ op }) => !gone.has(op))

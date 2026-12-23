@@ -20,7 +20,7 @@ from typing import Any, Final
 
 import httpx2
 import pytest
-from playwright.sync_api import Browser, BrowserContext, CDPSession, ConsoleMessage, FrameLocator, Page, expect
+from playwright.sync_api import Browser, BrowserContext, CDPSession, ConsoleMessage, FrameLocator, Locator, Page, expect
 
 from louvre.core import style
 from tests.conftest import WRITES
@@ -391,88 +391,162 @@ def test_a_person_edits_a_page_and_its_waiting_agent_makes_the_changes(
         login = {"login": "ana", "name": "Ana Ruiz"}
         assert context.request.post("/auth/dev", data=login, headers=WRITES).status == 204
         secret = mint(context)
-        published = json.loads(
-            call(context, secret, "artifact_publish", title="Cache plan", content_type="text/html", content=PLAN),
-        )
-        artifact = str(published["artifact_id"])
+        artifact = plan(context, secret)
+        page = context.new_page()
+        tray = page.locator(".edit-tray")
         with ThreadPoolExecutor(1) as pool, contextlib.ExitStack() as pooled:
             stop = threading.Event()
             pooled.callback(stop.set)
             waited = pool.submit(waits, live_app, secret, artifact, stop)
-            page = context.new_page()
             page.goto(f"/a/{artifact}")
-            frame = page.frame_locator("iframe.exhibit")
-            press = "tap" if touch else "click"
-
-            def choose(words: str) -> None:
-                getattr(frame.get_by_text(words), press)()
-                expect(page.locator(".edit-picked")).to_contain_text(words)
-
-            getattr(page.get_by_role("button", name="Edit", exact=True), press)()
-            expect(frame.locator("html[data-louvre-edit]")).to_be_attached()
-
-            choose("The cache is slow")
-            getattr(frame.get_by_text("The cache is slow"), "tap" if touch else "dblclick")()
-            expect(frame.locator("[contenteditable]")).to_be_focused()
-            page.keyboard.press("ControlOrMeta+a")
-            page.keyboard.type("The cache is quick under load, because no miss takes the lock.")
-            page.keyboard.press("Enter")
-            tray = page.locator(".edit-tray")
-            expect(tray.locator(".edit")).to_have_count(1)
-            expect(tray.locator(".edit ins")).to_contain_text("quick under load, because no")
-
-            choose("Cache plan")
-            getattr(page.get_by_role("button", name="Bigger"), press)()
-            expect(tray.locator(".edit[data-op=style]")).to_contain_text("Size")
-            choose("This plan replaces")
-            getattr(page.get_by_role("button", name="Hide", exact=True), press)()
-            expect(frame.get_by_text("This plan replaces")).to_be_hidden()
-            choose("Warm the cache first.")
-            getattr(page.get_by_role("button", name="Move up"), press)()
-            expect(frame.locator("li").nth(1)).to_have_text("Warm the cache first.")
-            # What is selected is never under the sheet.
-            box, rail = frame.locator("li").nth(1).bounding_box(), page.locator(".rail").bounding_box()
-            assert box is not None
-            assert rail is not None
-            if touch:
-                assert box["y"] + box["height"] <= rail["y"], "the sheet covers what is selected"
-
-            choose("Ask the storage team")
-            getattr(page.get_by_role("button", name="Hide", exact=True), press)()
-            expect(frame.get_by_text("Ask the storage team")).to_be_hidden()
-            getattr(tray.get_by_role("button", name="Undo", exact=True), press)()
-            expect(frame.get_by_text("Ask the storage team")).to_be_visible()
+            change_by_hand(page, touch=touch)
             expect(tray.locator(".edit")).to_have_count(4)
-
             expect(tray.locator(".edit-to")).to_contain_text("waiting for this", timeout=15_000)
             tray.get_by_label("A note to send with your changes").fill("Shorter, and in this order.")
-            getattr(tray.get_by_role("button", name="Send to the agent"), press)()
+            press(tray.get_by_role("button", name="Send to the agent"), touch=touch)
             expect(tray.locator(".edit-sent")).to_have_text("4 changes sent to the agent.")
+            frame = page.frame_locator("iframe.exhibit")
             expect(frame.get_by_text("quick under load")).to_be_visible()
-
             [patch] = waited.result(timeout=30)["edits"]
+
         assert patch["note"] == "Shorter, and in this order."
-        revised = made(PLAN, patch, tmp_path)
-        call(
-            context,
-            secret,
-            "artifact_publish",
-            artifact_id=artifact,
-            title="Cache plan",
-            content_type="text/html",
-            content=revised,
-        )
+        plan(context, secret, made(PLAN, patch, tmp_path), artifact_id=artifact)
         call(context, secret, "thread_resolve", thread_id=patch["thread_id"], resolved=True)
 
         expect(page.locator(".toolbar .pill[data-current]")).to_have_text("II", timeout=20_000)
         expect(frame.get_by_text("The cache is quick under load, because no miss takes the lock.")).to_be_visible()
         expect(frame.locator("li")).to_have_text(["Shard the lock.", "Warm the cache first.", "Measure it again."])
         expect(frame.get_by_text("This plan replaces")).to_have_count(0)
-        assert frame.locator("h1").evaluate("(h1) => h1.style.fontSize") != ""
+        assert frame.locator("h1").evaluate("(h1) => h1.style.fontSize")
         expect(page.locator(".edit-held")).to_contain_text("Your 4 changes")
         expect(page.locator(".edit-held [data-reached]")).to_have_text(["Seen", "Working", "Done"], timeout=20_000)
     finally:
         context.close()
+
+
+def test_a_page_is_edited_and_sent_by_the_keyboard_alone(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    frame, tray = page.frame_locator("iframe.exhibit"), page.locator(".edit-tray")
+    expect(page.get_by_role("button", name="Edit", exact=True)).to_be_visible()
+
+    page.keyboard.press("e")
+    expect(frame.locator("html[data-louvre-edit]")).to_be_attached()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".edit-picked[role=status], output.edit-picked")).to_contain_text("Selected a heading")
+    page.keyboard.press("Enter")
+    expect(frame.locator("[contenteditable]")).to_be_focused()
+    page.keyboard.press("End")
+    page.keyboard.type(" for July")
+    page.keyboard.press("Enter")
+    expect(tray.locator(".edit ins")).to_contain_text("plan for July")
+    page.keyboard.press("Control+z")
+    expect(frame.locator("h1")).to_have_text("Cache plan")
+    page.keyboard.press("Control+Shift+z")
+    expect(frame.locator("h1")).to_have_text("Cache plan for July")
+    # Out of what is selected, then out of the page to the changes, and on to the note, which sends them.
+    page.keyboard.press("Escape")
+    expect(page.locator(".edit-picked")).to_contain_text("Nothing selected")
+    page.keyboard.press("Escape")
+    expect(tray).to_be_focused()
+    note = tray.get_by_label("A note to send with your changes")
+    for _ in range(8):
+        if note.evaluate("(note) => note === document.activeElement"):
+            break
+        page.keyboard.press("Tab")
+    page.keyboard.type("It is the July plan.")
+    page.keyboard.press("Control+Enter")
+    expect(tray.locator(".edit-sent")).to_have_text("1 change sent to the agent.")
+    expect(tray).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="Edit", exact=True)).to_be_focused()
+
+    [patch] = json.loads(call(context, secret, "edits_read", artifact_id=artifact))["edits"]
+    assert (patch["note"], patch["ops"][0]["after"]) == ("It is the July plan.", "plan for July")
+
+
+def test_changes_not_sent_stay_with_their_version_and_are_taken_to_the_next(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    frame, tray = page.frame_locator("iframe.exhibit"), page.locator(".edit-tray")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    for words in ("This plan replaces", "Ask the storage team"):
+        frame.get_by_text(words).click()
+        expect(page.locator(".edit-picked")).to_contain_text(words)
+        page.get_by_role("button", name="Hide", exact=True).click()
+        expect(frame.get_by_text(words)).to_be_hidden()
+
+    # One of the two is not in the next version; the other is further down it.
+    plan(context, secret, PLAN.replace("<p>This plan replaces the one from March.</p>\n", ""), artifact_id=artifact)
+    expect(page.locator(".toast")).to_contain_text("Version II is here. 2 changes of yours not sent.", timeout=20_000)
+    expect(page.locator(".toolbar .pill[data-current]")).to_have_text("I")
+    expect(tray.locator(".edit")).to_have_count(2)
+    page.reload()
+    expect(frame.get_by_text("Ask the storage team")).to_be_hidden()
+    page.get_by_role("button", name="Take them to version II").click()
+
+    expect(page.locator(".toolbar .pill[data-current]")).to_have_text("II")
+    expect(frame.get_by_text("Ask the storage team")).to_be_hidden()
+    expect(tray.locator(".edit")).to_have_count(2)
+    expect(tray.locator(".edit-missed")).to_have_count(1)
+    expect(tray.locator(".edit").filter(has=page.locator(".edit-missed"))).to_contain_text("This plan replaces")
+    tray.get_by_role("button", name="Discard all").click()
+    expect(frame.get_by_text("Ask the storage team")).to_be_visible()
+
+
+def plan(context: BrowserContext, secret: str, content: str = PLAN, **arguments: object) -> str:
+    """Publish the plan as Ana's agent, or its next version with `artifact_id`, and return its id."""
+    given = {"title": "Cache plan", "content_type": "text/html", "content": content, **arguments}
+    return str(json.loads(call(context, secret, "artifact_publish", **given))["artifact_id"])
+
+
+def press(on: Locator, *, touch: bool) -> None:
+    """Tap on a phone, and click elsewhere."""
+    if touch:
+        on.tap()
+    else:
+        on.click()
+
+
+def change_by_hand(page: Page, *, touch: bool) -> None:
+    """Rewrite words of the plan, restyle, hide, and move an element, then hide one more and take that back."""
+    frame, tray = page.frame_locator("iframe.exhibit"), page.locator(".edit-tray")
+
+    def act(name: str, words: str | None = None) -> None:
+        if words is not None:
+            press(frame.get_by_text(words), touch=touch)
+            expect(page.locator(".edit-picked")).to_contain_text(words)
+        press(page.get_by_role("button", name=name, exact=True), touch=touch)
+
+    act("Edit")
+    expect(frame.locator("html[data-louvre-edit]")).to_be_attached()
+    act("Edit words", "The cache is slow")
+    expect(frame.locator("[contenteditable]")).to_be_focused()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("The cache is quick under load, because no miss takes the lock.")
+    page.keyboard.press("Enter")
+    expect(tray.locator(".edit ins")).to_contain_text("quick under load, because no")
+    act("Bigger", "Cache plan")
+    expect(tray.locator(".edit[data-op=style]")).to_contain_text("Size")
+    act("Hide", "This plan replaces")
+    expect(frame.get_by_text("This plan replaces")).to_be_hidden()
+    act("Move up", "Warm the cache first.")
+    moved = frame.locator("li").nth(1)
+    expect(moved).to_have_text("Warm the cache first.")
+    if touch:
+        box, sheet = moved.bounding_box(), page.locator(".rail").bounding_box()
+        assert box is not None
+        assert sheet is not None
+        assert box["y"] + box["height"] <= sheet["y"], "the sheet covers what is selected"
+    act("Hide", "Ask the storage team")
+    expect(frame.get_by_text("Ask the storage team")).to_be_hidden()
+    act("Undo")
+    expect(frame.get_by_text("Ask the storage team")).to_be_visible()
 
 
 def waits(app: str, secret: str, artifact: str, stop: threading.Event) -> dict[str, Any]:

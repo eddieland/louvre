@@ -1,6 +1,6 @@
-// Edit mode on an artifact's page (REQUIREMENTS U22, ui/DESIGN.md "Editing"): the reader's changes, made in the frame or
-// from the margin, kept in a tray for the version they are on, and sent to the page's agent. What the frame says of
-// them is the page's to say (D008): it is taken only while the reader has edit mode on, and only ever goes in the tray.
+// Edit mode on an artifact's page (REQUIREMENTS U22, ui/DESIGN.md "Editing"): the reader's changes, made in the frame
+// or from the margin, kept in a tray for the version they are on, and sent to the page's agent. What the frame says of
+// them is the page's to say (D008): it is taken only while the reader has edit mode on, and goes nowhere but the tray.
 
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import type { RefObject } from 'react'
@@ -85,6 +85,8 @@ export interface Editing {
     key: (event: KeyboardEvent) => boolean
     /** Take the unsent changes to a later version, which the page is then to show. */
     take: (to: number) => void
+    /** Go to the changes in the margin, or in the sheet, where what is selected may be above them. */
+    toTray: () => void
     /** What the margin shows of it. */
     panel: PanelProps
 }
@@ -219,11 +221,13 @@ export function useEditing(given: EditingGiven): Editing {
             does(key === 'undo' ? undo(now) : redo(now))
         } else if (now.changes.length > 0) {
             // Out of the page to what was changed in it, on the way to sending it.
-            railRef.current?.querySelector<HTMLElement>('.edit-tray')?.focus()
+            toTray()
         } else {
             toggle()
         }
     }
+
+    const toTray = () => railRef.current?.querySelector<HTMLElement>('.edit-tray')?.focus()
 
     const toggle = () => {
         setPicked(null)
@@ -246,7 +250,7 @@ export function useEditing(given: EditingGiven): Editing {
         const chord = event.metaKey || event.ctrlKey
         if (event.key === 'Escape') {
             if (field) {
-                railRef.current?.querySelector<HTMLElement>('.edit-tray')?.focus()
+                toTray()
             } else {
                 toggle()
             }
@@ -342,6 +346,7 @@ export function useEditing(given: EditingGiven): Editing {
         hear,
         key,
         take,
+        toTray,
         panel: {
             picked: on ? picked : null,
             restyled: restyled !== null,
@@ -363,12 +368,8 @@ export function useEditing(given: EditingGiven): Editing {
 
 /** Where the changes last sent stand, or null when none were on this visit. */
 export function heldOf(sent: Sent | null, threads: readonly Thread[], present: readonly Present[]): Held | null {
-    return sent
-        ? heldBy(
-              threads.find((thread) => thread.id === sent.threadId),
-              present,
-          )
-        : null
+    const thread = threads.find(({ id }) => id === sent?.threadId)
+    return sent ? heldBy(thread, present) : null
 }
 
 function recorded(tray: Tray, { id, op, more }: Extract<OfEdits, { type: 'edit-op' }>): Done {

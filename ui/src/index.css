@@ -1444,7 +1444,7 @@
         body.sheet-open .rail {
             transform: none;
         }
-        /* While editing, the sheet leaves more than half the screen to the page, and the page room to scroll above it. */
+        /* While editing, the sheet leaves over half the screen to the page, and the page room to scroll above it. */
         body.editing .rail {
             max-height: 44dvh;
         }
