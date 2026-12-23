@@ -17,12 +17,15 @@
 // It also passes on what the page's own scripts threw, and the loads the page's policy refused, which a line before
 // them kept (louvre.web.app.WATCH), so Louvre can tell the page's agent (louvre.core.page_errors). The page's scripts
 // could report the same themselves: it is the page's word about itself, and no more.
+//
+// In edit mode (./editing) the reader changes the page itself, and what the page's clicks and keys do is the editor's.
 
 import { CHANNEL, KEYS, mapPlaceOf, pageErrorOf } from './protocol'
 import type { Colors, FromBridge, MapChange, MapPlace, Mark, Place, Selected, ToBridge } from './protocol'
 import { CONTROLS, ELEMENTS, labelOf, wordsOf } from './elements'
+import { editingOf } from './editing'
 import { locate, quote, readText } from './text'
-import type { PageText } from './text'
+import type { Anchor, PageText } from './text'
 
 /** The most characters of a passage, as the server's MAX_EXACT. */
 const MAX_EXACT = 4000
@@ -136,6 +139,7 @@ function start(): void {
     }
     seen.louvreReport = reportError
     const doc = document
+    const editing = editingOf({ doc, send, moved: () => refresh(false) })
     const sheet = doc.createElement('style')
     sheet.dataset['louvre'] = ''
     const numbers = doc.createElement('div')
@@ -144,7 +148,9 @@ function start(): void {
     numbers.style.cssText = 'position:absolute;top:0;left:0;width:0;height:0;pointer-events:none;z-index:2147483647'
     ;((doc.body as HTMLElement | null) ?? doc.documentElement).append(sheet, numbers)
 
-    let read: PageText = readText(doc.documentElement, own)
+    // The page's text as it is now: null once its nodes or words changed, until it is asked for.
+    let read: PageText | null = null
+    const text = () => (read ??= readText(doc.documentElement, own))
     let marks: Mark[] = []
     let active: string | null = null
     let hover: string | null = null
@@ -159,14 +165,18 @@ function start(): void {
     let spots: Spots | null = null
     let picked = false
 
+    const passage = (anchor: Anchor): Range | null => {
+        const at = locate(text().text, anchor)
+        return at === null ? null : text().range(at, at + anchor.exact.length)
+    }
+
     const locateAll = () => {
         ranges = new Map()
         for (const mark of marks) {
             if (mark.place || mark.change) {
                 continue
             }
-            const at = locate(read.text, mark.anchor)
-            const range = at === null ? null : read.range(at, at + mark.anchor.exact.length)
+            const range = editing.place(mark.anchor) ?? passage(mark.anchor)
             if (range) {
                 ranges.set(mark.id, range)
             }
@@ -175,13 +185,17 @@ function start(): void {
 
     const paint = () => {
         if (colors) {
-            sheet.textContent =
+            const css =
                 `::highlight(louvre-rest){background-color:${colors.rest}}` +
                 `::highlight(louvre-strong){background-color:${colors.strong}}` +
                 `::highlight(louvre-resolved){background-color:${colors.resolved}}` +
                 `::highlight(louvre-change){background-color:${colors.change}}` +
                 `::highlight(louvre-change-strong){background-color:${colors.changeStrong}}` +
                 'html[data-louvre-pointer],html[data-louvre-pointer] *{cursor:pointer!important}'
+            // Written only when it changes: the browser styles the whole page again for it, on every key typed.
+            if (sheet.textContent !== css) {
+                sheet.textContent = css
+            }
         }
         const rest: Range[] = []
         const strong: Range[] = []
@@ -294,7 +308,10 @@ function start(): void {
     }
 
     const refresh = (again: boolean) => {
-        reread ||= again
+        if (again) {
+            reread = true
+            read = null
+        }
         if (pending !== 0) {
             return
         }
@@ -302,11 +319,15 @@ function start(): void {
             pending = 0
             if (reread) {
                 reread = false
-                read = readText(doc.documentElement, own)
+                editing.settle()
+                // Settling may have drawn on it. While the reader edits, the marks follow the words as published, and
+                // nothing reads the page's text anew for each key.
+                read = null
                 locateAll()
             }
             paint()
             report()
+            editing.draw()
         })
     }
 
@@ -342,6 +363,10 @@ function start(): void {
         }
         if (message.type === 'show') {
             doc.dispatchEvent(new CustomEvent('louvre:show', { detail: { id: message.id } }))
+            return
+        }
+        if (message.type !== 'marks') {
+            editing.hear(message)
             return
         }
         marks = message.marks
@@ -381,8 +406,8 @@ function start(): void {
             return
         }
         const words = question.trim().replaceAll(/\s+/gu, ' ')
-        const at = words ? locate(read.text, { exact: words, prefix: '', suffix: '' }) : null
-        const anchor = at === null ? null : quote(read.text, at, at + words.length)
+        const at = words ? locate(text().text, { exact: words, prefix: '', suffix: '' }) : null
+        const anchor = at === null ? null : quote(text().text, at, at + words.length)
         send({ channel: CHANNEL, type: 'answer', answer: { question: words, answer, anchor } })
     })
     Object.assign(globalThis, {
@@ -402,12 +427,12 @@ function start(): void {
             return null
         }
         const range = selection.getRangeAt(0)
-        const span = read.span(range)
+        const span = text().span(range)
         if (!span) {
             return null
         }
         const box = range.getBoundingClientRect()
-        const anchor = span.end - span.start > MAX_EXACT ? null : quote(read.text, span.start, span.end)
+        const anchor = span.end - span.start > MAX_EXACT ? null : quote(text().text, span.start, span.end)
         return {
             anchor,
             place: null,
@@ -436,11 +461,11 @@ function start(): void {
         if (words) {
             range.selectNodeContents(words)
         }
-        const span = words ? read.span(range) : null
+        const span = words ? text().span(range) : null
         const box = element.getBoundingClientRect()
         const at = { top: box.top + scrollY, bottom: box.bottom + scrollY, left: box.left, right: box.right }
         if (span && span.end > span.start && span.end - span.start <= MAX_EXACT) {
-            return { anchor: quote(read.text, span.start, span.end), place: null, ...at, label: null }
+            return { anchor: quote(text().text, span.start, span.end), place: null, ...at, label: null }
         }
         const label = labelOf(element)
         return label ? { anchor: null, place: null, ...at, label } : null
@@ -523,6 +548,7 @@ function start(): void {
     }
     new MutationObserver((records) => {
         if (records.some((r) => !(r.target instanceof Element && own(r.target)) && !numbers.contains(r.target))) {
+            editing.touched()
             refresh(true)
         }
     }).observe(doc.documentElement, { childList: true, characterData: true, subtree: true })

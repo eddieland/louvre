@@ -23,16 +23,18 @@ export interface Anchor {
 export interface PageText {
     /** The text, whitespace collapsed. */
     text: string
-    /** The Range of the page that the text from start to end (exclusive) covers. */
+    /** The Range of the page that the text from start to end (exclusive) covers, or null when it is no longer there. */
     range: (start: number, end: number) => Range | null
     /** The span of the text a Range of the page covers, or null when it covers none. */
     span: (range: Range) => { start: number; end: number } | null
+    /** The span of the text an element of the page covered as it was read, or null when it covered none. */
+    within: (element: Element) => { start: number; end: number } | null
 }
 
 /** Elements whose contents a page does not show. */
 const HIDDEN = new Set(['script', 'style', 'template', 'title', 'noscript'])
 /** Elements that sit inside a line of text, so their tags part no words: canopy_artifacts.contract.text's _INLINE. */
-const INLINE = new Set([
+export const INLINE: ReadonlySet<string> = new Set([
     'a',
     'abbr',
     'b',
@@ -70,33 +72,56 @@ interface Run {
     node: Text | null
 }
 
+/** What a page is read as holding, where that is not what it holds now. */
+export interface View {
+    /** The nodes inside one, in order. */
+    nodes: (node: Node) => Iterable<Node>
+    /** The words of a text node. */
+    data: (text: Text) => string
+}
+
+/** A page as it is now. */
+const NOW: View = { nodes: (node) => node.childNodes, data: (text) => text.data }
+
 /**
- * Read a page's text from `root`, skipping what `skip` says is Louvre's own (the bridge's overlay).
+ * Read a page's text from `root`, skipping what `skip` says to, as Louvre's own is (the bridge's overlay): for `space`,
+ * one is read in its place. `view` says what the page holds.
  */
-export function readText(root: Node, skip: (element: Element) => boolean = () => false): PageText {
+export function readText(
+    root: Node,
+    skip: (element: Element) => boolean | 'space' = () => false,
+    view: View = NOW,
+): PageText {
     const runs: Run[] = []
+    const elements = new WeakMap<Element, { start: number; end: number }>()
     let raw = ''
     const space = () => {
         runs.push({ at: raw.length, node: null })
         raw += ' '
     }
     const walk = (node: Node) => {
-        for (let child = node.firstChild; child; child = child.nextSibling) {
+        for (const child of view.nodes(node)) {
             if (child.nodeType === Node.TEXT_NODE) {
                 const text = child as Text
                 runs.push({ at: raw.length, node: text })
-                raw += text.data
+                raw += view.data(text)
             } else if (child.nodeType === Node.ELEMENT_NODE) {
                 const element = child as Element
                 const tag = element.localName
-                if (HIDDEN.has(tag) || skip(element)) {
+                const skipped = HIDDEN.has(tag) || skip(element)
+                if (skipped === 'space') {
+                    space()
+                }
+                if (skipped !== false) {
                     continue
                 }
                 const block = !INLINE.has(tag)
                 if (block) {
                     space()
                 }
+                const start = raw.length
                 walk(element)
+                elements.set(element, { start, end: raw.length })
                 if (block) {
                     space()
                 }
@@ -163,6 +188,19 @@ export function readText(root: Node, skip: (element: Element) => boolean = () =>
         return null
     }
 
+    // The text between two raw positions, without the spaces at its ends.
+    const trimmed = (start: number, end: number): { start: number; end: number } | null => {
+        let from = textOf[start] ?? text.length
+        let to = textOf[end] ?? text.length
+        while (from < to && text.charAt(from) === ' ') {
+            from++
+        }
+        while (to > from && text.charAt(to - 1) === ' ') {
+            to--
+        }
+        return to > from ? { start: from, end: to } : null
+    }
+
     return {
         text,
         range(start, end) {
@@ -173,7 +211,8 @@ export function readText(root: Node, skip: (element: Element) => boolean = () =>
             }
             const from = pointAt(first, false)
             const to = pointAt(last, true)
-            if (!from || !to) {
+            // A node may have lost words since it was read.
+            if (!from || !to || [from, to].some(([node, at]) => at > (node.nodeValue ?? '').length)) {
                 return null
             }
             const range = (root.ownerDocument ?? (root as Document)).createRange()
@@ -184,18 +223,11 @@ export function readText(root: Node, skip: (element: Element) => boolean = () =>
         span(range) {
             const start = rawPosition(runs, range.startContainer, range.startOffset, false)
             const end = rawPosition(runs, range.endContainer, range.endOffset, true)
-            if (start === null || end === null) {
-                return null
-            }
-            let from = textOf[start] ?? text.length
-            let to = textOf[end] ?? text.length
-            while (from < to && text.charAt(from) === ' ') {
-                from++
-            }
-            while (to > from && text.charAt(to - 1) === ' ') {
-                to--
-            }
-            return to > from ? { start: from, end: to } : null
+            return start === null || end === null ? null : trimmed(start, end)
+        },
+        within(element) {
+            const span = elements.get(element)
+            return span ? trimmed(span.start, span.end) : null
         },
     }
 }

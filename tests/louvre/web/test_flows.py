@@ -296,6 +296,134 @@ def test_a_reader_comments_on_words_across_tags_then_replies_resolves_and_undoes
     expect(page.get_by_role("button", name=re.compile(r"^Open 2$"))).to_be_visible()
 
 
+def edit(page: Page) -> FrameLocator:
+    """Turn edit mode on in an artifact's frame, by the messages alone, and return the frame."""
+    page.evaluate(
+        """() => {
+            window.ops = {};
+            window.told = [];
+            addEventListener("message", ({ data }) => {
+                window.told.push(data.type);
+                if (data.type === "edit-op") window.ops[data.id] = data.op;
+            });
+            window.say = (message) => document.querySelector("iframe.exhibit").contentWindow
+                .postMessage({ channel: "louvre:bridge/1", ...message }, "*");
+            say({ type: 'edit', on: true, colors: { accent: 'crimson', ink: 'black', paper: 'white' } });
+        }""",
+    )
+    frame = page.frame_locator("iframe.exhibit")
+    expect(frame.locator("html[data-louvre-edit]")).to_be_attached()
+    return frame
+
+
+def said(page: Page, kind: str, **fields: str) -> dict[str, Any]:
+    """Wait for the frame to tell a change of a kind with these fields, and return its op.
+
+    Words are told as they are typed, so a test of the words an edit ended on names them in `after`.
+    """
+    found = """([kind, fields]) => Object.values(ops).find(
+        (op) => op?.op === kind && Object.entries(fields).every(([name, value]) => op[name] === value))"""
+    return dict(page.wait_for_function(found, arg=[kind, fields]).json_value())
+
+
+def test_a_page_is_edited_in_its_frame_as_louvres_page_asks_and_goes_back_as_it_was(context: BrowserContext) -> None:
+    page = context.new_page()
+    page.goto(f"/a/{publish(context)}")
+    shown(page)
+    published = page.frame_locator("iframe.exhibit").locator("main").evaluate("(main) => main.outerHTML")
+    frame = edit(page)
+    frame.get_by_text("We should shard it.").dblclick()
+    expect(frame.locator("[contenteditable]")).to_be_focused()
+    page.keyboard.press("End")
+    page.keyboard.type(" Today.")
+    page.keyboard.press("Enter")
+    assert said(page, "text", after="it. Today.")["quote"]["exact"] == "it."
+    # Marked again as the frame next draws, after it has told the words.
+    next(f for f in page.frames if "/content/" in f.url).wait_for_function(
+        "() => [...CSS.highlights.get('louvre-rest')].map(String).join('|') === 'We should shard it. Today.'",
+    )
+
+    page.keyboard.press("Alt+ArrowDown")
+    assert said(page, "reorder")["before"] is None
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Delete")
+    assert said(page, "hide")["target"]["quote"]["exact"] == "Then measure again."
+    expect(frame.get_by_text("Then measure again.")).to_be_hidden()
+
+    page.evaluate("Object.keys(ops).forEach((id) => say({ type: 'edit-set', id, op: null }))")
+    page.evaluate("say({ type: 'edit', on: false, colors: {} })")
+    expect(frame.locator("html[data-louvre-edit]")).to_have_count(0)
+    assert frame.locator("main").evaluate("(main) => main.outerHTML") == published
+
+
+def test_a_second_edit_names_what_the_page_drew_since_the_first_and_keeps_its_caret(context: BrowserContext) -> None:
+    drawn = "<ol>" + "".join(f"<li id='{name}'>Approve</li>" for name in ("ann", "bob", "cy")) + "</ol>"
+    script = f'<script>const draw = () => (document.querySelector("main").innerHTML = `{drawn}`); draw()</script>'
+    page = context.new_page()
+    page.goto(f"/a/{publish(context, f'<!doctype html><p>We should shard it.</p><main></main>{script}')}")
+    shown(page)
+    frame = edit(page)
+    order = "(items) => items.map((item) => item.id).join()"
+    frame.locator("#ann").click()
+    for before in ("bob,ann,cy", "bob,cy,ann"):
+        page.keyboard.press("Alt+ArrowDown")
+        expect(frame.locator("li:nth-child(3)")).to_be_attached()
+        assert frame.locator("li").evaluate_all(order) == before
+    frame.locator("main").evaluate("() => draw()")
+    expect(frame.locator("li:nth-child(3)")).to_have_id("ann")
+
+    frame.locator("#cy").dblclick()
+    expect(frame.locator("#cy")).to_be_focused()
+    page.keyboard.press("End")
+    page.keyboard.type(" by t")
+    frame.locator("main").evaluate("() => draw()")
+    expect(frame.locator("#cy")).to_be_focused()
+    page.keyboard.type("e")
+    # Moved, not drawn again.
+    frame.locator("ol").evaluate("(list) => list.append(list.querySelector('#cy'))")
+    page.keyboard.type("n")
+    page.keyboard.press("Enter")
+    expect(frame.locator("#cy")).to_have_text("Approve by ten")
+    target = said(page, "text", after="Approve by ten")["target"]
+    assert (target["index"], target["quote"]["exact"]) == (2, "Approve")
+    assert "edit-missed" not in page.evaluate("told")
+
+
+def test_words_are_edited_beside_hidden_ones_and_through_the_pages_own_redraws(context: BrowserContext) -> None:
+    drawn = "<p>Cache report</p><p id='plan'>We <b>really</b> should shard it <i>today.</i></p>"
+    script = f'<script>const draw = () => (document.querySelector("main").innerHTML = `{drawn}`); draw()</script>'
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(f"/a/{publish(context, f'<!doctype html><p>We should shard it.</p><main></main>{script}')}")
+    shown(page)
+    frame = edit(page)
+    plan = frame.locator("#plan")
+    for word in ("b", "i"):
+        plan.locator(word).click()
+        page.keyboard.press("Delete")
+        expect(plan.locator(word)).to_be_hidden()
+
+    plan.dblclick()
+    expect(plan).to_be_focused()
+    page.keyboard.press("End")
+    page.keyboard.type(" sooner", delay=20)
+    frame.locator("main").evaluate("() => draw()")
+    expect(plan).to_be_focused()
+    for _ in range(2):
+        page.keyboard.press("Backspace")
+    page.keyboard.type(" or")
+    frame.locator("main").evaluate("() => draw()")
+    # Pressed at once, before the frame has drawn: still meant for the words.
+    page.keyboard.type(" later")
+    page.keyboard.press("Enter")
+    expect(plan).to_have_text("We should shard it soon or later", use_inner_text=True)
+    assert said(page, "text", after="it soon or later")["quote"]["exact"] == "it"
+    assert page.evaluate("Object.values(ops).filter((op) => op?.op === 'hide').length") == 2
+    assert "edit-missed" not in page.evaluate("told")
+    assert errors == []
+
+
 def test_a_selection_across_blocks_comments_too(context: BrowserContext) -> None:
     artifact = publish(context)
     page = context.new_page()
