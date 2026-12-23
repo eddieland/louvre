@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from html.parser import HTMLParser
 from itertools import count, pairwise
 from pathlib import Path
@@ -479,10 +480,28 @@ def test_an_end_tag_with_nothing_to_end_costs_no_look_through_what_is_open() -> 
     assert deep < 4 * flat
 
 
-@pytest.mark.parametrize("page", ["<p>x</p>" + "<3 " * 650_000, "<p>x</p>" + "<b>" * 400 + " " * 1_900_000])
-def test_a_page_near_the_content_limit_is_read_within_the_budget(page: str) -> None:
-    """The first took 67 seconds, each bare `<` copying the text before it; the second 40, each end the space."""
-    assert _seconds(lambda: Page(page, Budget())) < 2 * MOST_SECONDS
+def _bare(size: int) -> str:
+    return "<p>x</p>" + "<3 " * 162_000 * size
+
+
+def _spaced(size: int) -> str:
+    return "<p>x</p>" + "<b>" * 100 * size + " " * 475_000 * size
+
+
+@pytest.mark.parametrize("page", [_bare, _spaced])
+def test_a_page_near_the_content_limit_costs_its_length_and_no_more_than_the_budget(page: Callable[[int], str]) -> None:
+    """The first took 67 seconds, each bare `<` copying the text before it; the second 40, each end the space.
+
+    A slow machine may run out of its budget on the whole page, and stops there. That a page four times as long takes
+    about four times the work, not sixteen, is told by the time each takes beside the other.
+    """
+
+    def within() -> None:
+        with suppress(TooMuchError):
+            Page(page(4), Budget())
+
+    assert _seconds(within) < 2 * MOST_SECONDS
+    assert _seconds(lambda: Page(page(4))) < 10 * _seconds(lambda: Page(page(1)))
 
 
 @pytest.mark.parametrize("page", ["<3 ", "x<br>", "<!-- c -->"])
