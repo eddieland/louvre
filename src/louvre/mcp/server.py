@@ -9,7 +9,6 @@ stateless and answers in JSON: each request stands alone, so any instance of the
 stream is left open.
 """
 
-import asyncio
 import json
 import logging
 from collections.abc import Callable, Mapping
@@ -189,32 +188,19 @@ async def _wait(  # noqa: PLR0917  (a call, and what it runs with)
         waiting = call.begin(arguments)
     except ValidationError as e:
         return _refused(Code.INVALID, _explain(e))
-    with wake.listening(waiting.artifact_id) as listener:
-        gone = asyncio.create_task(_gone(ctx))
-        gone.add_done_callback(lambda _: listener.wake())
-        try:
-            # A wait nobody is there to hear must not go on: it would read a person's next comment, and mark it seen.
-            while not gone.done():
-                # Before the look, so a write that commits once it has read ends the wait after it.
-                listener.clear()
-                look = partial(call.look, waiting, last=wake.closed)
-                answer = await anyio.to_thread.run_sync(_call, found, look, ctx, open_store)
-                if answer is not None:
-                    return answer
-                await listener.wait(waiting.pause)
-        finally:
-            gone.cancel()
+    # In process there is no request, nor a client that can leave.
+    receive = ctx.request.receive if isinstance(ctx.request, Request) else None
+    async with wake.listening(waiting.artifact_id, receive) as listener:
+        # A wait nobody is there to hear must not go on: it would read a person's next comment, and mark it seen.
+        while not listener.gone:
+            # Before the look, so a write that commits once it has read ends the wait after it.
+            listener.clear()
+            look = partial(call.look, waiting, last=wake.closed)
+            answer = await anyio.to_thread.run_sync(_call, found, look, ctx, open_store)
+            if answer is not None:
+                return answer
+            await listener.wait(waiting.pause)
     raise MCPError(types.INTERNAL_ERROR, "the client left before anyone said anything")
-
-
-async def _gone(ctx: ServerRequestContext[Any, Any]) -> None:
-    """Return once the call's client has closed its connection, if it came over one."""
-    request = ctx.request
-    if isinstance(request, Request):
-        while (await request.receive())["type"] != "http.disconnect":
-            pass
-    else:
-        await anyio.sleep_forever()
 
 
 def _call(

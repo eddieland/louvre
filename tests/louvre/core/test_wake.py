@@ -31,7 +31,7 @@ def test_a_write_in_another_thread_ends_the_wait() -> None:
     wake = Wake()
 
     async def waits() -> None:
-        with wake.listening("a_1") as listener:
+        async with wake.listening("a_1") as listener:
             waiting = asyncio.create_task(ended(listener))
             await asyncio.sleep(0)
             threading.Thread(target=wake.notify, args=({"a_1"},)).start()
@@ -44,7 +44,7 @@ def test_a_write_between_the_read_and_the_wait_still_ends_it() -> None:
     wake = Wake()
 
     async def waits() -> None:
-        with wake.listening("a_1") as listener:
+        async with wake.listening("a_1") as listener:
             listener.clear()
             # Here the wait's read ends, and the write it could not see commits.
             await asyncio.to_thread(wake.notify, {"a_1"})
@@ -68,8 +68,9 @@ def test_a_write_wakes_who_listens_to_its_artifact(listened: str | None, written
     wake = Wake()
 
     async def told() -> bool:
-        with wake.listening(listened) as listener, mock.patch.object(listener, "wake", autospec=True) as woken:
-            wake.notify(written)
+        async with wake.listening(listened) as listener:
+            with mock.patch.object(listener, "wake", autospec=True) as woken:
+                wake.notify(written)
             return woken.called
 
     assert asyncio.run(told()) is wakes
@@ -79,7 +80,7 @@ def test_nobody_is_told_once_they_stop_listening() -> None:
     wake = Wake()
 
     async def told() -> bool:
-        with wake.listening("a_1") as listener:
+        async with wake.listening("a_1") as listener:
             pass
         with mock.patch.object(listener, "wake", autospec=True) as woken:
             wake.notify({"a_1"})
@@ -88,11 +89,26 @@ def test_nobody_is_told_once_they_stop_listening() -> None:
     assert not asyncio.run(told())
 
 
+def test_a_client_that_leaves_ends_the_wait() -> None:
+    async def waits() -> bool:
+        said = iter(["http.request", "http.disconnect"])
+
+        async def receive() -> dict[str, object]:
+            await asyncio.sleep(0)
+            return {"type": next(said)}
+
+        async with Wake().listening("a_1", receive) as listener:
+            await ended(listener)
+            return listener.gone
+
+    assert asyncio.run(waits())
+
+
 def test_a_closed_wake_ends_every_wait_and_those_to_come() -> None:
     wake = Wake()
 
     async def waits() -> None:
-        with wake.listening("a_1") as listener:
+        async with wake.listening("a_1") as listener:
             waiting = asyncio.create_task(ended(listener))
             await asyncio.sleep(0)
             wake.close()
