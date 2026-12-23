@@ -88,6 +88,7 @@ make hooks                                      # optional: the formatters and l
 `make fmt` writes some of these (brash: `Final` constants, `#:` comments, wider parameters), and the lint and the tests
 hold others. What you decide by hand:
 
+- Fully typed, `pyrefly` strict clean, the tests included (D001).
 - A parameter takes the most general type its body needs; a return keeps the concrete type it builds. `Iterable` for one
   pass; `Collection` for `len`, `in`, or more than one pass; `Sequence` for indexing, slicing, `reversed`, or an order
   the output keeps; `Mapping` for a dict only read. A `set` or `frozenset` tested with `in` becomes
@@ -113,10 +114,10 @@ hold others. What you decide by hand:
 
 ## Testing
 
-- Patch with `unittest.mock`, as context managers, never pytest's `monkeypatch`. Import the namespace, `from unittest
-  import mock`, and spell it out: `mock.patch.dict(os.environ, {...})` for environment variables (pop a variable inside
-  the block to unset it), `mock.patch.object(module, "NAME", value)` for an attribute, and `contextlib.chdir` for the
-  working directory.
+- Patch with `unittest.mock`, as context managers, never pytest's `monkeypatch`. Import the namespace,
+  `from unittest import mock`, and spell it out: `mock.patch.dict(os.environ, {...})` for environment variables (pop a
+  variable inside the block to unset it), `mock.patch.object(module, "NAME", value)` for an attribute, and
+  `contextlib.chdir` for the working directory.
 - A mock is specced: `mock.patch.object(module, "fn", autospec=True)`, with `side_effect` or `return_value` for what it
   does, or `mock.create_autospec(...)`, so a call the real thing would refuse fails the test. Never a bare `Mock()` or
   `MagicMock()`. Patching a plain value (a limit, a constant) needs no spec.

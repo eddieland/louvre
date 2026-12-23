@@ -23,6 +23,7 @@ classifiers = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    # Every command line, only in `louvre.cli` (D003).
     "click>=8.5.0",
     # The artifacts contract, canopy's: its tools as Louvre lists them, their bounds, and the text anchors are found in
     # (D010). Its package holds canopy's local store too, which Louvre never imports.
@@ -38,10 +39,13 @@ dependencies = [
     "mcp>=2.3.0",
     # Postgres (D007).
     "psycopg[binary]>=3.3.6",
+    # Validates config and anything parsed from another program's output (D006).
     "pydantic>=2.14.1",
+    # Terminal output (D006).
     "rich>=15.0.0",
     # Draws `louvre pair`'s QR code on a terminal.
     "segno>=1.6.6",
+    # Serves the web app: `louvre serve` and a personal instance.
     "uvicorn>=0.54.0",
 ]
 
@@ -115,6 +119,7 @@ dev = [
     "pytest>=9.1",
     # Line and branch coverage: `make coverage`, and `make test COVERAGE=1`, whose coverage.xml CI sends to Codecov.
     "pytest-cov>=7.1.0",
+    # Runs the tests in parallel.
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.1",
     "rumdl>=0.2.79",
