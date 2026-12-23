@@ -535,8 +535,11 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         body: str,
         *,
         pick: geodata.Pick | None = None,
+        version: int | None = None,
     ) -> dict[str, object]:
         """Open a thread on a passage of an artifact's latest version, or with no anchor on the whole artifact.
+
+        `version` names the version the thread is on where that is not the latest: the one a person was reading.
 
         With `pick`, the thread is on a place on a GeoJSON version's map instead (louvre.core.geodata), and its anchor
         is the place's words: the feature's label, or the point's or the box's coordinates.
@@ -546,8 +549,9 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
 
         Raises:
             Refused: `read_only` without comment; `invalid` or `too_long` for the body or the anchor, or a place on
-                what is not a map; `not_found` or `out_of_scope` for the artifact; `anchor_not_found` when the
-                anchor's words, or the picked feature, are not in its latest version.
+                what is not a map; `not_found` or `out_of_scope` for the artifact; `not_found` for a
+                version it does not have; `anchor_not_found` when the anchor's words, or the picked feature, are not
+                in the version.
         """
         self.require(Permission.COMMENT)
         check_body(body)
@@ -555,12 +559,12 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             check_anchor(anchor)
         with self.writing():
             artifact = self.artifact_row(artifact_id)
-            latest = self._version(artifact, None)
-            place = None if pick is None else _place(latest, pick)
+            on = self._version(artifact, version)
+            place = None if pick is None else _place(on, pick)
             if place is not None:
                 anchor = Anchor.of(place.quote())
-            elif anchor is not None and locate(str(latest["text"]), anchor) is None:
-                raise Refused(Code.ANCHOR_NOT_FOUND, f"the passage is not in version {latest['n']} of {artifact_id}")
+            elif anchor is not None and locate(str(on["text"]), anchor) is None:
+                raise Refused(Code.ANCHOR_NOT_FOUND, f"the passage is not in version {on['n']} of {artifact_id}")
             thread_id = _id("t")
             self._conn.execute(
                 "INSERT INTO threads (id, artifact_id, exact, prefix, suffix, place, anchored_version, state,"
@@ -572,7 +576,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                     None if anchor is None else anchor.prefix,
                     None if anchor is None else anchor.suffix,
                     None if place is None else json.dumps(place.json()),
-                    latest["n"],
+                    on["n"],
                     _now(),
                 ),
             )
@@ -620,6 +624,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
     def delete(self, comment_id: str) -> dict[str, object]:
         """Delete one of the scope's own comments: its row stays, with its body empty, so the feed can say so.
 
+        A patch the comment carried (louvre.core.patches) goes with its words.
+
         Returns:
             The change's `seq`.
 
@@ -631,6 +637,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         with self.writing():
             found = self._own(comment_id, locked=True)
             self._conn.execute("UPDATE comments SET body = '', deleted_at = %s WHERE id = %s", (_now(), comment_id))
+            self._conn.execute("DELETE FROM patches WHERE comment_id = %s", (comment_id,))
             seq = self._change("comment_deleted", str(found["thread_id"]), comment_id)
         return {"seq": seq}
 

@@ -132,6 +132,9 @@ def said(found: Mapping[str, object]) -> str:
     unlisted = sum(int(str(n)) for n in left.values())
     if unlisted:
         lines.append(f"- and {unlisted} more: call feedback_pending again for them.")
+    edited = [str(e.get("artifact_id")) for e in _dicts(found.get("edits"))]
+    if edited:
+        lines.append(f"- some are edits to the page itself, to make in its source: edits_read on {_listed(edited)}.")
     lines.append(
         "Read them whole with thread_list or decision_read, and answer before other work on those artifacts; then "
         f"feedback_wait with since={found.get('since')} and decisions_since={found.get('decisions_since')}.",
@@ -170,6 +173,10 @@ def _result(answer: object) -> dict[str, object]:
 def _quoted(text: str) -> str:
     one = " ".join(text.split())
     return one if len(one) <= QUOTED else one[: QUOTED - 1].rstrip() + "…"
+
+
+def _listed(ids: Sequence[str]) -> str:
+    return ", ".join(dict.fromkeys(ids))
 
 
 def _count(n: int, one: str) -> str:
