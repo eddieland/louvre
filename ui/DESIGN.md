@@ -214,11 +214,16 @@ taken only while edit mode is on.
 
 ## Following
 
-An agent revises a page while its reader has it open, so the page follows its latest version (REQUIREMENTS U16): it
-reads the artifact again as often as its threads, and every three seconds while an agent says it is revising.
+An agent revises a page while its reader has it open, so the page follows its latest version (REQUIREMENTS U16). While
+its tab is shown it keeps one question open to the server, answered as soon as the version, the threads, the presence,
+or the decisions change, and reads again only what did (REQUIREMENTS U23). Three pages of a browser do so at once, no
+more, and changes in a burst are read a few times rather than one by one. The reads on a clock stay beneath it, for
+what the server cannot hear of: the artifact as often as its threads, and every three seconds while an agent says it is
+revising. A reader never sees which of the two brought a change, nor that a question failed.
 
 - **A reader of the latest** is moved to the new version as it lands, comparing it with the one they were reading
-  (`?changes=N`, "Changes"), and a toast says so: "Version III is here, its changes marked."
+  (`?changes=N`, "Changes"), and a toast says so: "Version III is here, its changes marked." The lines they were reading
+  stay where they were on the screen: the page keeps the old version's room until the new one is laid out in it.
 - **A reader writing a comment**, or with a thread open to reply in, stays where they are, what they wrote kept, and
   the toast offers "Show changes"; the comment goes on the latest version, as every comment does.
 - **A reader with edits not sent** stays at the version they are on, and is offered to take them along ("Editing").
@@ -251,7 +256,8 @@ stopped, so it shows nothing it cannot vouch for: no "last seen", and no agent w
   "reviewer is replying…".
 - **Heard.** The line is a polite live region (`output`), so a screen reader hears an agent arrive, leave, or change
   what it does, and nothing on each poll that changes nothing.
-- **Live.** The page reads presence again every ten seconds while it is shown, and not while its tab is hidden.
+- **Live.** The page reads presence again as it changes ("Following"), and every ten seconds besides, while it is shown,
+  and not while its tab is hidden.
 
 ## Page errors
 

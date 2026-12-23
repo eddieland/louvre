@@ -19,6 +19,7 @@ import psycopg
 import pytest
 import uvicorn
 from click.testing import CliRunner
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, sync_playwright
 from psycopg import conninfo, sql
@@ -27,6 +28,7 @@ from louvre.core import accounts, db
 from louvre.core.accounts import Account, upsert_account
 from louvre.core.store import Store
 from louvre.personal.home import Home
+from louvre.web import serving
 from louvre.web.app import create
 from louvre.web.settings import Settings
 from louvre.web.site import Site
@@ -231,7 +233,18 @@ def served(settings: Settings) -> Iterator[str]:
     Yields:
         Its URL.
     """
-    server = uvicorn.Server(uvicorn.Config(create(settings), host="127.0.0.1", port=0, log_level="warning"))
+    with running(create(settings)) as url:
+        yield url
+
+
+@contextmanager
+def running(app: FastAPI) -> Iterator[str]:
+    """Serve `app`, the web app, on a free port, for as long as the block lasts.
+
+    Yields:
+        Its URL.
+    """
+    server = serving.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + LIVE_DEADLINE
