@@ -36,6 +36,8 @@ class Database:
         self.settings = settings
         #: What each write through this app tells, for the requests waiting for one.
         self.wake = Wake()
+        # How many open pages wait to hear of one now, counted in the event loop alone.
+        self._pages = 0
         self._ready = False
         self._lock = threading.Lock()
 
@@ -60,6 +62,20 @@ class Database:
         with db.connect(url) as conn:
             self._prepare(conn)
             yield conn
+
+    @contextmanager
+    def page_waiting(self) -> Iterator[bool]:
+        """Count an open page that would wait to hear of a write (louvre.web.api.watch), while the block lasts.
+
+        Yields:
+            Whether it may: false once as many wait as the settings allow.
+        """
+        held = self._pages < self.settings.watches
+        self._pages += held
+        try:
+            yield held
+        finally:
+            self._pages -= held
 
     def _prepare(self, conn: db.Connection) -> None:
         with self._lock:

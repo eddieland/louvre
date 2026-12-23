@@ -1,5 +1,6 @@
-"""An agent's wait over HTTP: a write ends it at once, and nothing is held, or read for nobody, while it waits."""
+"""An agent's wait and an open page's watch, over HTTP: a write ends each at once, and nothing is held meanwhile."""
 
+import dataclasses
 import json
 import time
 from collections.abc import Callable, Iterator
@@ -17,8 +18,9 @@ from louvre.core import accounts, receipts, wait
 from louvre.core.db import Connection
 from louvre.core.presence import Presence
 from louvre.core.store import Store
+from louvre.web import api
 from louvre.web.app import create
-from tests.conftest import MakeAgent, person, running, web_settings
+from tests.conftest import WRITES, MakeAgent, MakeWeb, person, running, sign_in, web_settings
 
 #: How long anything here may take to happen, in seconds: far less than a wait lasts, or looks again by itself.
 DEADLINE: Final = 5.0
@@ -188,3 +190,117 @@ def test_a_comment_after_the_agent_has_gone_is_not_read_for_it(
         thread = str(ana.comment(artifact, None, "Ship it?")["thread_id"])
 
     assert receipts.of(ana, artifact)[thread]["seen_at"] is None
+
+
+@contextmanager
+def signed_in(url: str) -> Iterator[httpx2.Client]:
+    """Sign in as Ana.
+
+    Yields:
+        Her browser.
+    """
+    with httpx2.Client(base_url=url, headers=WRITES, timeout=LASTING) as ana:
+        assert ana.post("/auth/dev", json={"login": "ana"}).status_code == 204
+        yield ana
+
+
+@contextmanager
+def watching(app: FastAPI, client: httpx2.Client, artifact: str) -> Iterator[Future[httpx2.Response]]:
+    """Have `client`'s page watch `artifact` from now, holding nothing, while the block runs.
+
+    Yields:
+        What the watch will answer.
+    """
+    since = client.get(f"/api/artifacts/{artifact}").json()["watch"]
+    before = listening(app)
+    with ThreadPoolExecutor(1) as pool:
+        answer = pool.submit(client.get, f"/api/artifacts/{artifact}/watch", params={"since": since})
+        until(lambda: listening(app) == before + 1, "nobody watches")
+        yield answer
+
+
+def test_a_new_version_ends_a_pages_watch_at_once(
+    app: FastAPI,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    with running(app) as url, signed_in(url) as ana, watching(app, ana, artifact) as answer:
+        sam = agent()
+        published = Store(sam.connection, sam.scope, wake=app.state.database.wake)
+        published.publish(title="R", content_type="text/markdown", content="# R2", artifact_id=artifact)
+        found = answer.result(DEADLINE).json()
+        latest = ana.get(f"/api/artifacts/{artifact}").json()
+
+    assert (found["changed"], found["held"]) == (["artifact", "threads"], True)
+    # The token to watch from next is the artifact's own, as it is now.
+    assert found["token"] == latest["watch"]
+
+
+def test_a_watch_answers_at_once_what_changed_before_it_and_with_nothing_at_its_time(
+    app: FastAPI,
+    artifact: str,
+) -> None:
+    with running(app) as url, signed_in(url) as ana:
+        since = ana.get(f"/api/artifacts/{artifact}").json()["watch"]
+        ana.post(f"/api/artifacts/{artifact}/threads", json={"body": "Ship it?"})
+        changed = ana.get(f"/api/artifacts/{artifact}/watch", params={"since": since}).json()
+        with mock.patch.object(api, "MOST_WATCH", 0):
+            nothing = ana.get(f"/api/artifacts/{artifact}/watch", params={"since": changed["token"]}).json()
+
+    assert changed["changed"] == ["threads"]
+    assert nothing == {"token": changed["token"], "changed": [], "held": True}
+
+
+def test_a_watch_is_refused_as_the_artifact_is(web: MakeWeb, artifact: str) -> None:
+    ana, nobody, reader = web(), web(), web(demo=True)
+    sign_in(ana, "ana")
+
+    for client, artifact_id, status in ((ana, "a_missing", 404), (nobody, artifact, 401), (reader, artifact, 403)):
+        shown = client.get(f"/api/artifacts/{artifact_id}")
+        watched = client.get(f"/api/artifacts/{artifact_id}/watch", params={"since": "x"})
+
+        assert watched.status_code == status
+        assert (watched.status_code, watched.json()) == (shown.status_code, shown.json())
+
+
+def test_a_reader_signed_out_as_they_watch_hears_nothing_more(app: FastAPI, conn: Connection, artifact: str) -> None:
+    with running(app) as url, signed_in(url) as ana, watching(app, ana, artifact) as answer:
+        conn.execute("DELETE FROM sessions")
+        app.state.database.wake.notify({artifact})
+
+        assert answer.result(DEADLINE).status_code == 401
+
+
+def test_a_page_past_the_cap_is_answered_at_once_and_one_that_closes_leaves_its_place(
+    database_url: str,
+    conn: Connection,
+    artifact: str,
+) -> None:
+    del conn
+    app = create(dataclasses.replace(web_settings(database_url), watches=1))
+
+    def watch_now(client: httpx2.Client, timeout: float) -> dict[str, object]:
+        since = client.get(f"/api/artifacts/{artifact}").json()["watch"]
+        return client.get(f"/api/artifacts/{artifact}/watch", params={"since": since}, timeout=timeout).json()
+
+    with running(app) as url, signed_in(url) as ana:
+        with signed_in(url) as other, watching(app, other, artifact) as answer:
+            assert watch_now(ana, DEADLINE)["held"] is False
+            app.state.database.wake.notify(())
+            assert not answer.done()
+            ana.post(f"/api/artifacts/{artifact}/threads", json={"body": "Ship it?"})
+            assert answer.result(DEADLINE).json()["held"] is True
+        with pytest.raises(httpx2.ReadTimeout):
+            watch_now(ana, 0.3)
+        until(lambda: listening(app) == 0, "the watch goes on with nobody to hear it")
+        with watching(app, ana, artifact) as answer:
+            assert not answer.done()
+            app.state.database.wake.close()
+            assert answer.result(DEADLINE).json()["held"] is False
+
+
+def test_a_server_that_lets_no_page_wait_gives_none_a_token(web: MakeWeb, artifact: str) -> None:
+    ana = web(watches=0)
+    sign_in(ana, "ana")
+
+    assert ana.get(f"/api/artifacts/{artifact}").json()["watch"] is None
