@@ -296,6 +296,52 @@ def test_a_reader_comments_on_words_across_tags_then_replies_resolves_and_undoes
     expect(page.get_by_role("button", name=re.compile(r"^Open 2$"))).to_be_visible()
 
 
+def test_a_page_is_edited_in_its_frame_as_louvres_page_asks_and_goes_back_as_it_was(context: BrowserContext) -> None:
+    page = context.new_page()
+    page.goto(f"/a/{publish(context)}")
+    shown(page)
+    frame = page.frame_locator("iframe.exhibit")
+    published = frame.locator("main").evaluate("(main) => main.outerHTML")
+    page.evaluate(
+        """() => {
+            window.ops = {};
+            addEventListener("message", ({ data }) => {
+                if (data.type === "edit-op") window.ops[data.id] = data.op;
+            });
+            window.say = (message) => document.querySelector("iframe.exhibit").contentWindow
+                .postMessage({ channel: "louvre:bridge/1", ...message }, "*");
+        }""",
+    )
+
+    def said(kind: str) -> dict[str, Any]:
+        page.wait_for_function("(kind) => Object.values(ops).some((op) => op?.op === kind)", arg=kind)
+        return dict(page.evaluate("(kind) => Object.values(ops).find((op) => op?.op === kind)", kind))
+
+    page.evaluate("say({ type: 'edit', on: true, colors: { accent: 'crimson', ink: 'black', paper: 'white' } })")
+    expect(frame.locator("html[data-louvre-edit]")).to_be_attached()
+    frame.get_by_text("We should shard it.").dblclick()
+    expect(frame.locator("[contenteditable]")).to_be_focused()
+    page.keyboard.press("End")
+    page.keyboard.type(" Today.")
+    page.keyboard.press("Enter")
+    words = said("text")
+    assert (words["quote"]["exact"], words["after"]) == ("it.", "it. Today.")
+    marked = "[...CSS.highlights.get('louvre-rest')].map(String)"
+    assert frame.locator("main").evaluate(f"() => {marked}") == ["We should shard it. Today."]
+
+    page.keyboard.press("Alt+ArrowDown")
+    assert said("reorder")["before"] is None
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Delete")
+    assert said("hide")["target"]["quote"]["exact"] == "Then measure again."
+    expect(frame.get_by_text("Then measure again.")).to_be_hidden()
+
+    page.evaluate("Object.keys(ops).forEach((id) => say({ type: 'edit-set', id, op: null }))")
+    page.evaluate("say({ type: 'edit', on: false, colors: {} })")
+    expect(frame.locator("html[data-louvre-edit]")).to_have_count(0)
+    assert frame.locator("main").evaluate("(main) => main.outerHTML") == published
+
+
 def test_a_selection_across_blocks_comments_too(context: BrowserContext) -> None:
     artifact = publish(context)
     page = context.new_page()

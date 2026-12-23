@@ -4,8 +4,11 @@
 // checks instead that a message came from its own frame's window, and that it has this shape. The artifact's own
 // scripts share the frame's window and can send the same messages; they can only say where a passage is or what was
 // selected, which the person still acts on themselves, so nothing a message says is trusted further than that. An
-// answer the page sends (louvre.answer) is only a draft the person sends or discards, never a comment by itself.
+// answer the page sends (louvre.answer) is only a draft the person sends or discards, never a comment by itself. A
+// direct edit it reports (./edits) is a line in the reader's tray in the same way.
 
+import { EDIT_KEYS, MAX_ID, opOf, stylesOf, targetOf } from './edits'
+import type { Action, EditColors, EditKey, Op, Picked } from './edits'
 import type { Anchor } from './text'
 
 /** The tag every message carries, with the protocol's version. */
@@ -124,11 +127,56 @@ export interface MarksMessage {
     colors: Colors
 }
 
-/** What the page tells the bridge: the marks, to clear the reader's selection, or to show a mark's place on its map. */
+/** Edit mode on or off, and the colors its outlines are drawn in; sent again to change them. */
+export interface EditMessage {
+    /** The protocol's tag. */
+    channel: typeof CHANNEL
+    /** What the message is. */
+    type: 'edit'
+    /** Whether the reader edits the page. Turned off, the changes made stay on it. */
+    on: boolean
+    /** The colors. */
+    colors: EditColors
+}
+
+/** Make one change exactly this op, or none: an undo, a redo, a discard, or an edit put back after a reload. */
+export interface EditSetMessage {
+    /** The protocol's tag. */
+    channel: typeof CHANNEL
+    /** What the message is. */
+    type: 'edit-set'
+    /** The change's id, as an edit-op named it. */
+    id: string
+    /** What it is to be, or null to take it off the page. */
+    op: Op | null
+    /**
+     * Whether the frame shows a later version than the one the op was made on. Then an element's place in the page says
+     * nothing, and it is found only when its words, its label, or its id name it and no other.
+     */
+    later?: boolean
+}
+
+/** Do something to the element selected in edit mode, or select another. */
+export interface EditDoMessage {
+    /** The protocol's tag. */
+    channel: typeof CHANNEL
+    /** What the message is. */
+    type: 'edit-do'
+    /** What to do. */
+    action: Action
+}
+
+/**
+ * What the page tells the bridge: the marks, to clear the reader's selection, to show a mark's place on its map, or
+ * what to do in edit mode.
+ */
 export type ToBridge =
     | MarksMessage
     | { channel: typeof CHANNEL; type: 'clear-selection' }
     | { channel: typeof CHANNEL; type: 'show'; id: string }
+    | EditMessage
+    | EditSetMessage
+    | EditDoMessage
 
 /** Where a passage is in the frame's document, in CSS pixels from its top. */
 export interface Place {
@@ -172,6 +220,17 @@ export type FromBridge =
     | { channel: typeof CHANNEL; type: 'key'; key: Key }
     | { channel: typeof CHANNEL; type: 'answer'; answer: Answer }
     | { channel: typeof CHANNEL; type: 'error'; error: PageError }
+    /** What is selected in edit mode. */
+    | { channel: typeof CHANNEL; type: 'edit-selected'; picked: Picked | null }
+    /**
+     * The reader made, changed, or took back a change: what it is now, or null for none. `more` when the next is of
+     * the same act: moving an element may change where one moved before it sits, and undoing it undoes both.
+     */
+    | { channel: typeof CHANNEL; type: 'edit-op'; id: string; op: Op | null; more?: boolean }
+    /** What a change is on is not on the page. */
+    | { channel: typeof CHANNEL; type: 'edit-missed'; id: string }
+    /** The reader pressed a key for the page in edit mode. */
+    | { channel: typeof CHANNEL; type: 'edit-key'; key: EditKey }
 
 /** The most characters of a page error's message that the page takes (louvre.core.page_errors.MAX_MESSAGE). */
 export const MAX_ERROR_MESSAGE = 500
@@ -269,6 +328,25 @@ export function fromBridge(data: unknown): FromBridge | null {
             const error = pageErrorOf(message['error'])
             return error ? { channel: CHANNEL, type: 'error', error } : null
         }
+        case 'edit-selected': {
+            return { channel: CHANNEL, type: 'edit-selected', picked: pickedOf(message['picked']) }
+        }
+        case 'edit-op': {
+            const id = changeId(message['id'])
+            const op = message['op'] === null ? null : opOf(message['op'])
+            if (!id || (!op && message['op'] !== null)) {
+                return null
+            }
+            return { channel: CHANNEL, type: 'edit-op', id, op, ...(message['more'] === true && { more: true }) }
+        }
+        case 'edit-missed': {
+            const id = changeId(message['id'])
+            return id ? { channel: CHANNEL, type: 'edit-missed', id } : null
+        }
+        case 'edit-key': {
+            const key = EDIT_KEYS.find((k) => k === message['key'])
+            return key ? { channel: CHANNEL, type: 'edit-key', key } : null
+        }
         default: {
             return null
         }
@@ -313,6 +391,35 @@ function selectedOf(value: unknown): Selected | null {
     }
     const named = typeof label === 'string' && label.trim() && label.length <= MAX_LABEL ? label.trim() : null
     return { anchor: anchorOf(anchor), place: mapPlaceOf(place), top, bottom, left, right, label: named }
+}
+
+function changeId(value: unknown): string | null {
+    return typeof value === 'string' && value && value.length <= MAX_ID ? value : null
+}
+
+function pickedOf(value: unknown): Picked | null {
+    if (typeof value !== 'object' || value === null) {
+        return null
+    }
+    const { target, words, top, bottom, left, right, styles, can } = value as Record<string, unknown>
+    const [named, set] = [targetOf(target), stylesOf(styles)]
+    if (!named || !set || typeof words !== 'string' || typeof can !== 'object' || can === null) {
+        return null
+    }
+    if (!finite(top) || !finite(bottom) || !finite(left) || !finite(right)) {
+        return null
+    }
+    const { text, up, down } = can as Record<string, unknown>
+    return {
+        target: named,
+        words: words.slice(0, MAX_LABEL),
+        top,
+        bottom,
+        left,
+        right,
+        styles: set,
+        can: { text: text === true, up: up === true, down: down === true },
+    }
 }
 
 /** Read a place on a map as the bridge reports it, or null when it is not one. */

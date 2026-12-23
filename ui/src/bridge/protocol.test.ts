@@ -76,6 +76,50 @@ describe('a selection', () => {
     })
 })
 
+function read(message: object) {
+    return fromBridge({ channel: 'louvre:bridge/1', ...message })
+}
+
+describe('edit mode', () => {
+    const target = { tag: 'p', index: 1, id: '', classes: [], quote: null, label: null }
+
+    it('reads a change as an op within its bounds, or as taken back, and nothing else', () => {
+        const op = { op: 'hide', target }
+        expect(read({ type: 'edit-op', id: 'hide-1', op, more: true })).toMatchObject({ id: 'hide-1', op, more: true })
+        expect(read({ type: 'edit-op', id: 'hide-1', op: null })).toEqual({
+            channel: 'louvre:bridge/1',
+            type: 'edit-op',
+            id: 'hide-1',
+            op: null,
+        })
+        expect(read({ type: 'edit-op', id: 'hide-1' })).toBeNull()
+        expect(read({ type: 'edit-op', id: 'hide-1', op: { op: 'script', target } })).toBeNull()
+        expect(read({ type: 'edit-op', id: 'x'.repeat(129), op })).toBeNull()
+        expect(read({ type: 'edit-missed', id: '' })).toBeNull()
+        expect(read({ type: 'edit-key', key: 'undo' })).toMatchObject({ key: 'undo' })
+        expect(read({ type: 'edit-key', key: 'c' })).toBeNull()
+    })
+
+    it('reads what is selected, its words cut to their bound, or that nothing it can use is', () => {
+        const picked = {
+            target,
+            words: 'x'.repeat(MAX_LABEL + 1),
+            top: 1,
+            bottom: 2,
+            left: 3,
+            right: 4,
+            styles: { color: 'red' },
+            can: { text: true, up: 'yes' },
+        }
+        expect(read({ type: 'edit-selected', picked })).toMatchObject({
+            picked: { words: 'x'.repeat(MAX_LABEL), can: { text: true, up: false, down: false } },
+        })
+        for (const wrong of [{ target: {} }, { top: null }, { styles: { position: 'fixed' } }, { can: null }]) {
+            expect(read({ type: 'edit-selected', picked: { ...picked, ...wrong } })).toMatchObject({ picked: null })
+        }
+    })
+})
+
 describe('pageErrorOf', () => {
     it('keeps an error, cutting a long message', () => {
         expect(pageErrorOf({ kind: 'error', message: ' draw is not defined ', where: 'line 1:9' })).toEqual({
