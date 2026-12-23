@@ -377,6 +377,39 @@ def test_a_page_is_edited_in_its_frame_as_louvres_page_asks_and_goes_back_as_it_
     assert frame.locator("main").evaluate("(main) => main.outerHTML") == published
 
 
+def test_a_second_edit_names_what_the_page_drew_since_the_first_and_keeps_its_caret(context: BrowserContext) -> None:
+    drawn = "<ol>" + "".join(f"<li id='{name}'>Approve</li>" for name in ("ann", "bob", "cy")) + "</ol>"
+    script = f'<script>const draw = () => (document.querySelector("main").innerHTML = `{drawn}`); draw()</script>'
+    page = context.new_page()
+    page.goto(f"/a/{publish(context, f'<!doctype html><p>We should shard it.</p><main></main>{script}')}")
+    shown(page)
+    frame = edit(page)
+    order = "(items) => items.map((item) => item.id).join()"
+    frame.locator("#ann").click()
+    for before in ("bob,ann,cy", "bob,cy,ann"):
+        page.keyboard.press("Alt+ArrowDown")
+        expect(frame.locator("li:nth-child(3)")).to_be_attached()
+        assert frame.locator("li").evaluate_all(order) == before
+    frame.locator("main").evaluate("() => draw()")
+    expect(frame.locator("li:nth-child(3)")).to_have_id("ann")
+
+    frame.locator("#cy").dblclick()
+    expect(frame.locator("#cy")).to_be_focused()
+    page.keyboard.press("End")
+    page.keyboard.type(" by t")
+    frame.locator("main").evaluate("() => draw()")
+    expect(frame.locator("#cy")).to_be_focused()
+    page.keyboard.type("e")
+    # Moved, not drawn again.
+    frame.locator("ol").evaluate("(list) => list.append(list.querySelector('#cy'))")
+    page.keyboard.type("n")
+    page.keyboard.press("Enter")
+    expect(frame.locator("#cy")).to_have_text("Approve by ten")
+    target = said(page, "text", after="Approve by ten")["target"]
+    assert (target["index"], target["quote"]["exact"]) == (2, "Approve")
+    assert "edit-missed" not in page.evaluate("told")
+
+
 def test_words_are_edited_beside_hidden_ones_and_through_the_pages_own_redraws(context: BrowserContext) -> None:
     drawn = "<p>Cache report</p><p id='plan'>We <b>really</b> should shard it <i>today.</i></p>"
     script = f'<script>const draw = () => (document.querySelector("main").innerHTML = `{drawn}`); draw()</script>'
@@ -1172,39 +1205,6 @@ def made(content: str, patch: Mapping[str, Any], scratch: Path) -> str:
             case other:
                 raise AssertionError(f"no way to make a {other}")
     return content
-
-
-def test_a_second_edit_names_what_the_page_drew_since_the_first_and_keeps_its_caret(context: BrowserContext) -> None:
-    drawn = "<ol>" + "".join(f"<li id='{name}'>Approve</li>" for name in ("ann", "bob", "cy")) + "</ol>"
-    script = f'<script>const draw = () => (document.querySelector("main").innerHTML = `{drawn}`); draw()</script>'
-    page = context.new_page()
-    page.goto(f"/a/{publish(context, f'<!doctype html><p>We should shard it.</p><main></main>{script}')}")
-    shown(page)
-    frame = edit(page)
-    order = "(items) => items.map((item) => item.id).join()"
-    frame.locator("#ann").click()
-    for before in ("bob,ann,cy", "bob,cy,ann"):
-        page.keyboard.press("Alt+ArrowDown")
-        expect(frame.locator("li:nth-child(3)")).to_be_attached()
-        assert frame.locator("li").evaluate_all(order) == before
-    frame.locator("main").evaluate("() => draw()")
-    expect(frame.locator("li:nth-child(3)")).to_have_id("ann")
-
-    frame.locator("#cy").dblclick()
-    expect(frame.locator("#cy")).to_be_focused()
-    page.keyboard.press("End")
-    page.keyboard.type(" by t")
-    frame.locator("main").evaluate("() => draw()")
-    expect(frame.locator("#cy")).to_be_focused()
-    page.keyboard.type("e")
-    # Moved, not drawn again.
-    frame.locator("ol").evaluate("(list) => list.append(list.querySelector('#cy'))")
-    page.keyboard.type("n")
-    page.keyboard.press("Enter")
-    expect(frame.locator("#cy")).to_have_text("Approve by ten")
-    target = said(page, "text", after="Approve by ten")["target"]
-    assert (target["index"], target["quote"]["exact"]) == (2, "Approve")
-    assert "edit-missed" not in page.evaluate("told")
 
 
 def test_a_selection_across_blocks_comments_too(context: BrowserContext) -> None:
