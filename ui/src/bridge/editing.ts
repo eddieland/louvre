@@ -19,7 +19,7 @@ import type { Anchor } from './text'
 import { typeIn } from './typing'
 import type { Point, Typing } from './typing'
 
-/** How often at most a reader's typing is told to the page, in milliseconds. */
+/** How often at most a reader's typing is told to the page, once its first change is, in milliseconds. */
 const TELL_EVERY = 100
 /** The events of the page's that edit mode takes for itself. */
 const EVENTS = [
@@ -177,7 +177,12 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             const now = session
             now.typing.moved()
             changes.read(now.id, now.host)
-            now.timer ??= setTimeout(() => flush(now), TELL_EVERY)
+            if (now.told === JSON.stringify(now.before?.op ?? null)) {
+                // The first change is told at once: from then on the page's reader has changes, which no version loses.
+                flush(now)
+            } else {
+                now.timer ??= setTimeout(() => flush(now), TELL_EVERY)
+            }
         }
     }
 
