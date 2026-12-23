@@ -13,11 +13,11 @@ markup or a style Louvre applies.
 import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
-from typing import Annotated, Final, Literal, assert_never
+from typing import Annotated, Final, Literal, Self, assert_never
 
 from canopy_artifacts.contract.limits import MAX_BODY, MAX_CONTENT, MAX_EXACT
 from canopy_artifacts.contract.text import collapse
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_validator
 
 #: The most ops a patch holds.
 MOST_OPS: Final = 50
@@ -78,20 +78,34 @@ def keepable(value: str) -> str:
     return value
 
 
+def _seen(value: str) -> str:
+    return _UNSEEN.sub("", value)
+
+
 def _trimmed(value: str) -> str:
     whole = value[1:] if _HALF.match(value) else value
     return whole[:-1] if _HALF.match(whole[-1:]) else whole
 
 
+#: Characters that draw nothing, or turn others about, as `UNSEEN` of `ui/src/bridge/edits.ts`. The page's scripts could
+#: write words in them, which its reader would then send unseen as their own. The joiners and the two selectors that
+#: emoji and some scripts need are not among them.
+_UNSEEN: Final = re.compile(
+    r"[\x01-\x08\x0e-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200e\u200f"
+    r"\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff0-\ufffb\U0001bca0-\U0001bca3\U0001d173-\U0001d17a"
+    r"\U000e0000-\U000e0fff]",
+)
 #: Half of a character past the first 65,536, an emoji among them: a surrogate, which JavaScript's strings count by.
 _HALF: Final = re.compile(r"[\ud800-\udfff]")
 #: A string as an op carries one.
 type Text = Annotated[StrictStr, AfterValidator(keepable)]
+#: What a person put in, as they saw it.
+type _Seen = Annotated[Text, AfterValidator(_seen)]
 #: Text the bridge cut out of the page's, where a cut can leave half a character at an end: it is dropped, since the
 #: person whose changes would be refused for it could do nothing about it.
 type _Cut = Annotated[StrictStr, AfterValidator(_trimmed), AfterValidator(keepable)]
 type _Side = Annotated[_Cut, Field(max_length=MAX_ID)]
-type _Styles = Mapping[StyleProperty, Annotated[Text, Field(max_length=MAX_VALUE)]]
+type _Styles = Mapping[StyleProperty, Annotated[_Seen, Field(max_length=MAX_VALUE)]]
 
 
 class _Given(BaseModel):
@@ -132,6 +146,12 @@ class Target(_Given):
     #: For one with no words, its own label (its alt, aria-label, or title); else None.
     label: Annotated[_Cut, Field(max_length=MAX_LABEL)] | None
 
+    @model_validator(mode="after")
+    def _named_once(self) -> Self:
+        if self.quote is not None and self.label is not None:
+            raise ValueError("an element with words is named by them, not by a label the person was not shown")
+        return self
+
 
 class TextOp(_Given):
     """Words of an element replaced."""
@@ -141,7 +161,7 @@ class TextOp(_Given):
     #: The words replaced: the smallest run of whole words that changed.
     quote: Quote
     #: What they became; empty when they were deleted.
-    after: Annotated[Text, Field(max_length=MAX_EXACT)]
+    after: Annotated[_Seen, Field(max_length=MAX_EXACT)]
 
 
 class StyleOp(_Given):
@@ -151,6 +171,12 @@ class StyleOp(_Given):
     target: Target
     set: Annotated[_Styles, Field(min_length=1)]
     was: _Styles
+
+    @model_validator(mode="after")
+    def _was_set(self) -> Self:
+        if not self.was.keys() <= self.set.keys():
+            raise ValueError("what a property was is said only of one that is set: the person was shown no other")
+        return self
 
 
 class HideOp(_Given):
