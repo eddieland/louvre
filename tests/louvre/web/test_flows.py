@@ -1134,6 +1134,10 @@ def hide(page: Page, words: str) -> None:
     expect(page.locator(".edit-picked")).to_contain_text(words)
     page.get_by_role("button", name="Hide", exact=True).click()
     expect(page.frame_locator("iframe.exhibit").get_by_text(words)).to_be_hidden()
+    # What comes after it is selected next, a message later, and the page scrolls to that: a key or a press that came
+    # between the two, as no person's does, would have its own scrolling undone.
+    expect(page.locator(".edit-picked").filter(has_text=words)).to_have_count(0)
+    scrolled(page)
 
 
 def hide_in_edit_mode(page: Page, words: str) -> None:
