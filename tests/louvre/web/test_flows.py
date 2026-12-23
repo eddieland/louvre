@@ -586,7 +586,9 @@ def test_changes_sent_from_the_version_they_were_made_on_are_followed_by_the_age
     # Sent as they are, on version I, and lost to nothing when Louvre refuses them first.
     page.route("**/edits", lambda route: route.fulfill(status=503, json={"code": "down", "message": "try again"}))
     tray.get_by_role("button", name="Send to the agent").click()
-    expect(tray.get_by_role("alert")).to_contain_text("Not sent: Try again. Your changes are still here.")
+    alert = tray.get_by_role("alert")
+    expect(alert).to_contain_text("They may not have arrived: Try again. It is safe to send again")
+    expect(alert).to_contain_text("Your changes are still here.")
     page.unroute("**/edits")
     tray.get_by_role("button", name="Send to the agent").click()
     expect(page.locator(".edit-held")).to_contain_text("Your 1 change")
@@ -708,18 +710,9 @@ def test_changes_are_sent_once_however_the_answer_fares_and_are_the_agents_from_
     page.get_by_role("button", name="Move up").click()
     expect(tray.locator(".edit")).to_have_count(1)
 
-    def lose(route: Route) -> None:
-        if route.request.method == "POST":
-            route.fetch()
-            route.abort()
-        else:
-            route.fallback()
-
-    # It arrives, and its answer is lost: sent again, it is found there, and is sent though the threads do not load.
-    page.route("**/edits", lose)
+    # It arrives, and its answer is lost: sent again, it is taken once, though the threads do not load.
     page.route("**/threads*", lambda route: route.fulfill(status=503, json={"code": "down", "message": "try again"}))
-    tray.get_by_role("button", name="Send to the agent").click()
-    expect(tray.get_by_role("alert")).to_contain_text("They may not have arrived: Louvre did not answer.")
+    send_unanswered(page, arrives=True)
     tray.get_by_role("button", name="Send to the agent").click()
     expect(tray.locator(".edit-sent")).to_have_text("1 change sent to the agent.", timeout=2_000)
     assert len(patches(context, secret, artifact)) == 1
@@ -730,6 +723,107 @@ def test_changes_are_sent_once_however_the_answer_fares_and_are_the_agents_from_
     expect(frame.locator("li").first).to_have_text("Shard the lock.")
     expect(tray.locator(".edit-withdrawn")).to_contain_text("You put back 1 change the agent still has.")
     expect(tray.locator(".edit")).to_have_count(0)
+
+
+@pytest.mark.parametrize("arrives", [True, False], ids=["arrived", "never-arrived"])
+@pytest.mark.parametrize("away", ["reload", "inbox"])
+def test_changes_never_answered_for_are_sent_once_after_leaving_the_page(
+    context: BrowserContext,
+    away: str,
+    arrives: bool,  # noqa: FBT001 -- a parameter of the test's
+) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    tray = page.locator(".edit-tray")
+    # The very same change sent before is another send, and is not taken for this one.
+    page.goto(f"/a/{artifact}")
+    hide_in_edit_mode(page, "This plan replaces")
+    tray.get_by_role("button", name="Send to the agent").click()
+    expect(tray.locator(".edit-sent")).to_have_text("1 change sent to the agent.")
+    page.reload()
+    hide_in_edit_mode(page, "This plan replaces")
+    send_unanswered(page, arrives=arrives)
+    if away == "reload":
+        page.reload()
+    else:
+        page.get_by_role("link", name="Louvre").click()
+        expect(page.locator("iframe.exhibit")).to_have_count(0)
+        page.go_back()
+
+    page.get_by_role("button", name="Edit 1 unsent").click()
+    expect(tray.get_by_role("alert")).to_contain_text("They may not have arrived: Louvre did not answer.")
+    tray.get_by_role("button", name="Send to the agent").click()
+    expect(tray.locator(".edit-sent")).to_have_text("1 change sent to the agent.")
+    expect(tray.locator(".edit")).to_have_count(0)
+    assert len(patches(context, secret, artifact)) == 2
+    assert page.evaluate("Object.keys(sessionStorage).filter((key) => key.startsWith('louvre:'))") == []
+
+
+def test_a_send_still_on_its_way_as_its_reader_leaves_is_answered_in_the_tray_they_come_back_to(
+    context: BrowserContext,
+) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    hide_in_edit_mode(page, "This plan replaces")
+    held: list[Route] = []
+    page.route("**/edits", held.append)
+    page.get_by_role("button", name="Send to the agent").click()
+    expect(page.get_by_role("button", name="Sending…")).to_be_visible()
+    page.get_by_role("link", name="Louvre").click()
+    expect(page.locator("iframe.exhibit")).to_have_count(0)
+    page.go_back()
+    expect(page.get_by_role("button", name="Edit 1 unsent")).to_be_visible()
+    held[0].continue_()
+    expect(page.get_by_role("button", name="Edit", exact=True)).to_be_visible()
+    assert len(patches(context, secret, artifact)) == 1
+
+
+@pytest.mark.parametrize("arrives", [True, False], ids=["arrived", "never-arrived"])
+def test_what_is_changed_after_a_send_never_answered_is_sent_apart_once_that_is_settled(
+    context: BrowserContext,
+    arrives: bool,  # noqa: FBT001 -- a parameter of the test's
+) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    tray = page.locator(".edit-tray")
+    hide_in_edit_mode(page, "This plan replaces")
+    tray.get_by_label("A note to send with your changes").fill("Shorter.")
+    send_unanswered(page, arrives=arrives)
+    hide(page, "Ask the storage team")
+    expect(tray.locator(".edit")).to_have_count(2)
+    tray.get_by_role("button", name="Send to the agent").click()
+
+    expect(tray.locator(".edit-sent")).to_have_text("2 changes sent to the agent.")
+    expect(tray.locator(".edit")).to_have_count(0)
+    sent = [
+        (patch["note"], [op["target"]["quote"]["exact"] for op in patch["ops"]])
+        for patch in patches(context, secret, artifact)
+    ]
+    assert sorted(sent, reverse=True) == [
+        ("Shorter.", ["This plan replaces the one from March."]),
+        ("", ["Ask the storage team before the second step."]),
+    ]
+
+
+def test_a_note_written_after_a_send_never_answered_is_kept_and_said_not_to_have_gone(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    tray = page.locator(".edit-tray")
+    hide_in_edit_mode(page, "This plan replaces")
+    send_unanswered(page, arrives=True)
+    tray.get_by_label("A note to send with your changes").fill("It is out of date.")
+    tray.get_by_role("button", name="Send to the agent").click()
+
+    expect(tray.locator(".edit-sent")).to_have_text("1 change sent to the agent.")
+    expect(tray.locator(".edit-note-left")).to_contain_text("“It is out of date.”")
+    assert [patch["note"] for patch in patches(context, secret, artifact)] == [""]
 
 
 def test_a_keyboard_comes_back_to_the_page_from_the_margin_and_goes_on_from_there(context: BrowserContext) -> None:
@@ -911,6 +1005,36 @@ def test_a_change_made_again_on_the_new_version_leaves_the_older_where_it_was(co
     expect(page.locator(".toast")).to_contain_text("1 change taken. 1 left on version II: 1 made again on version III.")
     expect(tray.locator(".edit")).to_have_count(2)
     expect(page.locator(".older")).to_contain_text("1 change of yours, not sent, is on version II.")
+
+
+def hide(page: Page, words: str) -> None:
+    """Hide the plan's element with these words, edit mode being on."""
+    page.frame_locator("iframe.exhibit").get_by_text(words).click()
+    expect(page.locator(".edit-picked")).to_contain_text(words)
+    page.get_by_role("button", name="Hide", exact=True).click()
+    expect(page.frame_locator("iframe.exhibit").get_by_text(words)).to_be_hidden()
+
+
+def hide_in_edit_mode(page: Page, words: str) -> None:
+    """Turn edit mode on, and hide the plan's element with these words."""
+    page.get_by_role("button", name="Edit", exact=True).click()
+    hide(page, words)
+    expect(page.locator(".edit-tray .edit")).to_have_count(1)
+
+
+def send_unanswered(page: Page, *, arrives: bool) -> None:
+    """Press Send, and lose its answer, whether or not what is sent arrives."""
+
+    def lose(route: Route) -> None:
+        if arrives:
+            route.fetch()
+        route.abort()
+
+    tray = page.locator(".edit-tray")
+    page.route("**/edits", lose)
+    tray.get_by_role("button", name="Send to the agent").click()
+    expect(tray.get_by_role("alert")).to_contain_text("They may not have arrived: Louvre did not answer.")
+    page.unroute("**/edits")
 
 
 def patches(context: BrowserContext, secret: str, artifact: str) -> list[dict[str, Any]]:

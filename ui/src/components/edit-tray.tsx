@@ -83,6 +83,12 @@ export function EditTray(props: EditTrayProps) {
                     ? `You put back ${count(withdrawn, 'change')} the agent still has. Say so in a reply on the thread.`
                     : ''}
             </output>
+            {/* Written after they were first sent, it did not go with them, and there is no more to send it with. */}
+            {changes.length === 0 && sending.state === 'sent' && note.trim() ? (
+                <p className="edit-hint edit-note-left">
+                    Your note was not sent with them: “{note.trim()}” Write it in a reply on the thread.
+                </p>
+            ) : null}
             {changes.length === 0 && sending.state !== 'sent' ? (
                 <p className="edit-hint">What you change on the page is kept here until you send it.</p>
             ) : null}
@@ -224,8 +230,9 @@ function Send(props: {
             </p>
             {sending.state === 'failed' ? (
                 <p role="alert" className="edit-hint text-accent">
-                    {sending.unsure === true ? 'They may not have arrived' : 'Not sent'}: {sending.why} Your changes are
-                    still here.
+                    {sending.unsure === true ? 'They may not have arrived' : 'Not sent'}: {sending.why}{' '}
+                    {sending.unsure === true ? 'It is safe to send again: the agent gets them once. ' : ''}
+                    Your changes are still here.
                 </p>
             ) : null}
             <button type="submit" className="button" aria-disabled={busy || undefined}>

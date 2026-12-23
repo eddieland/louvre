@@ -10,8 +10,8 @@ import { CHANNEL } from '@/bridge/protocol'
 import type { FromBridge, ToBridge } from '@/bridge/protocol'
 import type { EditInspectorProps } from '@/components/edit-inspector'
 import type { EditTrayProps, Sending } from '@/components/edit-tray'
-import { ApiError, patchesOf, useSendEdits } from '@/lib/api'
-import type { Patch, Present, Thread } from '@/lib/api'
+import { ApiError, useSendEdits } from '@/lib/api'
+import type { Present, Thread } from '@/lib/api'
 import {
     carry,
     discard,
@@ -23,24 +23,33 @@ import {
     redo,
     replay,
     restyling,
-    sameOps,
+    sameSend,
     sent as sentFrom,
     settle,
     unchanged,
     undo,
+    unsentOf,
 } from '@/lib/edits'
-import type { Carried, Change, Done, EditSet, Tray } from '@/lib/edits'
+import type { Carried, Change, Done, EditSet, Send, Tray } from '@/lib/edits'
 import { count } from '@/lib/format'
 import { heldBy } from '@/lib/held'
 import type { Held } from '@/lib/held'
 import type { Theme } from '@/lib/theme'
-import { TAB, traysOf } from '@/lib/trays'
+import { traysIn } from '@/lib/trays'
 import type { Trays, Unsent } from '@/lib/trays'
 
 /** How long Send waits for the frame's last word on what was being typed, in milliseconds: it answers in a few. */
 const LAST_WORD = 300
 /** How near the window's edge, or the sheet's, a selected element may be, in pixels. */
 const EDGE = 16
+
+/** What the server refuses before it looks at what was sent, so it says nothing of whether that arrived before. */
+const UNREAD: ReadonlySet<number> = new Set([401, 403, 408, 429])
+/** What the tray says of a send whose answer it never had. */
+const LOST = 'Louvre did not answer.'
+/** Where sending stands with nothing sent, and with a send from before the page was opened never answered. */
+const IDLE: Sending = { state: 'idle' }
+const DOUBTED: Sending = { state: 'failed', why: LOST, unsure: true }
 
 /** What the frame says that edit mode takes: what the reader did in it, and that it is ready to be told of edits. */
 export type OfEdits = Extract<
@@ -117,9 +126,9 @@ export interface Sent {
     applied: readonly Change[]
 }
 
-/** A reader's trays of an artifact, one for each version, kept while its page is open and through a reload. */
+/** A reader's trays of an artifact, one for each version, kept while the tab is open and through a reload. */
 export function useTrays(artifactId: string, readerId: string): Trays {
-    const [trays] = useState(() => traysOf(`${readerId}/${artifactId}`, TAB))
+    const [trays] = useState(() => traysIn(`${readerId}/${artifactId}`))
     return trays
 }
 
@@ -166,14 +175,14 @@ export function useEditing(given: EditingGiven): Editing {
     }
     const [picked, setPicked] = useState<Picked | null>(null)
     const [said, setSaid] = useState('')
-    const [sending, setSending] = useState<{ version: number; now: Sending }>({ version, now: { state: 'idle' } })
+    // Where the last send of this visit stands, by the version it was made on.
+    const [sending, setSending] = useState<{ version: number; now: Sending } | null>(null)
+    const pending = useSyncExternalStore(trays.subscribe, trays.pending)
     const [sent, setSent] = useState<Sent | null>(null)
     const [reveals, setReveals] = useState(0)
     // The changes sent that the reader has since put back on the page: the agent has them all the same.
     const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set())
     const post = useSendEdits(artifactId)
-    // What was last sent with no answer: it may have arrived, so it is looked for before anything is sent again.
-    const doubt = useRef<{ patch: Patch; changes: readonly Change[] } | null>(null)
     // What Send waits for: the frame saying nothing is selected, which it says after its last word on what was typed.
     const quiet = useRef<(() => void) | null>(null)
     // The version whose page has said it is there: the focus given to a frame still loading goes to nothing in it.
@@ -205,7 +214,7 @@ export function useEditing(given: EditingGiven): Editing {
         if (done.said) {
             setSaid(done.said)
             // One on its way is not to be sent again before it is known to have arrived, whatever the page says.
-            setSending((was) => (was.now.state === 'sending' ? was : { version, now: { state: 'idle' } }))
+            setSending((was) => (was?.now.state === 'sending' ? was : { version, now: { state: 'idle' } }))
         }
     }
 
@@ -382,50 +391,86 @@ export function useEditing(given: EditingGiven): Editing {
             setSending({ version, now: { state: 'failed', why } })
             return
         }
-        const arrived = (threadId: string, went: readonly Change[]) => {
-            doubt.current = null
-            const { tray: now } = trays.get(version)
-            const left = sentFrom(now, went)
-            trays.set(version, { tray: left, ...(left.changes.length === 0 && { note: '' }) })
-            const all = new Map([...applied, ...went].map((change) => [change.id, change]))
-            setSent({ version, threadId, changes: went.length, applied: [...all.values()] })
-            withdraw(went.map(({ id }) => ({ id, back: false })))
-            setSaid('')
-            setSending({ version, now: { state: 'sent', changes: went.length } })
-        }
-        const patch = { version, note: words.trim(), ops: changes.map(({ op }) => op) }
         try {
-            const last = doubt.current
-            const known = last && (await threadOf(last.patch))
-            if (last && known) {
-                arrived(known, last.changes)
-                return
-            }
-            doubt.current = { patch, changes }
-            const threadId = await post.mutateAsync(patch).catch((error: unknown) => {
-                if (error instanceof ApiError && error.status < 500) {
-                    // Refused, it did not arrive.
-                    doubt.current = null
+            const now = { version, note: words.trim(), changes }
+            const last = trays.pending()
+            if (last && sameSend(last, now)) {
+                await deliver(last, true)
+            } else if (last && (await settledFirst(last))) {
+                const rest = unsentOf(changes, last.changes)
+                // The note went with what was settled, unless it was changed since.
+                const left = last.note === now.note ? '' : now.note
+                if (rest.length > 0) {
+                    await deliver({ key: newKey(), version, note: left, changes: rest })
                 }
-                throw error
-            })
-            arrived(threadId, changes)
+            } else {
+                await deliver({ key: newKey(), ...now })
+            }
+            setSaid('')
+            setSending({ version, now: { state: 'sent', changes: changes.length } })
         } catch (error) {
-            const unsure = !(error instanceof ApiError)
-            setSending({ version, now: { state: 'failed', why: whyOf(error), unsure } })
+            setSending({ version, now: { state: 'failed', why: whyOf(error), unsure: trays.pending() !== null } })
         }
     }
 
-    /** The thread that carries a patch whose sending was never answered, or null when it did not arrive. */
-    const threadOf = async (patch: Patch): Promise<string | null> => {
-        const arrived = (await patchesOf(artifactId)).findLast(
-            (one) =>
-                one.thread_id !== sent?.threadId &&
-                one.version === patch.version &&
-                one.note === patch.note &&
-                sameOps(one.ops, patch.ops),
-        )
-        return arrived?.thread_id ?? null
+    /**
+     * Send this to the agent, kept until it is answered so that it can be sent again under the same key; `again` if it
+     * was sent before.
+     */
+    const deliver = async (one: Send, again = false): Promise<void> => {
+        trays.hold(one)
+        const answered = () => {
+            // Another may have been made since from this artifact's page, left and opened again.
+            if (trays.pending()?.key === one.key) {
+                trays.hold(null)
+            }
+        }
+        const { key: name, changes, ...patch } = one
+        let threadId = ''
+        try {
+            threadId = await post.mutateAsync({ ...patch, ops: changes.map(({ op }) => op), key: name })
+        } catch (error) {
+            if (error instanceof ApiError && error.status < 500 && !(again && UNREAD.has(error.status))) {
+                answered()
+            }
+            throw error
+        }
+        answered()
+        arrived(threadId, one)
+    }
+
+    /**
+     * Settle what was sent and never answered, before anything else is sent, by sending it again as it was. Returns
+     * whether it is the agent's now: one that is refused never arrived, so its changes are still to send.
+     */
+    const settledFirst = async (last: Send): Promise<boolean> => {
+        try {
+            await deliver(last, true)
+            return true
+        } catch (error) {
+            if (trays.pending() === null) {
+                return false
+            }
+            throw error
+        }
+    }
+
+    /** Take what arrived out of the tray it was sent from, and out of this one, if it was taken to this version. */
+    const arrived = (threadId: string, { version: from, note: went, changes }: Send) => {
+        const { changes: here } = trays.get(version).tray
+        for (const each of new Set([from, version])) {
+            const { tray: now, note: noted } = trays.get(each)
+            trays.set(each, { tray: sentFrom(now, changes), ...(noted.trim() === went && { note: '' }) })
+        }
+        setSent((was) => {
+            const before = was?.version === version ? was.applied : []
+            const all = new Map([...before, ...changes].map((change) => [change.id, change]))
+            return { version, threadId, changes: changes.length, applied: [...all.values()] }
+        })
+        // One put back since it was sent is the agent's all the same.
+        const back = unsentOf(changes, here).filter(({ id }) => !here.some((one) => one.id === id))
+        const all = new Set(changes.map(({ id }) => id))
+        setWithdrawn((now) => new Set([...[...now].filter((id) => !all.has(id)), ...back.map(({ id }) => id)]))
     }
 
     const take = (from: number, to: number): Carried => {
@@ -472,7 +517,7 @@ export function useEditing(given: EditingGiven): Editing {
         on,
         bare: on && picked === null,
         unsent: tray.changes.length,
-        sending: sending.now.state === 'sending',
+        sending: sending?.now.state === 'sending',
         sent,
         changed: tray.changes.length + applied.length > 0,
         toggle,
@@ -487,7 +532,7 @@ export function useEditing(given: EditingGiven): Editing {
             tray,
             note,
             said,
-            sending: sending.version === version ? sending.now : { state: 'idle' },
+            sending: sending?.version === version ? sending.now : pending?.version === version ? DOUBTED : IDLE,
             onAction: act,
             onReset: () => (restyled ? does(putBack(tray, restyled)) : undefined),
             onNote: (words) => trays.set(version, { note: words }),
@@ -528,7 +573,12 @@ function whyOf(error: unknown): string {
         const said = error.message.charAt(0).toUpperCase() + error.message.slice(1)
         return said.endsWith('.') ? said : `${said}.`
     }
-    return 'Louvre did not answer. Send again: if they arrived, they are not sent twice.'
+    return LOST
+}
+
+/** A key for one send, which no other has. A page not served over HTTPS has no `crypto.randomUUID`. */
+function newKey(): string {
+    return [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /** The tokens the bridge draws its outlines in, read from the page. */

@@ -19,16 +19,18 @@ import {
     redo,
     replay,
     restore,
+    restoreSend,
     restyling,
-    sameOps,
+    sameSend,
     save,
+    saveSend,
     sent,
     settle,
     TYPING_PAUSE,
     unchanged,
     undo,
 } from './edits'
-import type { Tray } from './edits'
+import type { Change, Send, Tray } from './edits'
 import type { Styles } from './restyle'
 
 const target = (tag: string, index: number, words: string): Target => ({
@@ -143,8 +145,8 @@ describe('record', () => {
         const tray = trayOf(['a', rewrite('fast')])
 
         // The same words on another element would look no different, so it is no change at all.
-        expect(record(tray, 'a', { ...rewrite('fast'), target: aimed } as Op, 9e6).tray).toBe(tray)
-        const next = record(tray, 'a', { ...rewrite('quick'), target: aimed } as Op, 9e6).tray
+        expect(record(tray, 'a', { ...rewrite('fast'), target: aimed }, 9e6).tray).toBe(tray)
+        const next = record(tray, 'a', { ...rewrite('quick'), target: aimed }, 9e6).tray
         expect(next.changes).toEqual([{ id: 'a', op: rewrite('quick') }])
         // Nor when it was taken back between.
         const back = record(putBack(tray, 'a').tray, 'a', { op: 'hide', target: aimed }, 9e6).tray
@@ -586,16 +588,44 @@ describe('unchanged', () => {
     })
 })
 
-describe('sameOps', () => {
-    it('is of the same changes in the same order, whatever the order of their fields', () => {
-        const kept = JSON.parse(
-            '[{"target":{"label":null,"quote":{"suffix":"","prefix":"","exact":"Warm the cache"},' +
-                '"classes":[],"id":"","index":2,"tag":"li"},"op":"hide"}]',
-        ) as Op[]
+describe('a send', () => {
+    const SEND: Send = { key: 'a1', version: 2, note: 'Shorter.', changes: [{ id: 'a', op: HIDE }] }
 
-        expect(sameOps([HIDE], kept)).toBe(true)
-        expect(sameOps([HIDE, LAST], [LAST, HIDE])).toBe(false)
-        expect(sameOps([rewrite('fast')], [rewrite('quick')])).toBe(false)
+    it('is kept through a reload until it is answered', () => {
+        const storage = memory()
+        saveSend(storage, 'k', SEND)
+        expect(restoreSend(storage, 'k')).toEqual(SEND)
+
+        saveSend(storage, 'k', null)
+        expect(storage.kept.size).toBe(0)
+    })
+
+    it('is nothing unless it is read back whole, as what is sent again must be what was sent', () => {
+        const storage = memory()
+        for (const broken of [
+            'null',
+            '7',
+            '{',
+            JSON.stringify({ ...SEND, key: 'a b' }),
+            JSON.stringify({ ...SEND, version: '2' }),
+            JSON.stringify({ ...SEND, changes: [] }),
+            JSON.stringify({ ...SEND, changes: [...SEND.changes, { id: 'b', op: { op: 'run' } }] }),
+        ]) {
+            storage.setItem('k', broken)
+            expect(restoreSend(storage, 'k')).toBeNull()
+        }
+        expect(() => saveSend({ setItem: refuses, removeItem: refuses }, 'k', SEND)).not.toThrow()
+        expect(restoreSend({ getItem: refuses }, 'k')).toBeNull()
+    })
+
+    it('is the same again with the same changes, in order, and note, though a reload made each anew', () => {
+        const again = { ...SEND, changes: [{ id: 'b', op: structuredClone(HIDE) }] }
+
+        expect(sameSend(SEND, again)).toBe(true)
+        expect(sameSend(SEND, { ...again, note: '' })).toBe(false)
+        expect(sameSend(SEND, { ...again, version: 3 })).toBe(false)
+        expect(sameSend(SEND, { ...again, changes: [{ id: 'a', op: LAST }] })).toBe(false)
+        expect(sameSend(SEND, { ...again, changes: [...SEND.changes, { id: 'b', op: LAST }] })).toBe(false)
     })
 })
 
@@ -605,6 +635,8 @@ describe('sent', () => {
         const since = record(before, 'b', rewrite('quick'), 9e6).tray
 
         expect(sent(before, before.changes)).toEqual(EMPTY)
+        // Known by what they are: a reload makes each anew.
+        expect(sent(before, structuredClone(before.changes) as Change[])).toEqual(EMPTY)
         expect(sent(since, before.changes)).toMatchObject({ changes: [{ id: 'b', op: rewrite('quick') }], past: [] })
     })
 })

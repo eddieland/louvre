@@ -247,7 +247,19 @@ describe('the tray', () => {
     it('says of what was sent with no answer that it may have arrived', () => {
         render(<EditTray {...PROPS} sending={{ state: 'failed', why: 'Louvre did not answer.', unsure: true }} />)
 
-        expect(screen.getByRole('alert').textContent).toContain('They may not have arrived: Louvre did not answer.')
+        expect(screen.getByRole('alert').textContent).toBe(
+            'They may not have arrived: Louvre did not answer. It is safe to send again: the agent gets them once. ' +
+                'Your changes are still here.',
+        )
+    })
+
+    it('says of a note written since the changes were sent that it did not go, and what it was', () => {
+        const sent = { state: 'sent', changes: 1 } as const
+        const { container, rerender } = render(<EditTray {...PROPS} tray={EMPTY} note="Shorter" sending={sent} />)
+        expect(container.querySelector('.edit-note-left')?.textContent).toContain('“Shorter”')
+
+        rerender(<EditTray {...PROPS} tray={EMPTY} sending={sent} />)
+        expect(container.querySelector('.edit-note-left')).toBeNull()
     })
 
     it('says of a change that its element is not on the page', () => {

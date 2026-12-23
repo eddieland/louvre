@@ -110,6 +110,18 @@ export interface Kept extends Done {
     note: string
 }
 
+/** One press of Send, as it was sent. */
+export interface Send {
+    /** Its own key: the server keeps what comes under it once. */
+    key: string
+    /** The version the changes are to. */
+    version: number
+    /** The note, as sent. */
+    note: string
+    /** The changes. */
+    changes: readonly Change[]
+}
+
 /** What came of taking one version's changes to another. */
 export interface Carried {
     /** The later version's tray, with them. */
@@ -142,6 +154,8 @@ export const MAX_NOTE = 2000
 /** What the tray says when it can take no more. */
 export const FULL = `${String(MAX_OPS)} changes is the most one patch holds. Send these, or put one back, to make more.`
 
+/** A send's key as the server takes one. */
+const SEND_KEY = /^[\w-]{1,64}$/u
 /** The most characters of any one passage a screen reader is told. */
 const SAID = 60
 /** What the tray calls an element, by its tag. */
@@ -299,19 +313,27 @@ export function carry(tray: Tray, onto: Tray = EMPTY): Carried {
 
 /** What is left once these changes were sent: those made, or made again, since, and nothing sent for undo to undo. */
 export function sent(tray: Tray, changes: readonly Change[]): Tray {
-    const gone = new Set(changes.map(({ op }) => op))
-    const left = tray.changes.filter(({ op }) => !gone.has(op))
-    return { ...trayWith(left, tray.older), held: tray.held }
+    return { ...trayWith(unsentOf(tray.changes, changes), tray.older), held: tray.held }
+}
+
+/** Those of some changes that are not among those sent: by what they are, since a reload makes each anew. */
+export function unsentOf(changes: readonly Change[], gone: readonly Change[]): Change[] {
+    return changes.filter(({ op }) => !gone.some((one) => same(one.op, op)))
+}
+
+/** Whether what is to be sent is what was sent before with no answer: the same changes in the same order, and note. */
+export function sameSend(a: Omit<Send, 'key'>, b: Omit<Send, 'key'>): boolean {
+    return (
+        a.version === b.version &&
+        a.note === b.note &&
+        a.changes.length === b.changes.length &&
+        a.changes.every(({ op }, i) => same(op, b.changes[i]?.op ?? null))
+    )
 }
 
 /** Whether a tray holds the very changes it was shown with, in their order: nothing came, went, or became another. */
 export function unchanged(tray: Tray, shown: readonly Change[]): boolean {
     return tray.changes.length === shown.length && tray.changes.every(({ op }, i) => op === shown[i]?.op)
-}
-
-/** Whether two patches' ops are the same, however each orders an op's fields, as the database keeps them. */
-export function sameOps(a: readonly Op[], b: readonly Op[]): boolean {
-    return JSON.stringify(ordered(a)) === JSON.stringify(ordered(b))
 }
 
 /** The restyling of an element in the tray, which the inspector's "Reset" puts back, or null. */
@@ -383,23 +405,46 @@ export function save(storage: Pick<Storage, 'setItem' | 'removeItem'>, key: stri
     }
 }
 
+/** Where a send not yet answered is kept: one per artifact, as one is settled before another is made. */
+export function sendKeyOf(artifactId: string): string {
+    return `louvre:send:${artifactId}`
+}
+
+/** Keep a send through a reload of the tab until it is answered, or, null, no longer. Storage refused is no error. */
+export function saveSend(storage: Pick<Storage, 'setItem' | 'removeItem'>, key: string, send: Send | null): void {
+    try {
+        if (send) {
+            storage.setItem(key, JSON.stringify(send))
+        } else {
+            storage.removeItem(key)
+        }
+    } catch {
+        // It is still in the page: only a reload would lose it, and the tray with it.
+    }
+}
+
+/** Read back a send `saveSend` kept, or null for none, or for what is not one whole. */
+export function restoreSend(storage: Pick<Storage, 'getItem'>, at: string): Send | null {
+    const read = parsed(storage, at)
+    const { key, version, note, changes } = (typeof read === 'object' && read !== null ? read : {}) as Record<
+        string,
+        unknown
+    >
+    const kept = changesIn(changes)
+    const whole = Array.isArray(changes) && kept.length > 0 && kept.length === changes.length
+    if (typeof key !== 'string' || !SEND_KEY.test(key) || typeof version !== 'number' || !whole) {
+        return null
+    }
+    return { key, version, note: typeof note === 'string' ? note : '', changes: kept.map(({ id, op }) => ({ id, op })) }
+}
+
 /** Read back a tray `save` kept, with what to send the bridge to show it. What is not a change is left out. */
 export function restore(storage: Pick<Storage, 'getItem'>, key: string): Kept {
-    const read = parsed(storage, key)
-    const kept = typeof read === 'object' && read !== null ? (read as Record<string, unknown>) : {}
-    const changes: Change[] = []
-    const older: Op[] = []
-    for (const one of Array.isArray(kept['changes']) ? (kept['changes'] as unknown[]) : []) {
-        const { id, op, later } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
-        const change = opOf(op)
-        const named = typeof id === 'string' && id !== '' && id.length <= MAX_ID
-        if (named && change && changes.length < MAX_OPS && !changes.some((known) => known.id === id)) {
-            changes.push({ id, op: change })
-            if (later === true) {
-                older.push(change)
-            }
-        }
-    }
+    const stored = parsed(storage, key)
+    const kept = typeof stored === 'object' && stored !== null ? (stored as Record<string, unknown>) : {}
+    const read = changesIn(kept['changes'])
+    const changes = read.map(({ id, op }): Change => ({ id, op }))
+    const older = read.filter(({ later }) => later).map(({ op }) => op)
     const tray = { ...EMPTY, changes, order: changes.map(({ id }) => id), older }
     return {
         tray,
@@ -407,6 +452,20 @@ export function restore(storage: Pick<Storage, 'getItem'>, key: string): Kept {
         said: changes.length > 0 ? `${count(changes.length, 'change')} not yet sent.` : '',
         note: typeof kept['note'] === 'string' ? kept['note'].slice(0, MAX_NOTE) : '',
     }
+}
+
+/** The changes in what storage gave back, each marked if made on an earlier version: what is not one is left out. */
+function changesIn(stored: unknown): (Change & { later: boolean })[] {
+    const changes: (Change & { later: boolean })[] = []
+    for (const one of Array.isArray(stored) ? (stored as unknown[]) : []) {
+        const { id, op, later } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
+        const change = opOf(op)
+        const named = typeof id === 'string' && id !== '' && id.length <= MAX_ID
+        if (named && change && changes.length < MAX_OPS && !changes.some((known) => known.id === id)) {
+            changes.push({ id, op: change, later: later === true })
+        }
+    }
+    return changes
 }
 
 /** A tray of these changes, with nothing to undo. */
@@ -429,17 +488,6 @@ function likewise(one: Target, other: Target): boolean {
         return named === (other.quote?.exact ?? other.label)
     }
     return one.id === '' ? one.index === other.index && other.quote === null : one.id === other.id
-}
-
-function ordered(value: unknown): unknown {
-    if (Array.isArray(value)) {
-        return value.map((one) => ordered(one))
-    }
-    if (typeof value !== 'object' || value === null) {
-        return value
-    }
-    const fields = Object.entries(value).map(([name, held]): [string, unknown] => [name, ordered(held)])
-    return Object.fromEntries(fields.toSorted(([a], [b]) => a.localeCompare(b)))
 }
 
 function opIn(tray: Tray, id: string): Op | null {

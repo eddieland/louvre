@@ -892,6 +892,8 @@ export interface Patch {
     note: string
     /** The changes. */
     ops: readonly Op[]
+    /** This one send's own key: sent again under it, its answer lost, a patch is kept once. */
+    key: string
 }
 
 /** Send a patch to a page's agent, giving the thread that carries it, and read the threads again. */
@@ -905,12 +907,6 @@ export function useSendEdits(artifactId: string) {
         // Not waited for: the patch has arrived, or not, whenever the threads are read.
         onSettled: () => void client.invalidateQueries({ queryKey: ['threads', artifactId] }),
     })
-}
-
-/** The patches sent on an artifact, oldest first, each by the thread that carries it. */
-export async function patchesOf(artifactId: string): Promise<(Patch & { thread_id: string })[]> {
-    const path = `/api/artifacts/${encodeURIComponent(artifactId)}/edits`
-    return (await request<{ edits: (Patch & { thread_id: string })[] }>('GET', path)).edits
 }
 
 /** Sign in by name, where the deployment allows it, or sign out; either reads the session again. */

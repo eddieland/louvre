@@ -206,8 +206,10 @@ page's own scripts could say it was pressed. It is refused while a comment or a 
   focus going back to Edit. The changes stay, on the page and in the tray, through a reload of the tab too, and Edit
   says how many wait: "Edit 3 unsent", the count in `accent`.
 - **Send** sends what the tray showed as it was pressed, and nothing the page adds meanwhile: a tray that changed is
-  shown again, not sent. It says so at once, and holds the tray until it is known to have arrived; when it has not,
-  everything is still there to send again, and a patch whose answer was lost is never sent twice. What was sent is the
+  shown again, not sent. It says so at once, and holds the tray until it is known to have arrived. One that Louvre
+  refused is still there to send again. One it never answered, or failed at, may have arrived: the tray says so, and
+  that it is safe to send again, for each send has a key, kept with the tray through a reload, under which it is taken
+  once. What was changed meanwhile is sent apart, once the first has been sent again as it was. What was sent is the
   agent's: put back on the page, the tray says to take it back in a reply. Sent, the changes stay on the page, and a
   line says where they stand, as a comment's receipt does: Seen, Working, Done, then who has them. Out of edit mode the
   line is under the toolbar, and opens the thread.

@@ -55,6 +55,22 @@ describe('traysOf', () => {
         expect([after.tray.changes, after.note]).toEqual([[{ id: 'a', op: HIDE }], 'Shorter.'])
     })
 
+    it('keeps a send not yet answered through a reload, and tells who listens when it is', () => {
+        const storage = memory()
+        const send = { key: 'a1', version: 1, note: '', changes: [{ id: 'a', op: HIDE }] }
+        traysOf('a_1', storage).hold(send)
+
+        const after = traysOf('a_1', storage)
+        const listener = vi.fn<() => void>()
+        after.subscribe(listener)
+        expect(after.pending()).toEqual(send)
+        expect(after.pending()).toBe(after.pending())
+        after.hold(null)
+
+        expect(listener).toHaveBeenCalledTimes(1)
+        expect(traysOf('a_1', storage).pending()).toBeNull()
+    })
+
     it('works on where the browser refuses the tab its storage', () => {
         const trays = traysOf('a_1', { getItem: refused, setItem: refused, removeItem: refused })
 
