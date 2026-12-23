@@ -37,26 +37,33 @@ interface Step {
     caret: [Node, number] | null
 }
 
-/**
- * Keep every node inside an element and its text as they are now, and return what puts exactly those back: the same
- * nodes, so the page's own listeners on them stay.
- */
-export function keep(root: Node): () => void {
-    const texts: [CharacterData, string][] = []
-    const parents: [Element, ChildNode[]][] = []
+/** What an element held at one time. */
+export interface Kept {
+    /** The words of each text in it. */
+    texts: ReadonlyMap<Node, string>
+    /** The nodes in it, and in each element inside it. */
+    parents: ReadonlyMap<Node, readonly ChildNode[]>
+    /** Put exactly those back: the same nodes, so the page's own listeners on them stay. */
+    restore: () => void
+}
+
+/** Keep every node inside an element and its text as they are now. */
+export function keep(root: Node): Kept {
+    const texts = new Map<CharacterData, string>()
+    const parents = new Map<Element, readonly ChildNode[]>()
     const walk = (node: Node) => {
         if (node instanceof Element) {
             const children = [...node.childNodes]
-            parents.push([node, children])
+            parents.set(node, children)
             for (const child of children) {
                 walk(child)
             }
         } else if (node instanceof CharacterData) {
-            texts.push([node, node.data])
+            texts.set(node, node.data)
         }
     }
     walk(root)
-    return () => {
+    const restore = () => {
         for (const [parent, children] of parents) {
             const now = parent.childNodes
             if (now.length !== children.length || children.some((child, i) => child !== now[i])) {
@@ -69,6 +76,7 @@ export function keep(root: Node): () => void {
             }
         }
     }
+    return { texts, parents, restore }
 }
 
 /**
@@ -112,7 +120,8 @@ export function typeIn(host: HTMLElement, at: Point | string | null, changed: ()
     moved()
     const now = (): Step => {
         const node = selection?.focusNode
-        return { restore: keep(host), caret: node && host.contains(node) ? [node, selection.focusOffset] : null }
+        const { restore } = keep(host)
+        return { restore, caret: node && host.contains(node) ? [node, selection.focusOffset] : null }
     }
     const remember = (fresh: boolean) => {
         const time = performance.now()

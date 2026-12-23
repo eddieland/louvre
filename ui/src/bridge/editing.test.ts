@@ -58,6 +58,15 @@ const typeWords = (node: Node | null, words: string) => {
         node.parentElement?.dispatchEvent(new InputEvent('input', { bubbles: true }))
     }
 }
+/** Type at the end of what is being edited. */
+const typeOn = (words: string) => {
+    const text = document.activeElement?.lastChild
+    if (text instanceof Text) {
+        typeWords(text, text.data + words)
+        document.getSelection()?.collapse(text, text.length)
+        document.dispatchEvent(new Event('selectionchange'))
+    }
+}
 const ops = () => sent.flatMap((message) => (message.type === 'edit-op' ? [message] : []))
 const last = () => {
     const [said] = ops().slice(-1)
@@ -460,6 +469,115 @@ describe('what the page draws again', () => {
         drawImages()
         editing?.settle()
         expect(images()).toEqual(made)
+    })
+})
+
+describe('what the page draws again while a change stands', () => {
+    const shard = '<p id="shard">We should shard it.</p>'
+    const lines = '<p id="a">First words here.</p><p id="b">We should shard it.</p><p id="c">Then we measure.</p>'
+    const drawLines = () => {
+        one('main').innerHTML = lines
+        editing?.touched()
+        editing?.settle()
+    }
+
+    it('is typed in and named as published, through more drawing, undo and redo, and a reload', () => {
+        load(`<main>${lines}</main>`)
+        click('#a')
+        press('Enter')
+        typeOn(' One')
+        press('Enter')
+        drawLines()
+        click('#b')
+        press('Enter')
+        for (const word of [' Then', ' we', ' measure']) {
+            typeOn(word)
+            drawLines()
+        }
+        press('Enter')
+        expect(one('#b').textContent).toBe('We should shard it. Then we measure')
+        expect(last().op).toMatchObject({
+            target: { index: 1, id: 'b', quote: { exact: 'We should shard it.', prefix: 'First words here.' } },
+            quote: { exact: 'it.', prefix: 'rst words here. We should shard' },
+            after: 'it. Then we measure',
+        })
+        const [made, now] = [document.body.innerHTML, new Map(ops().map(({ id, op }) => [id, op]))]
+        for (const id of now.keys()) {
+            set(id, null)
+        }
+        expect(document.body.innerHTML).toBe(`<main>${lines}</main>`)
+        for (const [id, op] of now) {
+            set(id, op)
+        }
+        expect(document.body.innerHTML).toBe(made)
+        load(`<main>${lines}</main>`)
+        for (const [id, op] of now) {
+            set(id, op)
+        }
+        expect(document.body.innerHTML).toBe(made)
+        expect(missed()).toEqual([])
+    })
+
+    it('is told apart from like ones by where it was, though one of them moved', () => {
+        load('<main></main>')
+        drawImages()
+        editing?.touched()
+        click('[data-n="0"]')
+        press('ArrowDown', { altKey: true })
+        press('ArrowDown', { altKey: true })
+        drawImages()
+        editing?.touched()
+        editing?.settle()
+        expect(images()).toEqual(['1', '2', '0', '3'])
+        click('[data-n="1"]')
+        press('Delete')
+        expect(last().op).toMatchObject({ op: 'hide', target: { index: 1 } })
+        const now = new Map(ops().map(({ id, op }) => [id, op]))
+        for (const id of now.keys()) {
+            set(id, null)
+        }
+        for (const [id, op] of now) {
+            set(id, op)
+        }
+        expect(images()).toEqual(['1none', '2', '0', '3'])
+    })
+
+    it('is read around the words being typed, as published', () => {
+        click('#shard')
+        act({ kind: 'style', set: { color: 'blue' } })
+        const id = last().id
+        const op = last().op
+        set(id, null)
+        click('p:not([id])')
+        press('Enter')
+        typeWords(one('p:not([id])').lastChild, ', because of the lock we take.')
+        redraw('#shard', shard)
+        // Louvre's page puts one back on what was drawn since, and the words stay in the reader's hands.
+        set(id, op)
+        expect(one('#shard').style.color).toBe('blue')
+        expect(document.activeElement).toBe(one('p:not([id])'))
+        press('Enter')
+        click('#shard')
+        press('ArrowUp', { altKey: true })
+        expect(last().op).toMatchObject({
+            target: { index: 1, quote: { prefix: 'ause every miss takes the lock.' } },
+            before: { index: 0, quote: { suffix: 'We should shard it. One Two Thr' } },
+        })
+    })
+
+    it('is not read again for each time the page draws what the reader left alone', () => {
+        click('#shard')
+        press('Delete')
+        click('h1')
+        editing?.draw()
+        const read = vi.spyOn(document, 'childNodes', 'get')
+        for (let i = 0; i < 20; i++) {
+            one('ul').innerHTML = `<li>${i}</li>`
+            editing?.touched()
+            editing?.settle()
+            editing?.draw()
+        }
+        expect(read).not.toHaveBeenCalled()
     })
 })
 

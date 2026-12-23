@@ -62,11 +62,17 @@ describe('siblings', () => {
     })
 })
 
+/** The page's names, as it is now. */
+const taken = () => {
+    const names = namesOf(document)
+    names.take([...document.querySelectorAll('*')])
+    return names
+}
+
 describe('names', () => {
     it('names an element by its opening words, and which of its tag it was as published', () => {
         page('<h1 id="top" class="title">Cache report</h1><p>The cache is slow.</p><p>Shard it.</p><img alt="A chart">')
-        const names = namesOf(document)
-        names.take()
+        const names = taken()
         const [first, second] = document.querySelectorAll('p')
         second?.after(first ?? '')
         expect(names.name(one('h1'), text())).toMatchObject({ tag: 'h1', index: 0, id: 'top', classes: ['title'] })
@@ -77,21 +83,21 @@ describe('names', () => {
     it('finds each element it named on the same page loaded again, like ones and wordless ones too', () => {
         const html = '<div><div><p>Same</p></div><p>Same</p><p>0</p><p>0</p><hr><hr class="b"><canvas></canvas></div>'
         page(html)
-        const names = namesOf(document)
+        const names = taken()
         const named = [...document.body.querySelectorAll('*')].map((element) => names.name(element, text()))
         page(html)
-        const again = namesOf(document)
+        const again = taken()
         const found = named.map((target) => again.find(target, text(), false))
         expect(found).toEqual([...document.body.querySelectorAll('*')])
     })
 
     it('finds one on a later version by its words wherever they are, and none when two could be it', () => {
         page('<h2>Plan</h2><p>Shard it.</p><p>0</p><canvas></canvas><img alt="A chart">')
-        const names = namesOf(document)
+        const names = taken()
         const [shard, zero] = [...document.querySelectorAll('p')].map((p) => names.name(p, text()))
         const [canvas, img] = ['canvas', 'img'].map((tag) => names.name(one(tag), text()))
         page('<p>New.</p><h2>Plan</h2><p>0</p><p>0</p><canvas></canvas><p>Shard it.</p><img alt="A chart">')
-        const later = namesOf(document)
+        const later = taken()
         const find = (target: typeof shard) => target && later.find(target, text(), true)
         expect(find(shard)).toBe(document.querySelectorAll('p')[3])
         expect(find(zero)).toBeNull()

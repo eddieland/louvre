@@ -169,7 +169,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         if (session) {
             const now = session
             now.typing.moved()
-            changes.read(now.id, now.host)
+            changes.read(now.id, now.host, now.target)
             now.timer ??= setTimeout(() => flush(now), TELL_EVERY)
         }
     }
@@ -192,7 +192,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         session = null
         now.typing.stop()
         if (kept) {
-            changes.read(now.id, now.host)
+            changes.read(now.id, now.host, now.target)
         } else if (now.before) {
             changes.put(now.id, now.before.op, now.before)
         } else {
@@ -210,12 +210,13 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             return
         }
         select(host)
+        const target = changes.name(host)
         changes.open(host)
         const before = changes.on(host, 'text')
         session = {
             id: before?.id ?? newId('text'),
             host,
-            target: changes.name(host),
+            target,
             typing: typeIn(host, point, typed),
             before,
             told: JSON.stringify(before?.op ?? null),
@@ -231,7 +232,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             session = null
             clearTimeout(cut.timer)
             cut.typing.stop()
-            changes.read(cut.id, cut.host)
+            changes.read(cut.id, cut.host, cut.target)
             // One the page copied whole is no element being typed in.
             for (const copy of doc.querySelectorAll<HTMLElement>('[data-louvre-text]')) {
                 delete copy.dataset['louvreText']

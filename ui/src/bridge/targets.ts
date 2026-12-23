@@ -8,7 +8,7 @@ import { INLINE, quote, readText } from './text'
 import type { PageText } from './text'
 
 /** Louvre's own elements on the page, as main.ts marks them. */
-const OWN = '[data-louvre]'
+export const OWN = '[data-louvre]'
 /** What is never selected: what a page does not show, and the parts of another element that are nothing alone. */
 const NEVER =
     'script, style, template, noscript, title, link, meta, base, br, wbr, source, track, param, col, colgroup, ' +
@@ -83,37 +83,34 @@ export interface Names {
      * that no other element has will do.
      */
     find: (target: Target, text: PageText, later: boolean) => Element | null
-    /** Take the page as it is now as the one published, to name elements by which of its they were. */
-    take: () => void
+    /** Take these as the page's elements as published, in order, to name elements by which of them they were. */
+    take: (elements: readonly Element[]) => void
+    /** Whether an element is one of those. */
+    has: (element: Element) => boolean
+    /** Whether every element of a tag on the page now is, so one named by where it was can be found. */
+    whole: (tag: string) => boolean
 }
 
-/** Name a page's elements, by which they are now until `take` says otherwise. */
+/** Name a page's elements, once `take` says which they are. */
 export function namesOf(doc: Document): Names {
-    let published: Element[] = []
+    let published: ReadonlySet<Element> = new Set()
     const tags = new Map<string, Element[]>()
-    // What one the page's scripts drew again is named, by the name it was found by: as it was, not as it is now.
-    let known = new WeakMap<Element, Target>()
     const now = (tag: string) => [...doc.querySelectorAll(tag)].filter((element) => !element.closest(OWN))
     const asPublished = (tag: string): Element[] => {
-        const found = tags.get(tag) ?? published.filter((element) => element.localName === tag)
+        const found = tags.get(tag) ?? [...published].filter((element) => element.localName === tag)
         tags.set(tag, found)
         return found
     }
 
-    // `anew` reads the page's text as it is now: one the page made since has its words there alone.
+    // `anew` reads the page's text as it is now: one the page put its first words in since has them there alone.
     const naming = (element: Element, text: PageText, anew: () => PageText): Target => {
-        const named = known.get(element)
-        if (named) {
-            return named
-        }
         const tag = element.localName
-        const at = asPublished(tag).indexOf(element)
         const page = text.within(element) || !element.textContent.trim() ? text : anew()
         const span = page.within(element)
         const words = span ? quote(page.text, span.start, opening(page.text, span)) : null
         return {
             tag,
-            index: Math.max(at === -1 ? now(tag).indexOf(element) : at, 0),
+            index: Math.max(asPublished(tag).indexOf(element), 0),
             id: element.id.length <= MAX_ID ? element.id : '',
             classes: [...element.classList].filter((one) => one.length <= MAX_CLASS).slice(0, MAX_CLASSES),
             quote: words?.exact ? words : null,
@@ -156,24 +153,19 @@ export function namesOf(doc: Document): Names {
         } else {
             found = only(found, alike)
         }
-        const at = [asPublished(tag)[index], now(tag)[index]].find((element) => element?.isConnected)
-        return !later && at && found.includes(at) ? at : null
+        const at = later ? undefined : asPublished(tag)[index]
+        return at && found.includes(at) ? at : null
     }
 
     return {
         name: (element, text) => naming(element, text, reading()),
-        find(target, text, later) {
-            const found = find(target, text, later)
-            if (found && !later && !asPublished(target.tag).includes(found)) {
-                known.set(found, target)
-            }
-            return found
-        },
-        take() {
-            published = [...doc.querySelectorAll('*')].filter((element) => !element.closest(OWN))
+        find,
+        take(elements) {
+            published = new Set(elements)
             tags.clear()
-            known = new WeakMap()
         },
+        has: (element) => published.has(element),
+        whole: (tag) => now(tag).every((element) => published.has(element)),
     }
 }
 
