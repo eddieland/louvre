@@ -23,7 +23,7 @@ export interface Anchor {
 export interface PageText {
     /** The text, whitespace collapsed. */
     text: string
-    /** The Range of the page that the text from start to end (exclusive) covers. */
+    /** The Range of the page that the text from start to end (exclusive) covers, or null when it is no longer there. */
     range: (start: number, end: number) => Range | null
     /** The span of the text a Range of the page covers, or null when it covers none. */
     span: (range: Range) => { start: number; end: number } | null
@@ -73,9 +73,10 @@ interface Run {
 }
 
 /**
- * Read a page's text from `root`, skipping what `skip` says is Louvre's own (the bridge's overlay).
+ * Read a page's text from `root`, skipping what `skip` says to, as Louvre's own is (the bridge's overlay): for `space`,
+ * one is read in its place.
  */
-export function readText(root: Node, skip: (element: Element) => boolean = () => false): PageText {
+export function readText(root: Node, skip: (element: Element) => boolean | 'space' = () => false): PageText {
     const runs: Run[] = []
     const elements = new WeakMap<Element, { start: number; end: number }>()
     let raw = ''
@@ -92,7 +93,11 @@ export function readText(root: Node, skip: (element: Element) => boolean = () =>
             } else if (child.nodeType === Node.ELEMENT_NODE) {
                 const element = child as Element
                 const tag = element.localName
-                if (HIDDEN.has(tag) || skip(element)) {
+                const skipped = HIDDEN.has(tag) || skip(element)
+                if (skipped === 'space') {
+                    space()
+                }
+                if (skipped !== false) {
                     continue
                 }
                 const block = !INLINE.has(tag)
@@ -191,7 +196,8 @@ export function readText(root: Node, skip: (element: Element) => boolean = () =>
             }
             const from = pointAt(first, false)
             const to = pointAt(last, true)
-            if (!from || !to) {
+            // A node may have lost words since it was read.
+            if (!from || !to || [from, to].some(([node, at]) => at > (node.nodeValue ?? '').length)) {
                 return null
             }
             const range = (root.ownerDocument ?? (root as Document)).createRange()

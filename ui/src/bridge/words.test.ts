@@ -51,4 +51,9 @@ describe('changedRuns', () => {
         expect(changedRuns('one two', 'one two')).toEqual([])
         expect(changedRuns('one two', '')).toEqual([{ start: 0, end: 7, after: '' }])
     })
+
+    it('takes the one of two like words that was not kept to be the one gone', () => {
+        expect(changedRuns('go go now', 'go now')).toEqual([{ start: 3, end: 5, after: '' }])
+        expect(changedRuns('go go now', 'go now', [{ start: 3, end: 5 }])).toEqual([{ start: 0, end: 2, after: '' }])
+    })
 })

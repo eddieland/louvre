@@ -45,28 +45,37 @@ export function changedRun(was: string, now: string): Run | null {
 
 /**
  * Every run that changed between `was` and `now`, the last first, to change on the page one by one: the words between
- * two of them, and any markup they are in, are left alone. A run of words only put in is where they go, and empty.
+ * two of them, and any markup they are in, are left alone. A run of words only put in is where they go, and empty. Of
+ * two like words, one in a `kept` span of `was` is the one still there.
  */
-export function changedRuns(was: string, now: string): Run[] {
+export function changedRuns(was: string, now: string, kept: Iterable<{ start: number; end: number }> = []): Run[] {
     const before = was ? was.split(' ') : []
     const after = now ? now.split(' ') : []
-    // How many words the rest of both have in common, from each word of one and of the other.
+    const worth = before.map(() => 1)
+    for (const { start, end } of kept) {
+        const first = was.slice(0, start).split(' ').length - 1
+        worth.fill(2, first, first + was.slice(start, end).split(' ').length)
+    }
+    // How much the rest of both have in common, from each word of one and of the other.
     const common = Array.from({ length: before.length + 1 }, () => new Uint16Array(after.length + 1))
     const at = (i: number, j: number) => common[i]?.[j] ?? 0
     for (let i = before.length - 1; i >= 0; i--) {
         const row = common[i] ?? []
         for (let j = after.length - 1; j >= 0; j--) {
-            row[j] = before[i] === after[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1))
+            const both = before[i] === after[j] ? at(i + 1, j + 1) + (worth[i] ?? 1) : 0
+            row[j] = Math.max(both, at(i + 1, j), at(i, j + 1))
         }
     }
+    const same = (i: number, j: number) =>
+        i < before.length && before[i] === after[j] && at(i, j) === at(i + 1, j + 1) + (worth[i] ?? 1)
     const runs: Run[] = []
     let [i, j, offset] = [0, 0, 0]
     while (i < before.length || j < after.length) {
         const start = offset
         const put: string[] = []
         const first = i
-        while ((i < before.length || j < after.length) && (before[i] !== after[j] || i === before.length)) {
-            if (i < before.length && at(i + 1, j) >= at(i, j + 1)) {
+        while ((i < before.length || j < after.length) && !same(i, j)) {
+            if (i < before.length && (j === after.length || at(i + 1, j) >= at(i, j + 1))) {
                 offset += (before[i] ?? '').length + 1
                 i++
             } else {
