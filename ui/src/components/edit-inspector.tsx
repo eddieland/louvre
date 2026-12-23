@@ -4,7 +4,7 @@ import type { Action, Picked, StyleProperty } from '@/bridge/edits'
 import { EditButton } from '@/components/edit-button'
 import { nameOf } from '@/lib/edits'
 import { useKeptFocus } from '@/lib/focus'
-import { alignmentOf, hexOf, isBold, isClear, isItalic, padded, sized, valueWord } from '@/lib/restyle'
+import { alignmentOf, hexOf, isBold, isClear, isItalic, isSolid, padded, sized, valueWord } from '@/lib/restyle'
 import type { Alignment, Styles } from '@/lib/restyle'
 
 /** What is selected on the page, and what the reader can do to it. */
@@ -181,13 +181,19 @@ function Swatch(props: {
 }) {
     const { name, property, styles, onPick } = props
     const value = styles[property] ?? ''
+    const clear = isClear(value)
+    // One that six digits cannot say, such as a tint or an oklch color, is drawn as the page computed it. The property
+    // takes a color and nothing else, so what the page says here can load nothing.
+    const drawn = !clear && !isSolid(value)
     return (
         <label className="swatch" title={valueWord(property, value)}>
             <input
                 type="color"
                 // A color input takes nothing but six hex digits; one CSS writes another way starts from black.
                 value={hexOf(value) ?? `#${'0'.repeat(6)}`}
-                data-clear={isClear(value) ? '' : undefined}
+                data-clear={clear ? '' : undefined}
+                data-drawn={drawn ? '' : undefined}
+                style={drawn ? { backgroundColor: value } : undefined}
                 aria-label={property === 'color' ? 'Text color' : 'Background color'}
                 onChange={(event) => onPick({ [property]: event.target.value })}
             />

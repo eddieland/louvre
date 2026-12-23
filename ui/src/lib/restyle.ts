@@ -53,6 +53,7 @@ const PADDING_STEP = 4
 /** The least weight that reads as bold. */
 const BOLD = 600
 const PIXELS = /^(\d+(?:\.\d+)?)px$/u
+/** A color's channels and, when it has one, its alpha, as a page computes them. */
 const RGB = /^rgba?\(([^)]*)\)$/u
 const HEX = /^#(?:[\da-f]{3}|[\da-f]{6})$/iu
 
@@ -64,12 +65,12 @@ export function propertyWord(property: StyleProperty): string {
 /** Say a property's value in a reader's words where it has some ("bold", "left", "none"), else as CSS writes it. */
 export function valueWord(property: StyleProperty, value: string): string {
     if (COLORS.includes(property)) {
-        return isClear(value) ? 'none' : (hexOf(value) ?? value)
+        return isClear(value) ? 'none' : ((isSolid(value) ? hexOf(value) : null) ?? value)
     }
     if (property === 'text-align') {
         return alignmentOf(value) ?? value
     }
-    return WORDS[property]?.[value] ?? value
+    return own(WORDS[property] ?? {}, value) ?? value
 }
 
 /** The properties whose values differ between two sets of styles, in `STYLE_PROPERTIES`' order. */
@@ -77,7 +78,7 @@ export function differing(a: Styles, b: Styles): StyleProperty[] {
     return STYLE_PROPERTIES.filter((property) => a[property] !== b[property])
 }
 
-/** A color as six hex digits, as a color input takes it, or null for one CSS writes another way. */
+/** A color as six hex digits, as a color input takes it, its alpha left out; null for one CSS writes another way. */
 export function hexOf(value: string): string | null {
     const color = value.trim().toLowerCase()
     if (HEX.test(color)) {
@@ -97,8 +98,12 @@ export function hexOf(value: string): string | null {
 
 /** Whether a color is no color at all: wholly transparent, as an element with no background of its own has. */
 export function isClear(value: string): boolean {
-    const channels = RGB.exec(value.trim().toLowerCase())?.[1]?.split(/[\s,/]+/u)
-    return value === 'transparent' || (channels?.length === 4 && Number.parseFloat(channels[3] ?? '') === 0)
+    return value === 'transparent' || alphaOf(value) === 0
+}
+
+/** Whether six hex digits say the whole of a color: one they can write, that nothing behind it shows through. */
+export function isSolid(value: string): boolean {
+    return hexOf(value) !== null && alphaOf(value) === 1
 }
 
 /** The text's size a step bigger (1) or smaller (-1): a tenth of it, a whole pixel at least; null at either end. */
@@ -142,7 +147,17 @@ export function isItalic(styles: Styles): boolean {
 
 /** What a `text-align` aligns to, in a page read left to right, or null for one the inspector has no button for. */
 export function alignmentOf(value: string | undefined): Alignment | null {
-    return value === undefined ? null : (ALIGNED[value] ?? null)
+    return value === undefined ? null : (own(ALIGNED, value) ?? null)
+}
+
+/** Look up a word the page chose: its own entry alone, since `constructor` is in every object. */
+function own<Value>(table: Record<string, Value>, key: string): Value | undefined {
+    return Object.hasOwn(table, key) ? table[key] : undefined
+}
+
+function alphaOf(value: string): number {
+    const channels = RGB.exec(value.trim().toLowerCase())?.[1]?.split(/[\s,/]+/u)
+    return channels?.length === 4 ? Number.parseFloat(channels[3] ?? '') : 1
 }
 
 function pixels(value: string | undefined): number | null {

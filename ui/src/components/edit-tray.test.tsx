@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { opOf } from '@/bridge/edits'
 import type { Op, Target } from '@/bridge/edits'
 import { discard, EMPTY, putBack, record, redo, undo } from '@/lib/edits'
 import type { Tray } from '@/lib/edits'
@@ -88,13 +89,40 @@ describe('the tray', () => {
         expect(container.querySelector('ins')?.textContent).toContain(markup)
     })
 
-    it('shows a long passage whole when asked, so nothing is sent unread', () => {
+    it('shows a long passage whole when asked, and the words that say which element it is', () => {
         const { container } = render(<EditTray {...PROPS} tray={trayOf({ ...REWRITE, after: 'word '.repeat(200) })} />)
         expect(container.querySelector('.clamp')).not.toBeNull()
 
         fireEvent.click(button('Show all'))
         expect(container.querySelector('.clamp')).toBeNull()
         expect(button('Show less').getAttribute('aria-expanded')).toBe('true')
+        cleanup()
+
+        const words = 'Every deploy empties the cache, and the first shoppers of the day pay for it.'
+        const { container: moved } = render(
+            <EditTray {...PROPS} tray={trayOf({ ...LAST, target: target('li', words) })} />,
+        )
+        fireEvent.click(button('Show all'))
+        expect(moved.querySelector('.edit-words[data-whole]')?.textContent).toBe(words)
+    })
+
+    it('draws a style whose value is the name of something every object has', () => {
+        for (const value of ['__proto__', 'constructor', 'toString']) {
+            const set = { 'font-weight': value, 'font-style': value, 'text-align': value }
+            const op = opOf({ op: 'style', target: HIDE.target, set, was: {} })
+            const { container } = render(<EditTray {...PROPS} tray={op ? trayOf(op) : EMPTY} />)
+
+            expect([...container.querySelectorAll('ins')].map((now) => now.textContent)).toEqual([value, value, value])
+            cleanup()
+        }
+    })
+
+    it('names each Put back by its change, so two of a kind are told apart', () => {
+        const other: Op = { ...REWRITE, after: 'quick' }
+        render(<EditTray {...PROPS} tray={trayOf(REWRITE, other)} />)
+
+        expect(button('Put back: Rewrote a heading: “slow” to “fast”.')).toBeDefined()
+        expect(button('Put back: Rewrote a heading: “slow” to “quick”.')).toBeDefined()
     })
 
     it('puts one change back, undoes, redoes, and discards', () => {

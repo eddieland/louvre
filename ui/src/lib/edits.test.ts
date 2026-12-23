@@ -44,6 +44,7 @@ const rewrite = (after: string, exact = 'slow'): Op => ({
 })
 const restyle = (set: Styles, was: Styles): Op => ({ op: 'style', target: HEADING, set, was })
 const HIDE: Op = { op: 'hide', target: ITEM }
+const move = (moved: Target, before: Target | null): Op => ({ op: 'reorder', target: moved, before })
 const LAST: Op = { op: 'reorder', target: ITEM, before: null }
 
 /** A tray after each op is recorded, a minute between them, so none goes on from another. */
@@ -107,6 +108,9 @@ describe('record', () => {
 
         expect(record(tray, 'a', { ...HIDE }, 1).tray).toBe(tray)
         expect(record(tray, 'b', null, 1).tray).toBe(tray)
+
+        const styled = trayOf(['a', restyle({ color: 'red', gap: '4px' }, {})])
+        expect(record(styled, 'a', restyle({ gap: '4px', color: 'red' }, {}), 1).tray).toBe(styled)
     })
 
     it('takes no change past the most a patch holds, has the bridge put it back, and says so', () => {
@@ -130,6 +134,66 @@ describe('record', () => {
         }
 
         expect(tray.past).toHaveLength(MOST_STEPS)
+    })
+})
+
+describe('one act told as several changes', () => {
+    const OTHER = target('li', 0, 'Measure it')
+    /** Moving the item, which restates the move of the other, already made. */
+    const both = (tray: Tray) => {
+        const first = record(tray, 'a', move(OTHER, ITEM), 1, true)
+        return { first, done: record(first.tray, 'b', LAST, 2) }
+    }
+
+    it('is one step to undo and to redo, told of once it is whole', () => {
+        const tray = trayOf(['a', move(OTHER, null)])
+        const { first, done } = both(tray)
+
+        expect(first.tray.changes).toBe(tray.changes)
+        expect(first.said).toBe('')
+        expect(done.tray.changes).toEqual([
+            { id: 'a', op: move(OTHER, ITEM) },
+            { id: 'b', op: LAST },
+        ])
+        expect(done.send).toEqual([])
+        expect(done.said).toBe('Moved a list item, “Warm the cache” to the end.')
+        expect(done.tray.past).toHaveLength(2)
+
+        const undone = undo(done.tray)
+        expect(undone.tray.changes).toEqual(tray.changes)
+        expect(undone.send).toEqual([
+            { type: 'edit-set', id: 'b', op: null },
+            { type: 'edit-set', id: 'a', op: move(OTHER, null) },
+        ])
+        expect(redo(undone.tray).tray.changes).toEqual(done.tray.changes)
+        // The next change is an act of its own.
+        expect(record(done.tray, 'c', HIDE, 3).tray.past).toHaveLength(3)
+    })
+
+    it('is refused whole by a tray that is full', () => {
+        let tray = trayOf(['a', move(OTHER, null)])
+        for (let i = 1; i < MAX_OPS; i += 1) {
+            ;({ tray } = record(tray, `c${String(i)}`, HIDE, i))
+        }
+        const { done } = both(tray)
+
+        expect(done.tray.changes).toEqual(tray.changes)
+        expect(done.tray.past).toBe(tray.past)
+        expect(done.send).toEqual([
+            { type: 'edit-set', id: 'b', op: null },
+            { type: 'edit-set', id: 'a', op: move(OTHER, null) },
+        ])
+        expect(done.said).toBe(FULL)
+    })
+
+    it('ends by itself when the page never ends it', () => {
+        let tray = EMPTY
+        for (let i = 0; i <= MAX_OPS * 3; i += 1) {
+            ;({ tray } = record(tray, 'a', i % 2 === 0 ? HIDE : LAST, i, true))
+            expect(tray.held.length).toBeLessThanOrEqual(MAX_OPS)
+        }
+
+        expect(tray.changes).toHaveLength(1)
     })
 })
 
@@ -168,6 +232,22 @@ describe('typing', () => {
 
         expect(first.said).toBe('Rewrote a heading.')
         expect(record(first.tray, 'a', rewrite('fa'), 10).said).toBe(first.said)
+    })
+
+    it('says of a color dragged through only that it is changing, the same each time', () => {
+        const first = record(EMPTY, 'a', restyle({ color: 'red' }, {}), 0)
+        const second = record(first.tray, 'a', restyle({ color: 'tan' }, {}), 10)
+
+        expect(first.said).toBe('Restyled a heading, “Cache report”: text color.')
+        expect(second.said).toBe(first.said)
+    })
+
+    it('leaves no step of a color dragged back to where it began', () => {
+        const red = pick(EMPTY, { color: 'red' }, 0)
+        const back = record(pick(settle(red), { color: 'tan' }, 10), 'a', restyle({ color: 'red' }, {}), 20)
+
+        expect(back.tray.past).toEqual(red.past)
+        expect(back.said).toBe('Restyled a heading, “Cache report”: text color.')
     })
 
     it('counts dragging through one color as typing, and any other restyling as a step each', () => {
@@ -234,7 +314,7 @@ describe('putting back', () => {
             ['b', null],
             ['a', null],
         ])
-        expect(done.said).toBe('Discarded 3 changes.')
+        expect(done.said).toBe('Put back 3 changes.')
 
         const back = undo(done.tray)
         expect(back.tray.changes).toEqual(tray.changes)

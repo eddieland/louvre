@@ -36,6 +36,15 @@ function inspect(picked: Picked | null = PICKED, restyled = false) {
     return { onAction, onReset, ...shown }
 }
 
+/** How the text's swatch is filled for a color, but by its input, and what it says the color is. */
+function swatch(color: string) {
+    inspect({ ...PICKED, styles: { color } })
+    const input = screen.getByLabelText<HTMLInputElement>('Text color')
+    const told = [input.style.backgroundColor, input.closest('label')?.title]
+    cleanup()
+    return told
+}
+
 describe('the inspector', () => {
     afterEach(cleanup)
 
@@ -75,6 +84,12 @@ describe('the inspector', () => {
 
         const on = screen.getAllByRole('button', { pressed: true }).map((one) => one.textContent)
         expect(on).toEqual(['Bold', 'Left'])
+    })
+
+    it('draws a color six digits cannot say as it is, and says it, where one they can say needs neither', () => {
+        expect(swatch('crimson')).toEqual(['crimson', 'crimson'])
+        expect(swatch(NAVY)).toEqual(['', NAVY])
+        expect(swatch('transparent')).toEqual(['', 'none'])
     })
 
     it('does nothing for what cannot be done, and keeps the focus on it', () => {

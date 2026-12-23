@@ -46,6 +46,8 @@ export interface EditTrayProps {
 
 /** The most characters of a passage that is shown whole: past it, four lines and "Show all". */
 const LONG = 160
+/** The most characters of the element's own words sure to fit their one line in the margin: past it, "Show all". */
+const LINE = 40
 
 /**
  * The reader's changes to the page, not yet sent: each as a comparison notes one, with "Put back", then undo, a note,
@@ -114,18 +116,18 @@ export function EditTray(props: EditTrayProps) {
 function ChangeRow(props: { change: Change; missed: boolean; busy: boolean; onPutBack: () => void }) {
     const { change, missed, busy, onPutBack } = props
     const [whole, setWhole] = useState(false)
-    const { label, words, parts } = lineOf(change.op)
-    const long = parts.some(({ was, now }) => was.length > LONG || now.length > LONG)
+    const { label, words, parts, said } = lineOf(change.op)
+    const long = words.length > LINE || parts.some(({ was, now }) => was.length > LONG || now.length > LONG)
     return (
         <li className="edit" data-op={change.op.op}>
             <div className="edit-head">
                 <span className="change-kind">{label}</span>
-                <EditButton row off={busy} label={`Put back: ${label}${words ? `, ${words}` : ''}`} onClick={onPutBack}>
+                <EditButton row off={busy} label={`Put back: ${said}`} onClick={onPutBack}>
                     Put back
                 </EditButton>
             </div>
             {words ? (
-                <span className="edit-words" title={words}>
+                <span className="edit-words" data-whole={whole ? '' : undefined}>
                     {words}
                 </span>
             ) : null}

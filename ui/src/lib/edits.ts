@@ -4,6 +4,8 @@
 //
 // What the bridge reports is the page's to say, not the reader's (D008): an op here has been read through `opOf`, and
 // is only ever drawn as text. What session storage gives back is read the same way, since anything may have written it.
+// Not all of an op is drawn: the id and classes its element is named by, and the words either side of a passage, are
+// sent unseen, as those of a comment's passage are, and are the page's word for the agent to read as such.
 
 import { MAX_ID, MAX_OPS, opOf } from '@/bridge/edits'
 import type { Op, StyleOp, Target } from '@/bridge/edits'
@@ -33,7 +35,7 @@ export interface Move {
 export interface Tray {
     /** The changes, in the order first made. */
     changes: readonly Change[]
-    /** What undo takes back, the newest last: one move each, or one for every change discarded together. */
+    /** What undo takes back, the newest last: each the moves of one act, such as all those discarded together. */
     past: readonly (readonly Move[])[]
     /** What redo does again, the next last. */
     future: readonly (readonly Move[])[]
@@ -43,6 +45,16 @@ export interface Tray {
     typing: number | null
     /** The ids the bridge could not find on the page. */
     missed: readonly string[]
+    /** What the bridge has reported of an act it has not yet told the whole of: no part of the tray until it has. */
+    held: readonly Told[]
+}
+
+/** One change as the bridge reports it. */
+export interface Told {
+    /** The change. */
+    id: string
+    /** What it became, or null when it was taken back. */
+    op: Op | null
 }
 
 /** What the page sends the bridge so that a change is exactly `op`, null putting its element back. */
@@ -94,7 +106,7 @@ export interface Kept extends Done {
 }
 
 /** A tray with nothing in it. */
-export const EMPTY: Tray = { changes: [], past: [], future: [], order: [], typing: null, missed: [] }
+export const EMPTY: Tray = { changes: [], past: [], future: [], order: [], typing: null, missed: [], held: [] }
 /** How long typing may pause, in milliseconds, before what follows is its own step to undo. */
 export const TYPING_PAUSE = 1000
 /** The most steps undo keeps, so that a page that never stops changing cannot fill the reader's memory. */
@@ -149,34 +161,31 @@ const NAMES: Record<string, string> = {
 /**
  * Take a change the reader made on the page, as the bridge reports it, at a time in milliseconds. Typing on in one
  * element, or dragging through a color picker, adds to the step already begun, until a pause, another change, or
- * `settle`. A tray that is full takes no new change, and has the bridge put the element back.
+ * `settle`. With `more`, the next change reported is of the same act, as when moving one element restates the move of
+ * another: they are held until the last, which `more` is not said of, and are then one step. A tray that is full takes
+ * no new change, nor any of the act that made it, and has the bridge put each back.
  */
-export function record(tray: Tray, id: string, op: Op | null, at: number): Done {
-    const from = opIn(tray, id)
-    if (same(from, op)) {
-        return { tray, send: [], said: '' }
+export function record(tray: Tray, id: string, op: Op | null, at: number, more = false): Done {
+    const reported = [...tray.held, { id, op }]
+    // As many as the changes a tray holds, and the new one: a page that never ends its act cannot fill the memory.
+    if (more && reported.length <= MAX_OPS) {
+        return { tray: { ...tray, held: reported }, send: [], said: '' }
     }
-    if (from === null && tray.changes.length >= MAX_OPS) {
-        return { tray: settle(tray), send: [{ type: 'edit-set', id, op: null }], said: FULL }
+    const whole = tray.held.length > 0 ? { ...tray, held: [] } : tray
+    // The last said of each change is what it is.
+    const moves = [...new Map(reported.map((one) => [one.id, one.op]))]
+        .map(([on, to]): Move => ({ id: on, from: opIn(whole, on), to }))
+        .filter(({ from, to }) => !same(from, to))
+    const [only, ...others] = moves
+    if (only === undefined) {
+        return { tray: whole, send: [], said: '' }
     }
-    const [open] = tray.past.at(-1) ?? []
-    const goesOn =
-        open?.id === id &&
-        tray.typing !== null &&
-        at - tray.typing < TYPING_PAUSE &&
-        (op === null || streams(open.from, op))
-    const now: Move = { id, from: goesOn ? open.from : from, to: op }
-    const before = goesOn ? tray.past.slice(0, -1) : tray.past
-    // Typed back to where the step began: it leaves nothing to undo.
-    const nothing = same(now.from, op)
-    const past = nothing ? before : [...before, [now]].slice(-MOST_STEPS)
-    const typing = !nothing && streams(now.from, op) ? at : null
-    return {
-        tray: { ...moved(tray, [now], past, []), typing },
-        send: [],
-        // Of typing, only that it began: a sentence said again at each key would talk over the reader.
-        said: op?.op === 'text' ? sentence(`${verbOf(op)} ${nameOf(op.target)}`) : sentence(told([now])),
+    const made = moves.filter(({ from }) => from === null).length - moves.filter(({ to }) => to === null).length
+    if (made > 0 && whole.changes.length + made > MAX_OPS) {
+        const back = moves.map(({ id: on, from }) => ({ id: on, from, to: from })).toReversed()
+        return { tray: settle(whole), send: sends(back), said: FULL }
     }
+    return others.length > 0 ? { ...act(whole, moves), send: [] } : stream(whole, only, at)
 }
 
 /** End the step being typed, so that the next key begins another: the reader left the element, or acted elsewhere. */
@@ -324,8 +333,33 @@ function opIn(tray: Tray, id: string): Op | null {
     return tray.changes.find((change) => change.id === id)?.op ?? null
 }
 
-// Both read through `opOf`, which writes an op's fields in one order.
+/** Record one change made by itself, which may go on with the step already begun. */
+function stream(tray: Tray, { id, from, to }: Move, at: number): Done {
+    const [open] = tray.past.at(-1) ?? []
+    const goesOn =
+        open?.id === id &&
+        tray.typing !== null &&
+        at - tray.typing < TYPING_PAUSE &&
+        (same(open.from, to) || streams(open.from, to))
+    const now: Move = { id, from: goesOn ? open.from : from, to }
+    const before = goesOn ? tray.past.slice(0, -1) : tray.past
+    // Back to where the step began: it leaves nothing to undo.
+    const nothing = same(now.from, to)
+    const past = nothing ? before : [...before, [now]].slice(-MOST_STEPS)
+    const flows = goesOn || streams(now.from, to)
+    return {
+        tray: { ...moved(tray, [now], past, []), typing: !nothing && flows ? at : null },
+        send: [],
+        said: sentence(flows && to ? begun(from, to) : told([now])),
+    }
+}
+
+// Both read through `opOf`, which writes an op's fields in one order, but for its styles: those are in the order they
+// were set. What a property was is not asked, since it is the page's and no change of the reader's.
 function same(a: Op | null, b: Op | null): boolean {
+    if (a?.op === 'style' && b?.op === 'style') {
+        return JSON.stringify(a.target) === JSON.stringify(b.target) && differing(a.set, b.set).length === 0
+    }
     return a === b || JSON.stringify(a) === JSON.stringify(b)
 }
 
@@ -373,7 +407,7 @@ function moved(tray: Tray, moves: readonly Move[], past: Tray['past'], future: T
         return op ? [{ id, op }] : []
     })
     const lost = tray.missed.filter((id) => !moves.some((move) => move.id === id))
-    return { changes, past, future, order, typing: null, missed: lost }
+    return { changes, past, future, order, typing: null, missed: lost, held: tray.held }
 }
 
 function verbOf(op: Op): string {
@@ -412,13 +446,23 @@ function partsOf(from: StyleOp | null, to: StyleOp): Part[] {
     }))
 }
 
+/**
+ * Say what is being typed in, or which color is being dragged through, but not to what: a sentence said again at each
+ * key would talk over the reader, and one that has not changed is not said again.
+ */
+function begun(from: Op | null, to: Op): string {
+    const did = `${verbOf(to)} ${nameOf(to.target)}`
+    const changing = differing(setBy(from), setBy(to)).map((property) => propertyWord(property).toLowerCase())
+    return changing.length > 0 ? `${quoted(did, wordsOf(to.target))}: ${changing.join(', ')}` : did
+}
+
 /** Say a step, to follow "Undid:", or as a sentence of its own. */
 function told(moves: readonly Move[]): string {
-    const [first] = moves
-    if (first === undefined || moves.length > 1) {
-        return `discarded ${count(moves.length, 'change')}`
+    if (moves.length > 1 && moves.every(({ to }) => to === null)) {
+        return `put back ${count(moves.length, 'change')}`
     }
-    const { from, to } = first
+    // Of an act that restated other changes, what the reader did: the bridge reports it last.
+    const { from, to } = moves.at(-1) ?? { from: null, to: null }
     if (to === null) {
         return from ? `put back ${quoted(nameOf(from.target), wordsOf(from.target))}` : ''
     }
