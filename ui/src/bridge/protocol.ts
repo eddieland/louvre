@@ -279,10 +279,10 @@ export interface Answer {
 }
 
 /** The keys the page acts on, sent on while the frame has the focus. */
-export type Key = 'j' | 'k' | 'c' | 'Escape'
+export type Key = 'j' | 'k' | 'c' | 'e' | 'Escape'
 
 /** The keys the bridge sends on. */
-export const KEYS: readonly Key[] = ['j', 'k', 'c', 'Escape']
+export const KEYS: readonly Key[] = ['j', 'k', 'c', 'e', 'Escape']
 
 /** Read a message as one from the bridge, or null when it is not one. */
 export function fromBridge(data: unknown): FromBridge | null {

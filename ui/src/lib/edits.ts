@@ -47,6 +47,8 @@ export interface Tray {
     missed: readonly string[]
     /** What the bridge has reported of an act it has not yet told the whole of: no part of the tray until it has. */
     held: readonly Told[]
+    /** The ops made on an earlier version of the page, whose elements the bridge finds by their words alone. */
+    older: readonly Op[]
 }
 
 /** One change as the bridge reports it. */
@@ -65,6 +67,8 @@ export interface EditSet {
     id: string
     /** Its state. */
     op: Op | null
+    /** Whether it was made on an earlier version than the one shown. */
+    later?: true
 }
 
 /** What came of doing something to a tray. */
@@ -106,7 +110,16 @@ export interface Kept extends Done {
 }
 
 /** A tray with nothing in it. */
-export const EMPTY: Tray = { changes: [], past: [], future: [], order: [], typing: null, missed: [], held: [] }
+export const EMPTY: Tray = {
+    changes: [],
+    past: [],
+    future: [],
+    order: [],
+    typing: null,
+    missed: [],
+    held: [],
+    older: [],
+}
 /** How long typing may pause, in milliseconds, before what follows is its own step to undo. */
 export const TYPING_PAUSE = 1000
 /** The most steps undo keeps, so that a page that never stops changing cannot fill the reader's memory. */
@@ -183,7 +196,7 @@ export function record(tray: Tray, id: string, op: Op | null, at: number, more =
     const made = moves.filter(({ from }) => from === null).length - moves.filter(({ to }) => to === null).length
     if (made > 0 && whole.changes.length + made > MAX_OPS) {
         const back = moves.map(({ id: on, from }) => ({ id: on, from, to: from })).toReversed()
-        return { tray: settle(whole), send: sends(back), said: FULL }
+        return { tray: settle(whole), send: sends(back, tray), said: FULL }
     }
     return others.length > 0 ? { ...act(whole, moves), send: [] } : stream(whole, only, at)
 }
@@ -203,7 +216,7 @@ export function undo(tray: Tray): Done {
     const back = step.map(({ id, from, to }) => ({ id, from: to, to: from })).toReversed()
     return {
         tray: moved(tray, back, tray.past.slice(0, -1), [...tray.future, step]),
-        send: sends(back),
+        send: sends(back, tray),
         said: `Undid: ${told(step)}.`,
     }
 }
@@ -216,7 +229,7 @@ export function redo(tray: Tray): Done {
     }
     return {
         tray: moved(tray, step, [...tray.past, step], tray.future.slice(0, -1)),
-        send: sends(step),
+        send: sends(step, tray),
         said: `Did again: ${told(step)}.`,
     }
 }
@@ -241,7 +254,33 @@ export function missed(tray: Tray, id: string): Tray {
 
 /** What to send the bridge to show every change on a page as published: after a reload, or on another version. */
 export function replay(tray: Tray): EditSet[] {
-    return tray.changes.map(({ id, op }) => ({ type: 'edit-set', id, op }))
+    return sends(
+        tray.changes.map(({ id, op }) => ({ id, from: null, to: op })),
+        tray,
+    )
+}
+
+/**
+ * Take the changes made on one version to a later one, after any already made there. What undo held was the earlier
+ * version's page, so it is not taken.
+ */
+export function carry(tray: Tray, onto: Tray = EMPTY): Tray {
+    const there = new Set(onto.changes.map(({ id }) => id))
+    const taken = tray.changes.filter(({ id }) => !there.has(id)).slice(0, MAX_OPS - onto.changes.length)
+    const changes = [...onto.changes, ...taken]
+    return {
+        ...EMPTY,
+        changes,
+        order: changes.map(({ id }) => id),
+        older: [...onto.older, ...taken.map(({ op }) => op)],
+    }
+}
+
+/** What is left once these changes were sent: those made, or made again, since, and nothing of what was sent to undo. */
+export function sent(tray: Tray, changes: readonly Change[]): Tray {
+    const gone = new Set(changes.map(({ op }) => op))
+    const left = tray.changes.filter(({ op }) => !gone.has(op))
+    return { ...EMPTY, changes: left, order: left.map(({ id }) => id), older: tray.older, held: tray.held }
 }
 
 /** The restyling of an element in the tray, which the inspector's "Reset" puts back, or null. */
@@ -300,7 +339,7 @@ export function save(storage: Pick<Storage, 'setItem' | 'removeItem'>, key: stri
         if (tray.changes.length === 0 && !note) {
             storage.removeItem(key)
         } else {
-            storage.setItem(key, JSON.stringify({ changes: tray.changes, note }))
+            storage.setItem(key, JSON.stringify({ changes: tray.changes.map((one) => laterOf(one, tray)), note }))
         }
     } catch {
         // The tray is still in the page: only a reload would lose it.
@@ -312,15 +351,19 @@ export function restore(storage: Pick<Storage, 'getItem'>, key: string): Kept {
     const read = parsed(storage, key)
     const kept = typeof read === 'object' && read !== null ? (read as Record<string, unknown>) : {}
     const changes: Change[] = []
+    const older: Op[] = []
     for (const one of Array.isArray(kept['changes']) ? (kept['changes'] as unknown[]) : []) {
-        const { id, op } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
+        const { id, op, later } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
         const change = opOf(op)
         const named = typeof id === 'string' && id !== '' && id.length <= MAX_ID
         if (named && change && changes.length < MAX_OPS && !changes.some((known) => known.id === id)) {
             changes.push({ id, op: change })
+            if (later === true) {
+                older.push(change)
+            }
         }
     }
-    const tray = { ...EMPTY, changes, order: changes.map(({ id }) => id) }
+    const tray = { ...EMPTY, changes, order: changes.map(({ id }) => id), older }
     return {
         tray,
         send: replay(tray),
@@ -381,13 +424,18 @@ function setBy(op: Op | null): Styles {
 function act(tray: Tray, moves: readonly Move[]): Done {
     return {
         tray: moved(tray, moves, [...tray.past, moves].slice(-MOST_STEPS), []),
-        send: sends(moves),
+        send: sends(moves, tray),
         said: sentence(told(moves)),
     }
 }
 
-function sends(moves: readonly Move[]): EditSet[] {
-    return moves.map(({ id, to }) => ({ type: 'edit-set', id, op: to }))
+function sends(moves: readonly Move[], tray: Tray): EditSet[] {
+    return moves.map(({ id, to }) => ({ type: 'edit-set', ...laterOf({ id, op: to }, tray) }))
+}
+
+/** A change, marked when it was made on an earlier version of the page. */
+function laterOf<T extends { op: Op | null }>(change: T, { older }: Tray): T & { later?: true } {
+    return change.op && older.includes(change.op) ? { ...change, later: true } : change
 }
 
 /** The tray with its changes moved and its undo and redo as given: the one place a tray is made from another. */
@@ -407,7 +455,7 @@ function moved(tray: Tray, moves: readonly Move[], past: Tray['past'], future: T
         return op ? [{ id, op }] : []
     })
     const lost = tray.missed.filter((id) => !moves.some((move) => move.id === id))
-    return { changes, past, future, order, typing: null, missed: lost, held: tray.held }
+    return { ...tray, changes, past, future, order, typing: null, missed: lost }
 }
 
 function verbOf(op: Op): string {

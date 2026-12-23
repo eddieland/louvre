@@ -4,6 +4,7 @@
 
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 
+import type { Op } from '@/bridge/edits'
 import type { Geometry, MapPlace } from '@/bridge/protocol'
 import type { Anchor } from '@/bridge/text'
 
@@ -879,6 +880,16 @@ export function useThreadWrites(artifactId: string) {
             onSettled: settle,
         }),
     }
+}
+
+/** Send the changes a reader made to a version's page, with their note, to its agent, and read the threads again. */
+export function useSendEdits(artifactId: string) {
+    const client = useQueryClient()
+    return useMutation({
+        mutationFn: (given: { version: number; note: string; ops: readonly Op[] }) =>
+            request<{ thread: Thread }>('POST', `/api/artifacts/${encodeURIComponent(artifactId)}/edits`, given),
+        onSettled: () => client.invalidateQueries({ queryKey: ['threads', artifactId] }),
+    })
 }
 
 /** Sign in by name, where the deployment allows it, or sign out; either reads the session again. */

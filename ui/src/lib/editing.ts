@@ -1,0 +1,407 @@
+// Edit mode on an artifact's page (REQUIREMENTS U22, ui/DESIGN.md "Editing"): the reader's changes, made in the frame or
+// from the margin, kept in a tray for the version they are on, and sent to the page's agent. What the frame says of
+// them is the page's to say (D008): it is taken only while the reader has edit mode on, and only ever goes in the tray.
+
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import type { RefObject } from 'react'
+
+import type { Action, EditColors, Picked } from '@/bridge/edits'
+import { CHANNEL } from '@/bridge/protocol'
+import type { FromBridge, ToBridge } from '@/bridge/protocol'
+import type { EditInspectorProps } from '@/components/edit-inspector'
+import type { EditTrayProps, Sending } from '@/components/edit-tray'
+import { ApiError, useSendEdits } from '@/lib/api'
+import type { Present, Thread } from '@/lib/api'
+import {
+    carry,
+    discard,
+    EMPTY,
+    missed,
+    putBack,
+    record,
+    redo,
+    replay,
+    restyling,
+    sent as sentFrom,
+    settle,
+    undo,
+} from '@/lib/edits'
+import type { Change, Done, EditSet, Tray } from '@/lib/edits'
+import { count } from '@/lib/format'
+import { heldBy } from '@/lib/held'
+import type { Held } from '@/lib/held'
+import type { Theme } from '@/lib/theme'
+import { TAB, traysOf } from '@/lib/trays'
+import type { Trays } from '@/lib/trays'
+
+/** How long Send waits for the frame's last word on what was being typed, in milliseconds: it answers in a few. */
+const LAST_WORD = 300
+/** How near the window's edge, or the sheet's, a selected element may be, in pixels. */
+const EDGE = 16
+
+/** What the frame says that edit mode takes: what the reader did in it, and that it is ready to be told of edits. */
+export type OfEdits = Extract<FromBridge, { type: 'ready' | 'edit-op' | 'edit-selected' | 'edit-missed' | 'edit-key' }>
+
+/** What edit mode needs of the artifact's page. */
+export interface EditingGiven {
+    /** The artifact. */
+    artifactId: string
+    /** Its trays, from `useTrays`. */
+    trays: Trays
+    /** The version shown. */
+    version: number
+    /** Whether this page may be edited: a signed-in reader's, on a page that is not a map, and not being compared. */
+    editable: boolean
+    /** The artifact's frame. */
+    frameRef: RefObject<HTMLIFrameElement | null>
+    /** The margin, or the sheet, which holds the tray. */
+    railRef: RefObject<HTMLElement | null>
+    /** The button that turns edit mode on and off. */
+    toggleRef: RefObject<HTMLButtonElement | null>
+    /** Whether the margin is a sheet over the page. */
+    narrow: boolean
+    /** The theme the outlines are drawn in. */
+    theme: Theme
+}
+
+/** What the margin shows of edit mode. */
+export type PanelProps = EditInspectorProps & Omit<EditTrayProps, 'waiting'>
+
+/** Edit mode, and the reader's changes to the version shown. */
+export interface Editing {
+    /** Whether edit mode is on. */
+    on: boolean
+    /** How many changes wait unsent. */
+    unsent: number
+    /** The thread that carries the changes last sent on this visit, or null. */
+    sent: Sent | null
+    /** Whether the page shows changes of the reader's that its version does not have, sent or not. */
+    changed: boolean
+    /** Turn it on, the focus going to the page, or off, the focus going back to the button that turns it on. */
+    toggle: () => void
+    /** Take what the frame said of edits, or that it is ready. */
+    hear: (message: OfEdits) => void
+    /** Take a key pressed in Louvre's page; whether edit mode has it, so nothing else does. */
+    key: (event: KeyboardEvent) => boolean
+    /** Take the unsent changes to a later version, which the page is then to show. */
+    take: (to: number) => void
+    /** What the margin shows of it. */
+    panel: PanelProps
+}
+
+/** The changes last sent. */
+export interface Sent {
+    /** The version they were made on. */
+    version: number
+    /** The thread that carries them. */
+    threadId: string
+    /** How many they were. */
+    changes: number
+    /** Every change sent on that version, as last sent: still on its page, until the agent's version replaces it. */
+    applied: readonly Change[]
+}
+
+/** An artifact's trays, one for each version, kept while its page is open and through a reload. */
+export function useTrays(artifactId: string): Trays {
+    const [trays] = useState(() => traysOf(artifactId, TAB))
+    return trays
+}
+
+/**
+ * The version to show: the one chosen, else the latest, but for a reader with changes not sent on the version they
+ * have open, whom a newer one does not move until the page has asked for theirs by its number.
+ */
+export function useStaying(trays: Trays, latest: number, chosen: number | undefined): number {
+    const [known, setKnown] = useState(latest)
+    const unsent = useUnsent(trays, known).tray.changes.length > 0
+    if (known !== latest && (chosen !== undefined || !unsent)) {
+        setKnown(latest)
+    }
+    return Math.min(chosen ?? (unsent ? known : latest), latest)
+}
+
+/** Edit mode on the version shown: what the frame says of edits goes to its tray, and what the tray does, to it. */
+export function useEditing(given: EditingGiven): Editing {
+    const { artifactId, trays, version, editable, frameRef, railRef, toggleRef, narrow, theme } = given
+    const { tray, note } = useUnsent(trays, version)
+    // The version edit mode was turned on for: another version is another page, which the reader turns it on for.
+    const [at, setAt] = useState<number | null>(null)
+    const on = editable && at === version
+    if (at !== null && at <= version && !on) {
+        setAt(null)
+    }
+    const [picked, setPicked] = useState<Picked | null>(null)
+    const [said, setSaid] = useState('')
+    const [sending, setSending] = useState<{ version: number; now: Sending }>({ version, now: { state: 'idle' } })
+    const [sent, setSent] = useState<Sent | null>(null)
+    const [reveals, setReveals] = useState(0)
+    const post = useSendEdits(artifactId)
+    // What Send waits for: the frame saying nothing is selected, which it says after its last word on what was typed.
+    const quiet = useRef<(() => void) | null>(null)
+    // Whether a change moved what is selected, so that it is brought into view where it is now.
+    const moving = useRef(false)
+
+    const tell = (message: ToBridge) => frameRef.current?.contentWindow?.postMessage(message, '*')
+    const mode = (now: boolean) => tell({ channel: CHANNEL, type: 'edit', on: now, colors: colorsOf() })
+    const applied = sent?.version === version ? sent.applied : []
+    const forward = (sets: readonly EditSet[]) => {
+        for (const one of sets) {
+            // What was sent stays on the page: a change made to it since is put back to that, not as published.
+            const op = one.op ?? applied.find(({ id }) => id === one.id)?.op ?? null
+            tell({ channel: CHANNEL, ...one, op })
+        }
+    }
+    const does = (done: Done) => {
+        if (done.tray !== trays.get(version).tray) {
+            trays.set(version, { tray: done.tray })
+        }
+        forward(done.send)
+        if (done.said) {
+            setSaid(done.said)
+            setSending({ version, now: { state: 'idle' } })
+        }
+    }
+
+    const hear = (message: OfEdits) => {
+        const { tray: now } = trays.get(version)
+        switch (message.type) {
+            case 'ready': {
+                setPicked(null)
+                forward(applied.map(({ id, op }) => ({ type: 'edit-set', id, op })))
+                forward(replay(now))
+                if (on) {
+                    mode(true)
+                }
+                break
+            }
+            case 'edit-op': {
+                // Only while the reader has edit mode on: at any other time it is the page's own scripts that say it.
+                if (on) {
+                    moving.current = true
+                    does(recorded(now, message))
+                }
+                break
+            }
+            case 'edit-selected': {
+                const next = on ? message.picked : null
+                if (!same(next, picked)) {
+                    trays.set(version, { tray: settle(now) })
+                }
+                if (next && (moving.current || !same(next, picked))) {
+                    setReveals(reveals + 1)
+                }
+                moving.current = false
+                setPicked(next)
+                if (!next) {
+                    quiet.current?.()
+                }
+                break
+            }
+            case 'edit-missed': {
+                trays.set(version, { tray: missed(now, message.id) })
+                break
+            }
+            case 'edit-key': {
+                if (on) {
+                    pressed(message.key)
+                }
+                break
+            }
+            default: {
+                message satisfies never
+            }
+        }
+    }
+
+    const pressed = (key: 'undo' | 'redo' | 'escape') => {
+        const { tray: now } = trays.get(version)
+        if (key !== 'escape') {
+            does(key === 'undo' ? undo(now) : redo(now))
+        } else if (now.changes.length > 0) {
+            // Out of the page to what was changed in it, on the way to sending it.
+            railRef.current?.querySelector<HTMLElement>('.edit-tray')?.focus()
+        } else {
+            toggle()
+        }
+    }
+
+    const toggle = () => {
+        setPicked(null)
+        setSaid('')
+        if (on) {
+            setAt(null)
+            toggleRef.current?.focus()
+        } else if (editable) {
+            setAt(version)
+            frameRef.current?.focus({ preventScroll: true })
+        }
+    }
+
+    const key = (event: KeyboardEvent): boolean => {
+        if (!on) {
+            return false
+        }
+        const target = event.target instanceof Element ? event.target : null
+        const field = target?.closest('textarea, input') ?? null
+        const chord = event.metaKey || event.ctrlKey
+        if (event.key === 'Escape') {
+            if (field) {
+                railRef.current?.querySelector<HTMLElement>('.edit-tray')?.focus()
+            } else {
+                toggle()
+            }
+        } else if (chord && !event.altKey && event.key.toLowerCase() === 'z' && !field) {
+            event.preventDefault()
+            pressed(event.shiftKey ? 'redo' : 'undo')
+        } else if (event.key === 'e' && !chord && !event.altKey && !field && !target?.closest('button, a')) {
+            toggle()
+        }
+        return true
+    }
+
+    const act = (action: Action) => {
+        if (action.kind === 'text') {
+            // The words are typed in the frame, so the keyboard goes there first.
+            frameRef.current?.focus({ preventScroll: true })
+        }
+        tell({ channel: CHANNEL, type: 'edit-do', action })
+    }
+
+    /** End what is being typed, and wait for the frame's last word on it. */
+    const settled = async () => {
+        await new Promise<void>((resolve) => {
+            quiet.current = resolve
+            setTimeout(resolve, picked ? LAST_WORD : 0)
+            mode(false)
+            mode(true)
+        })
+        quiet.current = null
+    }
+
+    const send = async () => {
+        setSending({ version, now: { state: 'sending' } })
+        await settled()
+        const { tray: whole, note: words } = trays.get(version)
+        const { changes } = whole
+        if (changes.length === 0) {
+            setSending({ version, now: { state: 'idle' } })
+            return
+        }
+        try {
+            const made = await post.mutateAsync({ version, note: words.trim(), ops: changes.map(({ op }) => op) })
+            trays.set(version, { tray: sentFrom(trays.get(version).tray, changes), note: '' })
+            const all = new Map([...applied, ...changes].map((change) => [change.id, change]))
+            setSent({ version, threadId: made.thread.id, changes: changes.length, applied: [...all.values()] })
+            setSaid('')
+            setSending({ version, now: { state: 'sent', changes: changes.length } })
+        } catch (error) {
+            setSending({ version, now: { state: 'failed', why: whyOf(error) } })
+        }
+    }
+
+    const take = (to: number) => {
+        const from = trays.get(version)
+        const there = trays.get(to)
+        const notes = [there.note, from.note].filter(Boolean).join('\n')
+        trays.set(to, { tray: carry(from.tray, there.tray), note: notes })
+        trays.set(version, { tray: EMPTY, note: '' })
+        setAt(to)
+        setSaid(`${count(from.tray.changes.length, 'change')} taken to the new version.`)
+    }
+
+    const tellMode = useEffectEvent(() => mode(on))
+    useEffect(() => {
+        tellMode()
+        // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a theme changes the tokens colorsOf reads
+    }, [on, theme])
+
+    // What is selected is never left under the sheet, nor out of the window when a key or a move took it there.
+    const reveal = useEffectEvent(() => {
+        const frame = frameRef.current
+        if (!frame || !picked) {
+            return
+        }
+        const top = frame.getBoundingClientRect().top
+        const least = EDGE
+        const most = innerHeight - (narrow ? (railRef.current?.offsetHeight ?? 0) : 0) - EDGE
+        const by = nearest(top + picked.top, top + picked.bottom, least, most)
+        if (by !== 0) {
+            scrollBy({ top: by })
+        }
+    })
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each says that what is in view may have changed
+    useEffect(() => reveal(), [reveals, on, narrow, tray.changes.length])
+
+    const restyled = picked ? restyling(tray, picked.target) : null
+    return {
+        on,
+        unsent: tray.changes.length,
+        sent,
+        changed: tray.changes.length + applied.length > 0,
+        toggle,
+        hear,
+        key,
+        take,
+        panel: {
+            picked: on ? picked : null,
+            restyled: restyled !== null,
+            tray,
+            note,
+            said,
+            sending: sending.version === version ? sending.now : { state: 'idle' },
+            onAction: act,
+            onReset: () => (restyled ? does(putBack(tray, restyled)) : undefined),
+            onNote: (words) => trays.set(version, { note: words }),
+            onPutBack: (id) => does(putBack(tray, id)),
+            onUndo: () => does(undo(tray)),
+            onRedo: () => does(redo(tray)),
+            onDiscard: () => does(discard(tray)),
+            onSend: () => void send(),
+        },
+    }
+}
+
+/** Where the changes last sent stand, or null when none were on this visit. */
+export function heldOf(sent: Sent | null, threads: readonly Thread[], present: readonly Present[]): Held | null {
+    return sent
+        ? heldBy(
+              threads.find((thread) => thread.id === sent.threadId),
+              present,
+          )
+        : null
+}
+
+function recorded(tray: Tray, { id, op, more }: Extract<OfEdits, { type: 'edit-op' }>): Done {
+    return record(tray, id, op, Date.now(), more)
+}
+
+function useUnsent(trays: Trays, version: number) {
+    return useSyncExternalStore(trays.subscribe, () => trays.get(version))
+}
+
+/** How far to scroll so that what spans `top` to `bottom` is between two edges: the least that shows most of it. */
+function nearest(top: number, bottom: number, least: number, most: number): number {
+    if (top < least && bottom < most) {
+        return Math.max(top - least, bottom - most)
+    }
+    return bottom > most && top > least ? Math.min(bottom - most, top - least) : 0
+}
+
+function same(a: Picked | null, b: Picked | null): boolean {
+    return a?.target.tag === b?.target.tag && a?.target.index === b?.target.index
+}
+
+function whyOf(error: unknown): string {
+    if (error instanceof ApiError) {
+        const said = error.message.charAt(0).toUpperCase() + error.message.slice(1)
+        return said.endsWith('.') ? said : `${said}.`
+    }
+    return 'Louvre did not answer. Try again in a moment.'
+}
+
+/** The tokens the bridge draws its outlines in, read from the page. */
+function colorsOf(): EditColors {
+    const style = getComputedStyle(document.documentElement)
+    const token = (name: string) => style.getPropertyValue(`--${name}`).trim()
+    return { accent: token('accent'), ink: token('ink'), paper: token('paper') }
+}

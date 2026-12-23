@@ -1340,6 +1340,42 @@
             margin-bottom: 0.75rem;
         }
     }
+    /*
+     * The margin while the reader edits: beside whatever they select, however far down the page it is. What was sent
+     * is a line under the tray, and once edit mode is off, one under the toolbar.
+     */
+    body.editing .rail {
+        align-self: stretch;
+    }
+    .edit-panel {
+        position: sticky;
+        top: 1rem;
+        max-height: calc(100dvh - 2rem);
+        overflow-y: auto;
+        padding-right: 0.25rem;
+        scrollbar-width: thin;
+    }
+    .edit-held {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 0.75rem;
+        max-width: 73.75rem;
+        margin: -0.5rem auto 1rem;
+        padding: 0 2rem;
+        font-family: var(--font-ui);
+        font-size: 0.8125rem;
+        color: var(--muted);
+        & .receipt {
+            margin: 0;
+            font-size: inherit;
+        }
+    }
+    .edit-panel .edit-held {
+        margin: 0.5rem 0 0;
+        padding: 0;
+        font-size: 0.75rem;
+    }
 
     .actions {
         display: flex;
@@ -1408,6 +1444,19 @@
         body.sheet-open .rail {
             transform: none;
         }
+        /* While editing, the sheet leaves more than half the screen to the page, and the page room to scroll above it. */
+        body.editing .rail {
+            max-height: 44dvh;
+        }
+        body.editing .stage {
+            padding-bottom: 50dvh;
+        }
+        .edit-panel {
+            position: static;
+            max-height: none;
+            padding: 0;
+            overflow: visible;
+        }
         .rail > .thread,
         .rail > .gone {
             position: static;
@@ -1436,6 +1485,7 @@
         .older,
         .page-errors,
         .presence,
+        .edit-held,
         .compare-bar {
             padding: 0 1rem;
         }
