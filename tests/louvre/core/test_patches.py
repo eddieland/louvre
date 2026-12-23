@@ -3,6 +3,7 @@
 import json
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
@@ -14,7 +15,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from pydantic import TypeAdapter, ValidationError
 
 from louvre.core import accounts, inbox, patches, receipts
-from louvre.core.db import Connection
+from louvre.core.db import Connection, connect
 from louvre.core.edit_sources import MOST_DIFF
 from louvre.core.edits import MAX_NOTE, MOST_OPS, MOST_STYLED, Op, Ops, StyleProperty, TextOp, in_words
 from louvre.core.geodata import GEOJSON
@@ -113,6 +114,24 @@ def test_a_patch_opens_a_thread_whose_comment_says_it_in_words(conn: Connection,
     )
     [kept] = patches.listed(ana(conn), artifact)
     assert (kept["thread_id"], kept["version"], kept["note"], kept["ops"]) == (thread, 1, "Tighter.", GIVEN)
+
+
+def test_one_send_that_comes_many_times_at_once_is_kept_once(
+    conn: Connection,
+    database_url: str,
+    artifact: str,
+) -> None:
+    who = accounts.person_scope(person(conn, "ana", "Ana Lima"))
+
+    def send(_: int) -> str:
+        with connect(database_url) as own:
+            return patches.send(Store(own, who), artifact, 1, "Tighter.", EDITS, key="one-send")
+
+    with ThreadPoolExecutor(6) as pool:
+        threads = set(pool.map(send, range(6)))
+
+    assert len(threads) == 1
+    assert [p["thread_id"] for p in patches.listed(ana(conn), artifact)] == list(threads)
 
 
 def test_a_waiting_agent_gets_the_patch_with_each_op_s_place_and_a_diff_that_applies(

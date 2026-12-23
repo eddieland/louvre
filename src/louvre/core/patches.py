@@ -39,8 +39,19 @@ _OPS: Final = TypeAdapter[Sequence[Op]](Ops)
 _log = logging.getLogger(__name__)
 
 
-def send(store: Store, artifact_id: str, version: int, note: str, ops: Sequence[Op]) -> str:
+def send(
+    store: Store,
+    artifact_id: str,
+    version: int,
+    note: str,
+    ops: Sequence[Op],
+    *,
+    key: str | None = None,
+) -> str:
     """Send a person's changes to a version of an artifact to its agent, in a new thread on the whole artifact.
+
+    A page that never heard whether its patch arrived sends it again under the same `key`, the page's name for that one
+    send: a patch the same person sent on the artifact under it is given as it is, and nothing is kept.
 
     Returns:
         The thread's id.
@@ -52,18 +63,22 @@ def send(store: Store, artifact_id: str, version: int, note: str, ops: Sequence[
     if store.scope.via != Via.WEB or store.scope.account_id is None:
         raise Refused(Code.READ_ONLY, "only a person edits a page, on the web")
     bounded("note", note, MAX_NOTE)
+    send_key = None if key is None else f"{store.scope.account_id}/{artifact_id}/{key}"
     with store.writing():
         store.artifact_row(artifact_id)
+        if send_key is not None and (kept := _kept(store, send_key)) is not None:
+            return kept
         if _content(store, artifact_id, version)[0] == geodata.GEOJSON:
             raise Refused(Code.INVALID, "a map takes no edits: comment on a place on it instead")
         opened = store.comment(artifact_id, None, in_words(note, ops), version=version)
         store.connection.execute(
-            "INSERT INTO patches (thread_id, comment_id, note, ops) VALUES (%s, %s, %s, %s)",
+            "INSERT INTO patches (thread_id, comment_id, note, ops, send_key) VALUES (%s, %s, %s, %s, %s)",
             (
                 opened["thread_id"],
                 opened["comment_id"],
                 note.strip(),
                 json.dumps([op.model_dump(mode="json") for op in ops]),
+                send_key,
             ),
         )
     return str(opened["thread_id"])
@@ -141,6 +156,17 @@ def carried(store: Store, thread_ids: Collection[str]) -> list[dict[str, object]
             {"threads": sorted(thread_ids)} | store.reach(),
         ).fetchall()
     return _within(store, rows)
+
+
+def _kept(store: Store, send_key: str) -> str | None:
+    """Find the patch kept under a send's key, having waited for the same send where it is being kept now.
+
+    Returns:
+        Its thread's id, or None for no such patch.
+    """
+    store.connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (send_key,))
+    row = store.connection.execute("SELECT thread_id FROM patches WHERE send_key = %s", (send_key,)).fetchone()
+    return None if row is None else str(row["thread_id"])
 
 
 #: A patch, with its thread's version and its comment's author and time.
