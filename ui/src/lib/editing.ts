@@ -387,7 +387,8 @@ export function useEditing(given: EditingGiven): Editing {
         setSending({ version, now: { state: 'sending' } })
         await settled()
         if (!unchanged(trays.get(version).tray, changes)) {
-            const why = 'the page changed them as you sent them. Look them over, then send them.'
+            // The page's own doing, or the reader's last words, told only now, which look the same from here.
+            const why = 'your changes were still arriving. Look them over, then send them.'
             setSending({ version, now: { state: 'failed', why } })
             return
         }

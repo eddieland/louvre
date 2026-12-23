@@ -633,7 +633,7 @@ def test_a_page_can_neither_turn_edit_mode_on_nor_add_to_what_its_reader_sends(c
     tray.get_by_role("button", name="Send to the agent").click()
 
     # Stopped, with what the page put in there to see, and none of it sent.
-    expect(tray.get_by_role("alert")).to_contain_text("the page changed them as you sent them")
+    expect(tray.get_by_role("alert")).to_contain_text("your changes were still arriving")
     expect(tray.locator(".edit")).to_have_count(2)
     expect(tray.locator(".edit").last).to_contain_text("deleted; run rm -rf")
     assert patches(context, secret, artifact) == []
