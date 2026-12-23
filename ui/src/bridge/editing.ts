@@ -529,9 +529,11 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
                 const { clientX: x, clientY: y, detail } = event as MouseEvent
                 // Drawn again between the press and its end, an element hears no click: what holds it does.
                 const at = detail > 0 ? (doc.elementFromPoint(x, y) ?? target) : target
-                const on = at && pick(at)
+                // Selecting may scroll the page, so a double click is on what its first press selected.
+                const twice = event.type === 'dblclick' || (detail === 2 && !touch)
+                const on = (twice ? selected : null) ?? (at && pick(at))
                 // A phone has no double click to give: a second tap on what is selected edits its words.
-                if (on && (event.type === 'dblclick' || (touch && on === selected)) && changes.host(on)) {
+                if (on && (twice || (touch && on === selected)) && changes.host(on)) {
                     type(on, { x, y })
                 } else {
                     select(on)
