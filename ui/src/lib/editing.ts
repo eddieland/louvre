@@ -16,6 +16,7 @@ import {
     carry,
     discard,
     EMPTY,
+    MAX_NOTE,
     missed,
     putBack,
     record,
@@ -32,7 +33,7 @@ import { heldBy } from '@/lib/held'
 import type { Held } from '@/lib/held'
 import type { Theme } from '@/lib/theme'
 import { TAB, traysOf } from '@/lib/trays'
-import type { Trays } from '@/lib/trays'
+import type { Trays, Unsent } from '@/lib/trays'
 
 /** How long Send waits for the frame's last word on what was being typed, in milliseconds: it answers in a few. */
 const LAST_WORD = 300
@@ -83,8 +84,8 @@ export interface Editing {
     hear: (message: OfEdits) => void
     /** Take a key pressed in Louvre's page; whether edit mode has it, so nothing else does. */
     key: (event: KeyboardEvent) => boolean
-    /** Take the unsent changes to a later version, which the page is then to show. */
-    take: (to: number) => void
+    /** Take the unsent changes on one version to a later one, which the page shows, or is then to show. */
+    take: (from: number, to: number) => void
     /** Go to the changes in the margin, or in the sheet, where what is selected may be above them. */
     toTray: () => void
     /** What the margin shows of it. */
@@ -103,9 +104,9 @@ export interface Sent {
     applied: readonly Change[]
 }
 
-/** An artifact's trays, one for each version, kept while its page is open and through a reload. */
-export function useTrays(artifactId: string): Trays {
-    const [trays] = useState(() => traysOf(artifactId, TAB))
+/** A reader's trays of an artifact, one for each version, kept while its page is open and through a reload. */
+export function useTrays(artifactId: string, readerId: string): Trays {
+    const [trays] = useState(() => traysOf(`${readerId}/${artifactId}`, TAB))
     return trays
 }
 
@@ -120,6 +121,24 @@ export function useStaying(trays: Trays, latest: number, chosen: number | undefi
         setKnown(latest)
     }
     return Math.min(chosen ?? (unsent ? known : latest), latest)
+}
+
+/** What is unsent on a version, kept current. */
+export function useUnsent(trays: Trays, version: number): Unsent {
+    return useSyncExternalStore(trays.subscribe, () => trays.get(version))
+}
+
+/** The version before the latest that has changes not sent: the one shown, else the newest such, or null for none. */
+export function useStranded(trays: Trays, version: number, latest: number): number | null {
+    return useSyncExternalStore(trays.subscribe, () => {
+        const has = (n: number) => n < latest && trays.get(n).tray.changes.length > 0
+        for (let n = latest - 1; n > 0 && !has(version); n -= 1) {
+            if (has(n)) {
+                return n
+            }
+        }
+        return has(version) ? version : null
+    })
 }
 
 /** Edit mode on the version shown: what the frame says of edits goes to its tray, and what the tray does, to it. */
@@ -173,6 +192,12 @@ export function useEditing(given: EditingGiven): Editing {
                 forward(replay(now))
                 if (on) {
                     mode(true)
+                    // Turned on before the page was there, whose keys went to nothing: it is given the focus anew.
+                    const frame = frameRef.current
+                    if (frame && document.activeElement === frame) {
+                        frame.blur()
+                        frame.focus({ preventScroll: true })
+                    }
                 }
                 break
             }
@@ -303,14 +328,17 @@ export function useEditing(given: EditingGiven): Editing {
         }
     }
 
-    const take = (to: number) => {
-        const from = trays.get(version)
-        const there = trays.get(to)
-        const notes = [there.note, from.note].filter(Boolean).join('\n')
-        trays.set(to, { tray: carry(from.tray, there.tray), note: notes })
-        trays.set(version, { tray: EMPTY, note: '' })
+    const take = (from: number, to: number) => {
+        const [taken, there] = [trays.get(from), trays.get(to)]
+        const notes = [there.note, taken.note].filter(Boolean).join('\n')
+        const both = carry(taken.tray, there.tray)
+        trays.set(to, { tray: both, note: notes.slice(0, MAX_NOTE) })
+        trays.set(from, { tray: EMPTY, note: '' })
         setAt(to)
-        setSaid(`${count(from.tray.changes.length, 'change')} taken to the new version.`)
+        setSaid(`${count(taken.tray.changes.length, 'change')} taken to the new version.`)
+        if (to === version) {
+            forward(replay(both))
+        }
     }
 
     const tellMode = useEffectEvent(() => mode(on))
@@ -374,10 +402,6 @@ export function heldOf(sent: Sent | null, threads: readonly Thread[], present: r
 
 function recorded(tray: Tray, { id, op, more }: Extract<OfEdits, { type: 'edit-op' }>): Done {
     return record(tray, id, op, Date.now(), more)
-}
-
-function useUnsent(trays: Trays, version: number) {
-    return useSyncExternalStore(trays.subscribe, () => trays.get(version))
 }
 
 /** How far to scroll so that what spans `top` to `bottom` is between two edges: the least that shows most of it. */

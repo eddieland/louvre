@@ -60,7 +60,11 @@ describe('heldBy', () => {
         const answered = heldBy(thread(null, { comments }), [], NOW)
         const over = heldBy(thread(null, { comments, state: 'resolved' }), [], NOW)
 
-        expect([answered.done, reached(answered)]).toEqual([false, ['Seen', 'Working']])
+        expect([answered.done, reached(answered), answered.said]).toEqual([
+            false,
+            ['Seen', 'Working'],
+            'worker answered.',
+        ])
         expect([over.done, reached(over), over.said]).toEqual([
             true,
             ['Seen', 'Working', 'Done'],

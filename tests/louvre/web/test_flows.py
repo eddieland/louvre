@@ -488,6 +488,10 @@ def test_changes_not_sent_stay_with_their_version_and_are_taken_to_the_next(cont
     expect(tray.locator(".edit")).to_have_count(2)
     page.reload()
     expect(frame.get_by_text("Ask the storage team")).to_be_hidden()
+    # On the new version, by its pill, they are still offered.
+    page.get_by_role("link", name="Version 2").click()
+    expect(page.locator(".older")).to_contain_text("2 changes of yours, not sent, are on version I.")
+    expect(frame.get_by_text("Ask the storage team")).to_be_visible()
     page.get_by_role("button", name="Take them to version II").click()
 
     expect(page.locator(".toolbar .pill[data-current]")).to_have_text("II")
@@ -497,6 +501,34 @@ def test_changes_not_sent_stay_with_their_version_and_are_taken_to_the_next(cont
     expect(tray.locator(".edit").filter(has=page.locator(".edit-missed"))).to_contain_text("This plan replaces")
     tray.get_by_role("button", name="Discard all").click()
     expect(frame.get_by_text("Ask the storage team")).to_be_visible()
+
+
+def test_changes_sent_from_the_version_they_were_made_on_are_followed_by_the_agents(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    frame, tray = page.frame_locator("iframe.exhibit"), page.locator(".edit-tray")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    frame.get_by_text("This plan replaces").click()
+    page.get_by_role("button", name="Hide", exact=True).click()
+    expect(tray.locator(".edit")).to_have_count(1)
+    plan(context, secret, PLAN.replace("Shard the lock.", "Shard it."), artifact_id=artifact)
+    expect(page.locator(".toast")).to_contain_text("Version II is here.", timeout=20_000)
+
+    # Sent as they are, on version I, and lost to nothing when Louvre refuses them first.
+    page.route("**/edits", lambda route: route.fulfill(status=503, json={"code": "down", "message": "try again"}))
+    tray.get_by_role("button", name="Send to the agent").click()
+    expect(tray.get_by_role("alert")).to_contain_text("Not sent: Try again. Your changes are still here.")
+    page.unroute("**/edits")
+    tray.get_by_role("button", name="Send to the agent").click()
+    expect(page.locator(".edit-held")).to_contain_text("Your 1 change")
+    [patch] = json.loads(call(context, secret, "edits_read", artifact_id=artifact))["edits"]
+    assert patch["version"] == 1
+
+    plan(context, secret, PLAN.replace("<p>This plan replaces the one from March.</p>\n", ""), artifact_id=artifact)
+    expect(page.locator(".toolbar .pill[data-current]")).to_have_text("III", timeout=20_000)
+    expect(page.locator(".compare-bar .pill[data-current]")).to_have_text("I")
 
 
 def plan(context: BrowserContext, secret: str, content: str = PLAN, **arguments: object) -> str:

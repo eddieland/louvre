@@ -20,8 +20,10 @@ export function heldBy(thread: Thread | undefined, present: readonly Present[], 
     const receipt = receiptOf(thread)
     const done = receipt.done_at !== null
     const waiting = present.filter((p) => p.activity === 'waiting').map((p) => p.author.display_name)
-    const has = answering(thread)?.author.display_name ?? atWork(present) ?? 'An agent'
-    return { steps: steps(receipt, now), said: sentence(receipt, has, waiting), done }
+    const answered = answering(thread)?.author.display_name
+    const has = answered ?? atWork(present) ?? 'An agent'
+    const said = answered !== undefined && !done ? `${answered} answered.` : sentence(receipt, has, waiting)
+    return { steps: steps(receipt, now), said, done }
 }
 
 function sentence(receipt: Receipt, has: string, waiting: readonly string[]): string {

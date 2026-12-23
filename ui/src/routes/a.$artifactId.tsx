@@ -37,7 +37,7 @@ import type { Account, Decision, Detail, RecordedError, Thread, ThreadPlace } fr
 import { changeMarks, featureMarks, featureNotes, notesOf, SUMMARY, tally } from '@/lib/changes'
 import { answerBody } from '@/lib/answers'
 import { passageId, rank } from '@/lib/decisions'
-import { heldOf, useEditing, useStaying, useTrays } from '@/lib/editing'
+import { heldOf, useEditing, useStaying, useStranded, useTrays, useUnsent } from '@/lib/editing'
 import { follow, REVISING_POLL, revising } from '@/lib/follow'
 import { ago, count, provenancePair, roman, whereSaid } from '@/lib/format'
 import { clearSelection, showPlace } from '@/lib/frame'
@@ -148,7 +148,13 @@ function ArtifactPage() {
     if (!detail.data || !session.data) {
         return <Header />
     }
-    return <Exhibit key={artifactId} detail={detail.data} account={session.data.account} />
+    return (
+        <Exhibit
+            key={`${artifactId} ${session.data.account?.id ?? ''}`}
+            detail={detail.data}
+            account={session.data.account}
+        />
+    )
 }
 
 function Exhibit({ detail, account }: { detail: Detail; account: Account | null }) {
@@ -156,7 +162,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const search = Route.useSearch()
     const navigate = useNavigate()
     const demo = useQuery(sessionQuery).data?.demo ?? false
-    const trays = useTrays(artifact.id)
+    const trays = useTrays(artifact.id, account?.id ?? '')
     const version = useStaying(trays, artifact.latest_version, search.v)
     const latest = version === artifact.latest_version
     const shown = versions.find((v) => v.n === version)
@@ -222,14 +228,18 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const writable = signedIn && latest
     const isMap = shown?.content_type === 'application/geo+json'
     // The reader edits the latest version, or one they have changes on, not yet sent (ui/DESIGN.md, "Editing").
+    // The version, before the latest, that the reader left changes on: the one shown, else the newest such.
+    const stranded = useStranded(trays, version, artifact.latest_version)
+    const left = useUnsent(trays, stranded ?? version).tray.changes.length
     // The version whose page the map kit draws, as its bridge says: a map on an HTML page takes no edits either.
     const [mapped, setMapped] = useState<number | null>(null)
+    const { tray: kept } = useUnsent(trays, version)
     const editable =
         signedIn &&
         !isMap &&
         mapped !== version &&
         comparing === null &&
-        (latest || trays.get(version).tray.changes.length > 0)
+        (latest || kept.changes.length + kept.past.length > 0)
     const editing = useEditing({
         artifactId: artifact.id,
         trays,
@@ -438,6 +448,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         pendingScroll.current = id
         void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: here })
     }
+    // The thread that carries the changes last sent, out of edit mode, which has the margin.
+    const openSent = () => {
+        if (editing.sent) {
+            if (editing.on) {
+                editing.toggle()
+            }
+            openThread(editing.sent.threadId)
+        }
+    }
     const scrollPending = useEffectEvent(() => {
         const id = pendingScroll.current
         const thread = threads.find((t) => t.id === id)
@@ -465,8 +484,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     }
 
     // The reader's unsent changes, taken to the version that came while they made them.
-    const takeEdits = () => {
-        editing.take(artifact.latest_version)
+    const takeEdits = (from: number) => {
+        editing.take(from, artifact.latest_version)
         void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: framed })
     }
 
@@ -605,7 +624,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         const was = followed.current
         const now = artifact.latest_version
         followed.current = Math.max(was, now)
-        const pinned = search.v !== undefined
+        // One who sent changes from the version they are on waits for the agent's, whichever they had chosen.
+        const sentHere = editing.sent?.version === version
+        const pinned = search.v !== undefined && !sentHere
+        const base = sentHere ? version : was
         const waiting = trays.get(was).tray.changes.length
         if (now > was && waiting > 0 && !pinned) {
             // Changes not sent are on the version they were made on, which the page stays at until they are taken on.
@@ -617,7 +639,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             })
             setToast({
                 text: `Version ${roman(now)} is here. ${count(waiting, 'change')} of yours not sent.`,
-                undo: takeEdits,
+                undo: () => takeEdits(was),
                 label: `Take to version ${roman(now)}`,
             })
             return
@@ -626,7 +648,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             void navigate({
                 to: '/a/$artifactId',
                 params: { artifactId: artifact.id },
-                search: { ...framed, changes: was },
+                search: { ...framed, changes: base },
             })
         // A thread open in the margin holds its reply field, which the comparison would take away, as a draft's.
         const next = follow({ was, now, pinned, writing: draft !== null || active !== null })
@@ -975,21 +997,18 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             <PresenceLine present={present} numberOf={(id) => numbers.get(id) ?? null} />
             <PageErrorsLine errors={pageErrors} />
             {held && editing.sent && !editing.on ? (
-                <HeldLine
-                    held={held}
-                    changes={editing.sent.changes}
-                    onOpen={() => openThread(editing.sent?.threadId ?? '')}
-                />
+                <HeldLine held={held} changes={editing.sent.changes} onOpen={openSent} />
             ) : null}
-            {latest ? null : editing.unsent > 0 ? (
+            {signedIn && comparing === null && stranded !== null ? (
                 <p className="older">
-                    Version {roman(artifact.latest_version)} is here. {count(editing.unsent, 'change')} of yours, not
-                    sent, {editing.unsent === 1 ? 'is' : 'are'} on version {roman(version)}.{' '}
-                    <button type="button" className="link" onClick={takeEdits}>
-                        Take {editing.unsent === 1 ? 'it' : 'them'} to version {roman(artifact.latest_version)}
+                    {left === 1 ? '1 change of yours, not sent, is' : `${left} changes of yours, not sent, are`} on
+                    version {roman(stranded)}.{' '}
+                    <button type="button" className="link" onClick={() => takeEdits(stranded)}>
+                        Take {left === 1 ? 'it' : 'them'} to version {roman(artifact.latest_version)}
                     </button>
                 </p>
-            ) : (
+            ) : null}
+            {latest || stranded === version ? null : (
                 <p className="older">
                     This is version {roman(version)}. Comments go on the latest,{' '}
                     <Link to="/a/$artifactId" params={{ artifactId: artifact.id }} search={framed} className="link">
@@ -1100,7 +1119,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             </button>
                         </div>
                     ) : null}
-                    {editing.on ? <EditPanel panel={editing.panel} present={present} held={held} /> : null}
+                    {editing.on ? (
+                        <EditPanel panel={editing.panel} present={present} held={held} onOpen={openSent} />
+                    ) : null}
                     {comparing === null ? null : (
                         <>
                             {comparison ? (
