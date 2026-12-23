@@ -3,15 +3,19 @@
 The contract's tools are canopy's definitions (louvre.mcp.tools), listed as they are beside Louvre's own, and answered
 by the store each call opens. Louvre's house style is resources and a prompt beside them (louvre.mcp.style), the same
 for every token. A refusal, or arguments a tool's schema refuses, is a tool error, `isError`, whose text is one JSON
-object, `{"code": ..., "message": ...}`. Over HTTP it runs stateless and answers in JSON: each request stands alone, so
-any instance of the app answers any request, and no stream is left open.
+object, `{"code": ..., "message": ...}`. A call that waits for people looks at the store, waits for a write
+(louvre.core.wake), and looks again, holding neither a thread nor a connection as it waits. Over HTTP it runs
+stateless and answers in JSON: each request stands alone, so any instance of the app answers any request, and no
+stream is left open.
 """
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from enum import StrEnum
+from functools import partial
 from typing import Any, Final
 
 import anyio
@@ -24,13 +28,15 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from pydantic import ValidationError
+from starlette.requests import Request
 from starlette.types import Receive, Scope, Send
 
 import louvre
 from louvre.core import db, presence
 from louvre.core.store import Store
+from louvre.core.wake import Wake
 from louvre.mcp import style
-from louvre.mcp.tools import TOOLS, Tool
+from louvre.mcp.tools import TOOLS, Tool, Waits
 
 #: The server's name, as `initialize` gives it.
 NAME: Final = "louvre"
@@ -65,8 +71,8 @@ type App = Callable[[Scope, Receive, Send], Any]
 _log = logging.getLogger(__name__)
 
 
-def server(open_store: OpenStore) -> Server[Any]:
-    """Make the MCP server, whose tool calls reach the store `open_store` opens.
+def server(open_store: OpenStore, wake: Wake) -> Server[Any]:
+    """Make the MCP server, whose tool calls reach the store `open_store` opens, and wait for the writes `wake` tells.
 
     Returns:
         The server.
@@ -85,8 +91,13 @@ def server(open_store: OpenStore) -> Server[Any]:
         found = next((t for t in TOOLS if t.name == params.name), None)
         if found is None:
             raise MCPError(types.INVALID_PARAMS, f"no tool named {params.name!r}")
+        arguments, call = params.arguments or {}, found.call
+        if isinstance(call, Waits):
+            return await _wait(found, call, arguments, ctx, open_store, wake)
         # The store is synchronous: it runs in a worker thread, as a synchronous route would.
-        return await anyio.to_thread.run_sync(_call, found, params.arguments or {}, ctx, open_store)
+        answer = await anyio.to_thread.run_sync(_call, found, partial(call, arguments), ctx, open_store)
+        assert answer is not None  # noqa: S101  (only a wait's look has nothing to say yet)
+        return answer
 
     async def list_resources(
         _ctx: ServerRequestContext[Any, Any],
@@ -158,17 +169,67 @@ def listed(found: Tool) -> types.Tool:
     )
 
 
-def _call(
+async def _wait(  # noqa: PLR0917  (a call, and what it runs with)
     found: Tool,
+    call: Waits,
     arguments: Mapping[str, object],
     ctx: ServerRequestContext[Any, Any],
     open_store: OpenStore,
+    wake: Wake,
 ) -> types.CallToolResult:
+    """Look at the store until a look answers, after each write `wake` tells of, or in a while without one.
+
+    Returns:
+        The answer.
+
+    Raises:
+        MCPError: The client left before there was one; nobody reads this.
+    """
+    try:
+        waiting = call.begin(arguments)
+    except ValidationError as e:
+        return _refused(Code.INVALID, _explain(e))
+    with wake.listening(waiting.artifact_id) as listener:
+        gone = asyncio.create_task(_gone(ctx))
+        gone.add_done_callback(lambda _: listener.wake())
+        try:
+            # A wait nobody is there to hear must not go on: it would read a person's next comment, and mark it seen.
+            while not gone.done():
+                # Before the look, so a write that commits once it has read ends the wait after it.
+                listener.clear()
+                look = partial(call.look, waiting, last=wake.closed)
+                answer = await anyio.to_thread.run_sync(_call, found, look, ctx, open_store)
+                if answer is not None:
+                    return answer
+                await listener.wait(waiting.pause)
+        finally:
+            gone.cancel()
+    raise MCPError(types.INTERNAL_ERROR, "the client left before anyone said anything")
+
+
+async def _gone(ctx: ServerRequestContext[Any, Any]) -> None:
+    """Return once the call's client has closed its connection, if it came over one."""
+    request = ctx.request
+    if isinstance(request, Request):
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+    else:
+        await anyio.sleep_forever()
+
+
+def _call(
+    found: Tool,
+    do: Callable[[Store], str | None],
+    ctx: ServerRequestContext[Any, Any],
+    open_store: OpenStore,
+) -> types.CallToolResult | None:
     try:
         with open_store(ctx) as store:
             # What an earlier call through the same store named is not this one's to note.
             store.named.clear()
-            said = found.call(arguments, store)
+            said = do(store)
+            if said is None:
+                return None
             if found.noted:
                 _note(store, found)
             return _said(said)

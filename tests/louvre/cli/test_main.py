@@ -1,7 +1,6 @@
 import os
 from unittest import mock
 
-import uvicorn
 from click.testing import CliRunner
 from fastapi import FastAPI
 
@@ -10,6 +9,7 @@ from louvre.cli.main import cli
 from louvre.core import accounts
 from louvre.core.db import Connection
 from louvre.core.store import Store
+from louvre.web import serving
 from tests.conftest import MakeAgent, person
 
 
@@ -28,7 +28,7 @@ def test_help_names_the_program(runner: CliRunner) -> None:
 
 
 def test_serve_runs_the_web_app(runner: CliRunner) -> None:
-    with mock.patch.object(uvicorn, "run", autospec=True) as run:
+    with mock.patch.object(serving, "run", autospec=True) as run:
         result = runner.invoke(cli, ["serve", "--port", "9001"], prog_name="louvre")
 
     assert result.exit_code == 0

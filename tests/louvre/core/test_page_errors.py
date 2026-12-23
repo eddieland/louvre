@@ -9,7 +9,7 @@ from louvre.core import accounts, page_errors
 from louvre.core.db import Connection
 from louvre.core.page_errors import MOST, Kind
 from louvre.core.store import Store
-from louvre.core.wait import Waiting
+from louvre.core.wait import Wait
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A page whose chart throws.
@@ -75,14 +75,12 @@ def test_a_version_it_does_not_have_is_refused(conn: Connection, artifact: str) 
 def test_a_waiting_agent_learns_the_error_its_page_threw(conn: Connection, sam: Store, artifact: str) -> None:
     page_errors.record(ana(conn), artifact, 1, Kind.ERROR, "draw is not defined")
 
-    found = Waiting(sam).wait(artifact_id=artifact)
-    again = Waiting(sam, pause=lambda _s: None, clock=iter([0.0, 0.0, 99.0]).__next__).wait(
-        artifact_id=artifact,
-        errors_since=int(str(found["errors_since"])),
-    )
+    found = Wait(artifact_id=artifact).look(sam)
+    assert found is not None
+    again = Wait(artifact_id=artifact, errors_since=int(str(found["errors_since"]))).look(sam)
 
     errors = found["errors"]
     assert isinstance(errors, list)
     assert [e["message"] for e in errors] == ["draw is not defined"]
     assert found["timed_out"] is False
-    assert (again["errors"], again["timed_out"]) == ([], True)
+    assert again is None

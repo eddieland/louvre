@@ -1,15 +1,17 @@
 """Waiting for people: one call that returns when a person comments or answers, or at its timeout (REQUIREMENTS U15).
 
 An agent in a review loop publishes, then waits for the person reading to say something. Paging `comment_feed` and
-`decision_feed` for that spends a call, and its tokens, on every empty page; `Waiting.wait` reads both feeds itself, a
-read every `POLL_EVERY`, and returns once either holds a change a person made, on the artifact waited on, past the
-cursors given, or once a page it waits on records an error as it runs in a reader's browser (louvre.core.page_errors).
-The agent's cursors come back moved past what it read, so the next wait starts where this one ended.
+`decision_feed` for that spends a call, and its tokens, on every empty page; a `Wait` reads both feeds itself, look
+after look, and answers once either holds a change a person made, on the artifact waited on, past the cursors given, or
+once a page it waits on records an error as it runs in a reader's browser (louvre.core.page_errors). The agent's
+cursors come back moved past what it read, so the next wait starts where this one ended.
 
-Each read is a transaction of its own, and nothing is held between them, so a wait runs on any instance and behind a
-pooler in transaction mode (D010, D013). Louvre is still called, never calling (C1): the wait is the agent's call.
-While it waits on an artifact, the agent is present there `waiting` (louvre.core.presence), so the person reading
-knows their next comment reaches it.
+Whoever runs the wait (louvre.mcp.server) looks, then waits for a write in this process (louvre.core.wake), or for
+`POLL_EVERY`, and looks again. The looks a wake brings on answer a person's comment at once; the others find a write
+that came through another instance (D010). Each look opens a store of its own, so nothing is held between them, no
+connection and no thread, and a wait runs on any instance and behind a pooler in transaction mode (D013). Louvre is
+still called, never calling (C1): the wait is the agent's call. While it waits on an artifact, the agent is present
+there `waiting` (louvre.core.presence), so the person reading knows their next comment reaches it.
 """
 
 import time
@@ -26,28 +28,16 @@ from louvre.core.store import Store
 #: clients whose calls time out at sixty seconds; a wait that ends with nothing is simply made again.
 WAIT_FOR: Final = timedelta(seconds=50)
 MOST_WAIT: Final = timedelta(minutes=5)
-#: How often a wait reads the feeds.
+#: How long a wait goes without looking when nothing wakes it: how late it learns of a write through another instance.
 POLL_EVERY: Final = timedelta(seconds=1)
 #: How long the agent stays present waiting past the wait's end, so the page does not blink between two waits.
 GRACE: Final = timedelta(seconds=15)
 
 
-class Waiting:
-    """Waits for people's comments and answers on the artifacts a store's scope reaches."""
+class Wait:
+    """One wait for people's comments and answers, its cursors moving on with each look."""
 
     def __init__(
-        self,
-        store: Store,
-        *,
-        clock: Callable[[], float] = time.monotonic,
-        pause: Callable[[float], None] = time.sleep,
-    ) -> None:
-        """Wait through `store`, held to its scope, telling time by `clock` and waiting between reads with `pause`."""
-        self._store = store
-        self._clock = clock
-        self._pause = pause
-
-    def wait(
         self,
         *,
         artifact_id: str | None = None,
@@ -56,41 +46,75 @@ class Waiting:
         decisions_since: int = 0,
         errors_since: int = 0,
         lasting: timedelta = WAIT_FOR,
-    ) -> dict[str, object]:
-        """Wait up to `lasting` for a person's change past the cursors, on `artifact_id`, or the artifacts of `origin`.
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Wait, from now by `clock` and for `lasting`, for a person's change past the cursors.
+
+        On `artifact_id`, or on the artifacts whose origin holds `origin`, of those each look's store reaches.
+        """
+        #: The artifact waited on, or None for every one in reach.
+        self.artifact_id = artifact_id
+        self._origin = origin
+        self._since = since
+        self._decisions_since = decisions_since
+        self._errors_since = errors_since
+        self._lasting = lasting
+        self._clock = clock
+        self._deadline = clock() + lasting.total_seconds()
+        self._looked = False
+
+    @property
+    def pause(self) -> float:
+        """How long to wait for a write before the next look, in seconds."""
+        return max(0.0, min(POLL_EVERY.total_seconds(), self._deadline - self._clock()))
+
+    def look(self, store: Store, *, last: bool = False) -> dict[str, object] | None:
+        """Read what people have done since the look before, through `store`, held to its scope.
 
         Returns:
-            `comments`, the people's changes to comments and threads, as `comment_feed` gives them; `decisions`, their
-            answers and the like, as `decision_feed` gives them; `errors`, what the pages threw as they ran, as
-            `page_errors` gives them; `since`, `decisions_since`, and `errors_since`, the cursors to pass the next
-            wait, or the feeds; and `timed_out`, true when nothing came.
+            None while there is nothing and the wait goes on. Once there is something, or the time is up, or this look
+            is the `last`: `comments`, the people's changes to comments and threads, as `comment_feed` gives them;
+            `decisions`, their answers and the like, as `decision_feed` gives them; `errors`, what the pages threw as
+            they ran, as `page_errors` gives them; `since`, `decisions_since`, and `errors_since`, the cursors to pass
+            the next wait, or the feeds; and `timed_out`, true when nothing came.
 
         Raises:
             Refused: `out_of_scope` for a scope that may not read, or an artifact outside it; `not_found` for no such
                 artifact; `invalid` for a cursor that is no seq.
         """
-        store = self._store
-        if artifact_id is not None:
+        artifact_id = self.artifact_id
+        if artifact_id is not None and not self._looked:
             with store.reading():
                 store.artifact_row(artifact_id)
-            _say_waiting(store, artifact_id, lasting)
-        deadline = self._clock() + lasting.total_seconds()
-        while True:
-            comments, since = _people(store.feed(origin, since), artifact_id)
-            decisions, decisions_since = _people(Decisions(store).feed(origin, decisions_since), artifact_id)
-            errors, errors_since = page_errors.since(store, errors_since, artifact_id=artifact_id, origin=origin)
-            left = deadline - self._clock()
-            if comments or decisions or errors or left <= 0:
-                return {
-                    "comments": comments,
-                    "decisions": decisions,
-                    "errors": errors,
-                    "since": since,
-                    "decisions_since": decisions_since,
-                    "errors_since": errors_since,
-                    "timed_out": not (comments or decisions or errors),
-                }
-            self._pause(min(POLL_EVERY.total_seconds(), left))
+            _say_waiting(store, artifact_id, self._lasting)
+        self._looked = True
+        # Read before the feeds, so a wait whose time runs out while it reads them looks once more.
+        done = last or self._clock() >= self._deadline
+        comments, self._since = _people(store.feed(self._origin, self._since), artifact_id)
+        decisions, self._decisions_since = _people(
+            Decisions(store).feed(self._origin, self._decisions_since),
+            artifact_id,
+        )
+        errors, self._errors_since = page_errors.since(
+            store,
+            self._errors_since,
+            artifact_id=artifact_id,
+            origin=self._origin,
+        )
+        if not (comments or decisions or errors or done):
+            return None
+        if artifact_id is not None:
+            # The call is on the artifact, whichever look answers it, so it keeps its agent present there.
+            store.named.add(artifact_id)
+        return {
+            "comments": comments,
+            "decisions": decisions,
+            "errors": errors,
+            "since": self._since,
+            "decisions_since": self._decisions_since,
+            "errors_since": self._errors_since,
+            "timed_out": not (comments or decisions or errors),
+        }
 
 
 def _say_waiting(store: Store, artifact_id: str, lasting: timedelta) -> None:
