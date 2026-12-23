@@ -143,6 +143,10 @@ uv run louvre serve --host 0.0.0.0 --port 8000
 Put it behind HTTPS, and set `LOUVRE_SECURE_COOKIES=1` so the session cookie is sent over HTTPS only (Vercel's own
 deployments set it by themselves). The other variables are as on Vercel.
 
+Where Louvre runs as a server, an open page holds one quiet request, for up to 25 seconds at a time, to hear of a change
+at once (REQUIREMENTS U23), so let a proxy in front wait at least 30 seconds for an answer. One that gives up sooner
+costs only the speed: the page then reads on a clock, as it does on Vercel.
+
 ## On Kubernetes
 
 The `Dockerfile` builds Louvre's image, which the Image workflow pushes to `ghcr.io/eddieland/louvre`, and the Helm

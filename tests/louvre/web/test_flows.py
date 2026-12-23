@@ -776,6 +776,39 @@ def test_a_reader_follows_an_artifacts_ticket_to_the_others_from_it_and_back(con
     expect(page.locator(".entry-title", has_text="Elsewhere")).to_have_count(1)
 
 
+@pytest.mark.parametrize("width", [1440, 390], ids=["laptop", "phone"])
+def test_a_new_version_and_a_comment_come_at_once_to_a_reader_who_keeps_their_place(
+    context: BrowserContext,
+    width: int,
+) -> None:
+    secret = mint(context)
+    long = "".join(f"<p>Line {n} of the report.</p>" for n in range(200))
+    made = {"title": "Cache report", "content_type": "text/html"}
+    artifact = json.loads(call(context, secret, "artifact_publish", content=f"<h1>One</h1>{long}", **made))
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"/a/{artifact['artifact_id']}")
+    frame = page.frame_locator("iframe.exhibit")
+    # As tall as the page in it, thousands of pixels, which its bridge has said.
+    tall = re.compile(r"^\d{4,}(\.\d+)?px$")
+    expect(page.locator("iframe.exhibit")).to_have_css("height", tall)
+    page.evaluate("scrollTo(0, 1500)")
+    top = "document.querySelector('iframe.exhibit').getBoundingClientRect().top"
+    was = page.evaluate(top)
+
+    # Each comes within DEADLINE, a third of the time the page would go before it polled.
+    call(context, secret, "comment_create", artifact_id=artifact["artifact_id"], body="A shorter one is coming.")
+    expect(page.locator(".rail")).to_contain_text("A shorter one is coming.", timeout=DEADLINE * 1000)
+    revised = f"<h1>Two</h1>{long}"
+    call(context, secret, "artifact_publish", artifact_id=artifact["artifact_id"], content=revised, **made)
+    expect(frame.locator("h1")).to_have_text("Two", timeout=DEADLINE * 1000)
+
+    expect(page.locator(".toast")).to_contain_text("Version II is here")
+    expect(page.locator("iframe.exhibit")).to_have_css("height", tall)
+    # The lines they were reading are where they were: the page scrolled only by what it added above them.
+    assert abs(page.evaluate(top) - was) <= 1
+
+
 def test_a_reader_searches_finds_a_comment_and_opens_its_thread_then_goes_back(context: BrowserContext) -> None:
     """The catalogue's field finds what holds the words, marks them, and opens a found comment's thread."""
     secret = mint(context)

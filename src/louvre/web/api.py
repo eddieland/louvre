@@ -5,6 +5,7 @@ answer alike. A refusal is answered as `{"code": ..., "message": ...}`, with the
 needs the header `X-Louvre: 1`, which a form or a link from another site cannot send (louvre.web.app).
 """
 
+import time
 from collections.abc import Sequence
 from typing import Annotated, Final, Literal
 
@@ -13,6 +14,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from louvre.core import (
     accounts,
@@ -27,13 +29,28 @@ from louvre.core import (
     search,
     style,
 )
+from louvre.core import watch as watched
 from louvre.core.decisions import MAX_OPTIONS, Decisions
 from louvre.core.store import iso
-from louvre.web.caller import SESSION_COOKIE, Conn, Database, Person, Reader, Viewer, at_home, database
+from louvre.web.caller import (
+    SESSION_COOKIE,
+    Conn,
+    Database,
+    Person,
+    Reader,
+    Viewer,
+    at_home,
+    database,
+    reader,
+    viewer,
+)
 
 router = APIRouter(prefix="/api")
 #: The most characters of the origin a list is filtered by: room for every pair an artifact may carry.
 MAX_ORIGIN_QUERY: Final = 8192
+#: The longest a page's watch waits for a change, in seconds: under the half minute after which a proxy may take a
+#: quiet connection for a dead one.
+MOST_WATCH: Final = 25
 #: An origin to filter by, as a list's query gives it.
 _ORIGIN: Final = TypeAdapter(dict[str, str])
 
@@ -220,9 +237,44 @@ def page_errors_of(store: Reader, artifact_id: str, n: int) -> dict[str, object]
 
 
 @router.get("/artifacts/{artifact_id}")
-def artifact(store: Reader, artifact_id: str) -> dict[str, object]:
-    """An artifact and its versions."""
-    return store.versions(artifact_id)
+def artifact(
+    store: Reader,
+    found: Annotated[Database, Depends(database)],
+    artifact_id: str,
+) -> dict[str, object]:
+    """An artifact and its versions, with the token to `watch` it from, or None where no page may."""
+    # Read before the rest, so whatever changes as the page loads has changed since it.
+    token = watched.token(store, artifact_id) if found.settings.watches else None
+    return {**store.versions(artifact_id), "watch": token}
+
+
+@router.get("/artifacts/{artifact_id}/watch")
+async def watch(
+    request: Request,
+    artifact_id: str,
+    since: Annotated[str, Query(max_length=watched.MAX_TOKEN)],
+    seconds: Annotated[int, Query(ge=0, le=MOST_WATCH)] = MOST_WATCH,
+) -> dict[str, object]:
+    """Which parts of an artifact have changed since a token, once one has, or none after `seconds` (U23).
+
+    Answered with the token to watch from next, and `held`: false when no more pages may wait now, or the server is
+    stopping, so the page is to ask again only in a while. Each look at the artifact is held to what the reader may
+    read, as the artifact's own route is; between them the page waits holding no thread and no connection.
+    """
+    found = database(request)
+    deadline = time.monotonic() + seconds
+    async with found.wake.listening(artifact_id, request.receive) as listener:
+        with found.page_waiting() as held:
+            while True:
+                # Before the look, so a write that commits once it has read ends the wait after it.
+                listener.clear()
+                token = await run_in_threadpool(_token, request, found, artifact_id)
+                changed = watched.changed(since, token)
+                waits = held and not found.wake.closed
+                left = deadline - time.monotonic()
+                if changed or not waits or left <= 0 or listener.gone:
+                    return {"token": token, "changed": changed, "held": waits}
+                await listener.wait(left)
 
 
 @router.get("/artifacts/{artifact_id}/threads")
@@ -445,6 +497,16 @@ def revoke(conn: Conn, person: Person, token_id: str) -> dict[str, object]:
 def house_style(kind: style.Kind = style.Kind.REPORT) -> dict[str, object]:
     """Louvre's house style for artifacts, as the `style_get` tool gives it."""
     return style.handover(kind)
+
+
+def _token(request: Request, found: Database, artifact_id: str) -> str:
+    """Look at an artifact as whoever asked may read it now, on a connection of the look's own.
+
+    Returns:
+        Its token.
+    """
+    with found.opened() as conn:
+        return watched.token(reader(request, conn, viewer(request, conn, found), found), artifact_id)
 
 
 def _boards(found: Database) -> tuple[boards.Board, ...]:

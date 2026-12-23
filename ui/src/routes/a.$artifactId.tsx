@@ -8,7 +8,7 @@ import type { Anchor } from '@/bridge/text'
 import { ChangeNote } from '@/components/change-note'
 import { ChangesSummary } from '@/components/changes-summary'
 import { DecisionCard } from '@/components/decision'
-import { Frame } from '@/components/frame'
+import { Frame, MOST_HEIGHT } from '@/components/frame'
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
 import { PresenceLine } from '@/components/presence'
@@ -43,6 +43,7 @@ import { GAP, place } from '@/lib/layout'
 import { replyingIn } from '@/lib/presence'
 import { useTheme } from '@/lib/theme'
 import { usePageTitle } from '@/lib/title'
+import { useWatch } from '@/lib/watch'
 
 /** At this width and below, the margin is a bottom sheet (ui/DESIGN.md, "Layout"). */
 const NARROW = '(max-width: 960px)'
@@ -123,6 +124,7 @@ function ArtifactPage() {
     const { artifactId } = Route.useParams()
     // Read again while the page is shown, so a version an agent publishes comes to it (ui/DESIGN.md, "Following").
     const detail = useQuery({ ...artifactQuery(artifactId), refetchInterval: THREADS_POLL })
+    useWatch(artifactId, detail.data?.watch)
     const session = useQuery(sessionQuery)
     if (detail.error) {
         const missing = detail.error instanceof ApiError && detail.error.status === 404
@@ -203,6 +205,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [showResolved, setShowResolved] = useState(false)
     const [draft, setDraft] = useState<Draft | null>(null)
     const [places, setPlaces] = useState<Record<string, Place>>({})
+    // How tall the version last laid out was: its room is kept until another has said how tall it is, so the page
+    // never shrinks under the reader and loses where they were.
+    const [laid, setLaid] = useState({ version, height: 0 })
     const [selection, setSelection] = useState<{ selected: Selected; top: number; left: number } | null>(null)
     const [toast, setToast] = useState<{ text: string; undo?: () => void; label?: string } | null>(null)
     const [archiving, setArchiving] = useState(false)
@@ -437,6 +442,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 if (JSON.stringify(message.places) !== JSON.stringify(places)) {
                     setPlaces(message.places)
                 }
+                const height = Math.min(message.height, MOST_HEIGHT)
+                if (laid.version !== version || laid.height !== height) {
+                    setLaid({ version, height })
+                }
                 break
             }
             case 'selection': {
@@ -540,6 +549,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 to: '/a/$artifactId',
                 params: { artifactId: artifact.id },
                 search: { ...framed, changes: was },
+                // It is the page they are reading, so they stay where they were in it.
+                resetScroll: false,
             })
         // A thread open in the margin holds its reply field, which the comparison would take away, as a draft's.
         const next = follow({ was, now, pinned, writing: draft !== null || active !== null })
@@ -942,17 +953,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                         </span>
                         <span>{shown ? `Published ${ago(shown.created_at)}` : null}</span>
                     </p>
-                    <Frame
-                        key={version}
-                        src={`/content/${encodeURIComponent(artifact.id)}/${version}`}
-                        title={artifact.title}
-                        marks={marks}
-                        active={active}
-                        hover={hover}
-                        theme={theme}
-                        frameRef={frameRef}
-                        onMessage={onBridge}
-                    />
+                    <div style={laid.version === version ? undefined : { minHeight: `${laid.height}px` }}>
+                        <Frame
+                            key={version}
+                            src={`/content/${encodeURIComponent(artifact.id)}/${version}`}
+                            title={artifact.title}
+                            marks={marks}
+                            active={active}
+                            hover={hover}
+                            theme={theme}
+                            frameRef={frameRef}
+                            onMessage={onBridge}
+                        />
+                    </div>
                 </div>
                 <aside ref={railRef} className="rail" aria-label="Comments">
                     {narrow ? (

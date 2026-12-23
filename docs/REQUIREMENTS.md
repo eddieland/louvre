@@ -145,9 +145,10 @@ from its own calls, so one written against canopy's contract alone shows where i
 or a thread or a decision on it, keeps it present for two minutes. One that says more calls `presence_set`, a tool of
 Louvre's (D011), for as long as it names, up to fifteen minutes; the call that does what it said, publishing the version
 or the reply, ends it, as does saying it is done. Nothing is shown past its expiry, so a page never says an agent is
-working after it stopped: a stale "working" is worse than none. The page reads presence every ten seconds while it is
-shown, since Louvre runs stateless (D010) and keeps no stream open; a presence is the moment's, in no feed and no inbox.
-People's own presence, who else is reading, is not built: nobody has asked for it.
+working after it stopped: a stale "working" is worse than none. The page reads presence as it changes (U23), and every
+ten seconds while it is shown, for an expiry, which nothing writes, and for what came through another instance (D010); a
+presence is the moment's, in no feed and no inbox. People's own presence, who else is reading, is not built: nobody has
+asked for it.
 
 ### U15. An agent reviewing with a person waits for them in one call
 
@@ -174,10 +175,11 @@ few lines, and nothing when nothing waits, for whatever an agent runs as a sessi
 
 Built (2026-12-18), at the operator's word, outside the milestones (issue #104, after
 [lavish-axi](https://github.com/kunchenguid/lavish-axi)'s live reload). A person reading an artifact while its agent
-revises it sees each new version as it lands, without reloading: the page reads the artifact again while it is shown,
-sooner while an agent says it is revising (U14), and moves a reader of the latest to the new version with what changed
-since the one they read marked (U8). A reader writing a comment, or reading an older version they chose, stays where
-they are and is told (ui/DESIGN.md, "Following").
+revises it sees each new version as it lands, without reloading: the page hears of it at once (U23), and reads the
+artifact again on a clock besides, sooner while an agent says it is revising (U14). It moves a reader of the latest to
+the new version with what changed since the one they read marked (U8), what they were reading still under their eyes. A
+reader writing a comment, or reading an older version they chose, stays where they are and is told (ui/DESIGN.md,
+"Following").
 
 ### U17. Each version says what its agent changed
 
@@ -231,9 +233,14 @@ with a comment; the page says over its margin what the page threw, and whether i
 
 Built (2026-12-23), at the operator's word, outside the milestones: a review is a conversation, and a second's wait at
 every turn is felt. A person's comment, reply, or answer ends an agent's `feedback_wait` (U15) as soon as it is
-committed, not at the wait's next read. A committed write wakes whoever waits for it in the same process
-(`louvre.core.wake`), after which they read as ever; the reads on a clock stay, for what came through another instance.
+committed, not at the wait's next read. An agent's version, reply, presence, or decision reaches the open page as soon:
+while its tab is shown the page asks `GET /api/artifacts/{id}/watch`, which answers once one of them has changed since
+the token it names, held to what the reader may read at every look. A committed write wakes whoever waits for it in the
+same process (`louvre.core.wake`), after which they read as ever; the reads on a clock stay, for what came through
+another instance.
 Nothing is held while waiting (D013), and a server told to stop answers its waits and stops, rather than wait them out.
+As many pages may wait at once as the server's cap, and none on Vercel, where a wait would hold a function open; the
+rest read on the clock alone.
 
 ## The contract
 
