@@ -1,0 +1,471 @@
+// The tray of a reader's direct edits (REQUIREMENTS U22): the changes they made to the open page and have not sent, in
+// the order they first made them, with undo and redo. Pure: each function takes the tray and returns the tray after,
+// what the bridge must be sent to show it, and what a screen reader is told, so the page only forwards.
+//
+// What the bridge reports is the page's to say, not the reader's (D008): an op here has been read through `opOf`, and
+// is only ever drawn as text. What session storage gives back is read the same way, since anything may have written it.
+
+import { MAX_ID, MAX_OPS, opOf } from '@/bridge/edits'
+import type { Op, StyleOp, Target } from '@/bridge/edits'
+import { count } from '@/lib/format'
+import { COLORS, differing, propertyWord, valueWord } from '@/lib/restyle'
+import type { Styles } from '@/lib/restyle'
+
+/** One change in the tray. */
+export interface Change {
+    /** The bridge's id for it: one per element and kind of op. */
+    id: string
+    /** The whole of the change, as it is now. */
+    op: Op
+}
+
+/** One change put from one state to another, null being the element as published. */
+export interface Move {
+    /** The change. */
+    id: string
+    /** What it was. */
+    from: Op | null
+    /** What it became. */
+    to: Op | null
+}
+
+/** The reader's pending changes to one version of a page. */
+export interface Tray {
+    /** The changes, in the order first made. */
+    changes: readonly Change[]
+    /** What undo takes back, the newest last: one move each, or one for every change discarded together. */
+    past: readonly (readonly Move[])[]
+    /** What redo does again, the next last. */
+    future: readonly (readonly Move[])[]
+    /** Every id in `changes`, or that undo or redo may bring back, in the order first made, to return one to it. */
+    order: readonly string[]
+    /** When the newest step was last typed into, in milliseconds, or null once it is over and the next is its own. */
+    typing: number | null
+    /** The ids the bridge could not find on the page. */
+    missed: readonly string[]
+}
+
+/** What the page sends the bridge so that a change is exactly `op`, null putting its element back. */
+export interface EditSet {
+    /** Always `edit-set`. */
+    type: 'edit-set'
+    /** The change. */
+    id: string
+    /** Its state. */
+    op: Op | null
+}
+
+/** What came of doing something to a tray. */
+export interface Done {
+    /** The tray after. */
+    tray: Tray
+    /** What to send the bridge, in order. */
+    send: readonly EditSet[]
+    /** What to say in the tray's live region, or empty. */
+    said: string
+}
+
+/** One change in words, for the tray to draw. */
+export interface Line {
+    /** What was done, and to what: "Rewrote a heading". */
+    label: string
+    /** The element's own words, to say which one it is, or empty where `parts` already shows them. */
+    words: string
+    /** What was replaced by what. */
+    parts: readonly Part[]
+    /** The whole of it in one sentence, for a screen reader. */
+    said: string
+}
+
+/** One thing a change replaced. */
+export interface Part {
+    /** Which property, for a restyling; else empty. */
+    name: string
+    /** What it was, or empty. */
+    was: string
+    /** What it is now, or empty when it is gone. */
+    now: string
+}
+
+/** What session storage gave back. */
+export interface Kept extends Done {
+    /** The note the reader was writing. */
+    note: string
+}
+
+/** A tray with nothing in it. */
+export const EMPTY: Tray = { changes: [], past: [], future: [], order: [], typing: null, missed: [] }
+/** How long typing may pause, in milliseconds, before what follows is its own step to undo. */
+export const TYPING_PAUSE = 1000
+/** The most steps undo keeps, so that a page that never stops changing cannot fill the reader's memory. */
+export const MOST_STEPS = 200
+/** The most characters of the note sent with the changes, as of a comment. */
+export const MAX_NOTE = 4000
+/** What the tray says when it can take no more. */
+export const FULL = `${String(MAX_OPS)} changes is the most one patch holds. Send these, or put one back, to make more.`
+
+/** The most characters of any one passage a screen reader is told. */
+const SAID = 60
+/** What the tray calls an element, by its tag. */
+const NAMES: Record<string, string> = {
+    a: 'a link',
+    article: 'an article',
+    aside: 'an aside',
+    b: 'some words',
+    blockquote: 'a quotation',
+    button: 'a button',
+    code: 'some code',
+    dd: 'a definition',
+    div: 'a block',
+    dt: 'a term',
+    em: 'some words',
+    figcaption: 'a caption',
+    figure: 'a figure',
+    footer: 'a footer',
+    h1: 'a heading',
+    h2: 'a heading',
+    h3: 'a heading',
+    h4: 'a heading',
+    h5: 'a heading',
+    h6: 'a heading',
+    header: 'a header',
+    img: 'an image',
+    li: 'a list item',
+    nav: 'a navigation',
+    ol: 'a list',
+    p: 'a paragraph',
+    pre: 'some code',
+    section: 'a section',
+    span: 'some words',
+    strong: 'some words',
+    svg: 'a drawing',
+    table: 'a table',
+    td: 'a cell',
+    th: 'a column head',
+    tr: 'a row',
+    ul: 'a list',
+}
+
+/**
+ * Take a change the reader made on the page, as the bridge reports it, at a time in milliseconds. Typing on in one
+ * element, or dragging through a color picker, adds to the step already begun, until a pause, another change, or
+ * `settle`. A tray that is full takes no new change, and has the bridge put the element back.
+ */
+export function record(tray: Tray, id: string, op: Op | null, at: number): Done {
+    const from = opIn(tray, id)
+    if (same(from, op)) {
+        return { tray, send: [], said: '' }
+    }
+    if (from === null && tray.changes.length >= MAX_OPS) {
+        return { tray: settle(tray), send: [{ type: 'edit-set', id, op: null }], said: FULL }
+    }
+    const [open] = tray.past.at(-1) ?? []
+    const goesOn =
+        open?.id === id &&
+        tray.typing !== null &&
+        at - tray.typing < TYPING_PAUSE &&
+        (op === null || streams(open.from, op))
+    const now: Move = { id, from: goesOn ? open.from : from, to: op }
+    const before = goesOn ? tray.past.slice(0, -1) : tray.past
+    // Typed back to where the step began: it leaves nothing to undo.
+    const nothing = same(now.from, op)
+    const past = nothing ? before : [...before, [now]].slice(-MOST_STEPS)
+    const typing = !nothing && streams(now.from, op) ? at : null
+    return {
+        tray: { ...moved(tray, [now], past, []), typing },
+        send: [],
+        // Of typing, only that it began: a sentence said again at each key would talk over the reader.
+        said: op?.op === 'text' ? sentence(`${verbOf(op)} ${nameOf(op.target)}`) : sentence(told([now])),
+    }
+}
+
+/** End the step being typed, so that the next key begins another: the reader left the element, or acted elsewhere. */
+export function settle(tray: Tray): Tray {
+    return tray.typing === null ? tray : { ...tray, typing: null }
+}
+
+/** Take back the newest step. */
+export function undo(tray: Tray): Done {
+    const step = tray.past.at(-1)
+    if (step === undefined) {
+        return { tray, send: [], said: '' }
+    }
+    // Backwards, so that what was put back last is changed again first.
+    const back = step.map(({ id, from, to }) => ({ id, from: to, to: from })).toReversed()
+    return {
+        tray: moved(tray, back, tray.past.slice(0, -1), [...tray.future, step]),
+        send: sends(back),
+        said: `Undid: ${told(step)}.`,
+    }
+}
+
+/** Do again the step last undone. */
+export function redo(tray: Tray): Done {
+    const step = tray.future.at(-1)
+    if (step === undefined) {
+        return { tray, send: [], said: '' }
+    }
+    return {
+        tray: moved(tray, step, [...tray.past, step], tray.future.slice(0, -1)),
+        send: sends(step),
+        said: `Did again: ${told(step)}.`,
+    }
+}
+
+/** Put one change back as published, wherever it is in the tray: a step of its own, which undo takes back. */
+export function putBack(tray: Tray, id: string): Done {
+    const from = opIn(tray, id)
+    return from === null ? { tray, send: [], said: '' } : act(tray, [{ id, from, to: null }])
+}
+
+/** Put every change back as published: one step, which undo takes back whole. */
+export function discard(tray: Tray): Done {
+    // The newest first, as undoing them one by one would.
+    const moves = tray.changes.map(({ id, op }) => ({ id, from: op, to: null })).toReversed()
+    return moves.length === 0 ? { tray, send: [], said: '' } : act(tray, moves)
+}
+
+/** Note that the bridge could not find a change's element on the page: it stays in the tray, and says so there. */
+export function missed(tray: Tray, id: string): Tray {
+    return opIn(tray, id) === null || tray.missed.includes(id) ? tray : { ...tray, missed: [...tray.missed, id] }
+}
+
+/** What to send the bridge to show every change on a page as published: after a reload, or on another version. */
+export function replay(tray: Tray): EditSet[] {
+    return tray.changes.map(({ id, op }) => ({ type: 'edit-set', id, op }))
+}
+
+/** The restyling of an element in the tray, which the inspector's "Reset" puts back, or null. */
+export function restyling(tray: Tray, target: Target): string | null {
+    const on = tray.changes.find(
+        ({ op }) => op.op === 'style' && op.target.tag === target.tag && op.target.index === target.index,
+    )
+    return on?.id ?? null
+}
+
+/** Say a change in words. */
+export function lineOf(op: Op): Line {
+    const label = `${verbOf(op)} ${nameOf(op.target)}`
+    const words = wordsOf(op.target)
+    switch (op.op) {
+        case 'text': {
+            const part = { name: '', was: op.quote.exact, now: op.after }
+            return { label, words: '', parts: [part], said: sentence(told([{ id: '', from: null, to: op }])) }
+        }
+        case 'style': {
+            const parts = partsOf(null, op)
+            return { label, words, parts, said: sentence(told([{ id: '', from: null, to: op }])) }
+        }
+        case 'hide': {
+            const parts = words ? [{ name: '', was: words, now: '' }] : []
+            return { label, words: '', parts, said: sentence(told([{ id: '', from: null, to: op }])) }
+        }
+        case 'reorder': {
+            const parts = [{ name: placeOf(op.before), was: '', now: op.before ? wordsOf(op.before) : '' }]
+            return { label, words, parts, said: sentence(told([{ id: '', from: null, to: op }])) }
+        }
+        default: {
+            return op satisfies never
+        }
+    }
+}
+
+/** What the tray calls an element, by its tag: "a heading", or "an element" with the tag for one it has no name for. */
+export function nameOf({ tag }: Pick<Target, 'tag'>): string {
+    return Object.hasOwn(NAMES, tag) ? (NAMES[tag] ?? '') : `an element (${tag})`
+}
+
+/** The words that say which element a target is: its opening ones, or its label; empty with neither. */
+export function wordsOf({ quote, label }: Pick<Target, 'quote' | 'label'>): string {
+    return quote?.exact ?? label ?? ''
+}
+
+/** Where a tray is kept in session storage: one per version, whose elements its ops name. */
+export function keyOf(artifactId: string, version: number): string {
+    return `louvre:edits:${artifactId}:${String(version)}`
+}
+
+/** Keep a tray's changes and note through a reload of the tab, though not its undo. Storage refused is no error. */
+export function save(storage: Pick<Storage, 'setItem' | 'removeItem'>, key: string, tray: Tray, note: string): void {
+    try {
+        if (tray.changes.length === 0 && !note) {
+            storage.removeItem(key)
+        } else {
+            storage.setItem(key, JSON.stringify({ changes: tray.changes, note }))
+        }
+    } catch {
+        // The tray is still in the page: only a reload would lose it.
+    }
+}
+
+/** Read back a tray `save` kept, with what to send the bridge to show it. What is not a change is left out. */
+export function restore(storage: Pick<Storage, 'getItem'>, key: string): Kept {
+    const read = parsed(storage, key)
+    const kept = typeof read === 'object' && read !== null ? (read as Record<string, unknown>) : {}
+    const changes: Change[] = []
+    for (const one of Array.isArray(kept['changes']) ? (kept['changes'] as unknown[]) : []) {
+        const { id, op } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
+        const change = opOf(op)
+        const named = typeof id === 'string' && id !== '' && id.length <= MAX_ID
+        if (named && change && changes.length < MAX_OPS && !changes.some((known) => known.id === id)) {
+            changes.push({ id, op: change })
+        }
+    }
+    const tray = { ...EMPTY, changes, order: changes.map(({ id }) => id) }
+    return {
+        tray,
+        send: replay(tray),
+        said: changes.length > 0 ? `${count(changes.length, 'change')} not yet sent.` : '',
+        note: typeof kept['note'] === 'string' ? kept['note'].slice(0, MAX_NOTE) : '',
+    }
+}
+
+function opIn(tray: Tray, id: string): Op | null {
+    return tray.changes.find((change) => change.id === id)?.op ?? null
+}
+
+// Both read through `opOf`, which writes an op's fields in one order.
+function same(a: Op | null, b: Op | null): boolean {
+    return a === b || JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** Whether a step from one state to another may go on: words being typed, or one color being picked. */
+function streams(from: Op | null, to: Op | null): boolean {
+    const kind = (to ?? from)?.op
+    if (kind === 'style') {
+        const [property, ...more] = differing(setBy(from), setBy(to))
+        return property !== undefined && more.length === 0 && COLORS.includes(property)
+    }
+    return kind === 'text'
+}
+
+function setBy(op: Op | null): Styles {
+    return op?.op === 'style' ? op.set : {}
+}
+
+/** Do a step that is not typing, ending any that is. */
+function act(tray: Tray, moves: readonly Move[]): Done {
+    return {
+        tray: moved(tray, moves, [...tray.past, moves].slice(-MOST_STEPS), []),
+        send: sends(moves),
+        said: sentence(told(moves)),
+    }
+}
+
+function sends(moves: readonly Move[]): EditSet[] {
+    return moves.map(({ id, to }) => ({ type: 'edit-set', id, op: to }))
+}
+
+/** The tray with its changes moved and its undo and redo as given: the one place a tray is made from another. */
+function moved(tray: Tray, moves: readonly Move[], past: Tray['past'], future: Tray['future']): Tray {
+    const ops = new Map(tray.changes.map(({ id, op }) => [id, op]))
+    for (const { id, to } of moves) {
+        if (to === null) {
+            ops.delete(id)
+        } else {
+            ops.set(id, to)
+        }
+    }
+    const live = new Set([...ops.keys(), ...[...past, ...future].flat().map(({ id }) => id)])
+    const order = [...new Set([...tray.order, ...moves.map(({ id }) => id)])].filter((id) => live.has(id))
+    const changes = order.flatMap((id) => {
+        const op = ops.get(id)
+        return op ? [{ id, op }] : []
+    })
+    const lost = tray.missed.filter((id) => !moves.some((move) => move.id === id))
+    return { changes, past, future, order, typing: null, missed: lost }
+}
+
+function verbOf(op: Op): string {
+    switch (op.op) {
+        case 'text': {
+            return op.after ? 'Rewrote' : 'Removed words from'
+        }
+        case 'style': {
+            return 'Restyled'
+        }
+        case 'hide': {
+            return 'Hid'
+        }
+        case 'reorder': {
+            return 'Moved'
+        }
+        default: {
+            return op satisfies never
+        }
+    }
+}
+
+function placeOf(before: Target | null): string {
+    return before ? `Before ${nameOf(before)}` : 'To the end'
+}
+
+/** What a restyling changed since another of the same element, or since the page as published. */
+function partsOf(from: StyleOp | null, to: StyleOp): Part[] {
+    const was = { ...to.was, ...from?.was, ...from?.set }
+    const now = { ...from?.was, ...to.was, ...to.set }
+    const changed = differing(from?.set ?? {}, to.set)
+    return changed.map((property) => ({
+        name: propertyWord(property),
+        was: valueWord(property, was[property] ?? ''),
+        now: valueWord(property, now[property] ?? ''),
+    }))
+}
+
+/** Say a step, to follow "Undid:", or as a sentence of its own. */
+function told(moves: readonly Move[]): string {
+    const [first] = moves
+    if (first === undefined || moves.length > 1) {
+        return `discarded ${count(moves.length, 'change')}`
+    }
+    const { from, to } = first
+    if (to === null) {
+        return from ? `put back ${quoted(nameOf(from.target), wordsOf(from.target))}` : ''
+    }
+    const did = `${verbOf(to).toLowerCase()} ${nameOf(to.target)}`
+    const words = wordsOf(to.target)
+    switch (to.op) {
+        case 'text': {
+            const { quote, after } = to
+            return after ? `${did}: ${passage(quote.exact)} to ${passage(after)}` : `${did}: ${passage(quote.exact)}`
+        }
+        case 'style': {
+            const parts = partsOf(from?.op === 'style' ? from : null, to)
+            const changed = parts.map(({ name, was, now }) =>
+                [name.toLowerCase(), was, 'to', now].filter(Boolean).join(' '),
+            )
+            return `${quoted(did, words)}: ${changed.join(', ')}`
+        }
+        case 'hide': {
+            return quoted(did, words)
+        }
+        case 'reorder': {
+            const at = placeOf(to.before)
+            const place = quoted(at.charAt(0).toLowerCase() + at.slice(1), to.before ? wordsOf(to.before) : '')
+            return `${quoted(did, words)} ${place}`
+        }
+        default: {
+            return to satisfies never
+        }
+    }
+}
+
+function quoted(what: string, words: string): string {
+    return words ? `${what}, ${passage(words)}` : what
+}
+
+function passage(words: string): string {
+    return `“${words.length > SAID ? `${words.slice(0, SAID).trimEnd()}…` : words}”`
+}
+
+function sentence(words: string): string {
+    return words ? `${words.charAt(0).toUpperCase()}${words.slice(1)}.` : ''
+}
+
+function parsed(storage: Pick<Storage, 'getItem'>, key: string): unknown {
+    try {
+        return JSON.parse(storage.getItem(key) ?? 'null')
+    } catch {
+        return null
+    }
+}
