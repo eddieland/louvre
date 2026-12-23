@@ -72,11 +72,26 @@ interface Run {
     node: Text | null
 }
 
+/** What a page is read as holding, where that is not what it holds now. */
+export interface View {
+    /** The nodes inside one, in order. */
+    nodes: (node: Node) => Iterable<Node>
+    /** The words of a text node. */
+    data: (text: Text) => string
+}
+
+/** A page as it is now. */
+const NOW: View = { nodes: (node) => node.childNodes, data: (text) => text.data }
+
 /**
  * Read a page's text from `root`, skipping what `skip` says to, as Louvre's own is (the bridge's overlay): for `space`,
- * one is read in its place.
+ * one is read in its place. `view` says what the page holds.
  */
-export function readText(root: Node, skip: (element: Element) => boolean | 'space' = () => false): PageText {
+export function readText(
+    root: Node,
+    skip: (element: Element) => boolean | 'space' = () => false,
+    view: View = NOW,
+): PageText {
     const runs: Run[] = []
     const elements = new WeakMap<Element, { start: number; end: number }>()
     let raw = ''
@@ -85,11 +100,11 @@ export function readText(root: Node, skip: (element: Element) => boolean | 'spac
         raw += ' '
     }
     const walk = (node: Node) => {
-        for (let child = node.firstChild; child; child = child.nextSibling) {
+        for (const child of view.nodes(node)) {
             if (child.nodeType === Node.TEXT_NODE) {
                 const text = child as Text
                 runs.push({ at: raw.length, node: text })
-                raw += text.data
+                raw += view.data(text)
             } else if (child.nodeType === Node.ELEMENT_NODE) {
                 const element = child as Element
                 const tag = element.localName

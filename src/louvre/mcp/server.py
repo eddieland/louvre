@@ -193,11 +193,12 @@ async def _wait(  # noqa: PLR0917  (a call, and what it runs with)
     # In process there is no request, nor a client that can leave.
     receive = ctx.request.receive if isinstance(ctx.request, Request) else None
     async with wake.listening(waiting.artifact_id, receive) as listener:
-        # A wait nobody is there to hear must not go on: it would read a person's next comment, and mark it seen.
+        # A wait nobody is there to hear must not go on: it would read a person's next comment, and mark it seen. One
+        # whose client leaves during a look is not answered either.
         while not listener.gone:
             # Before the look, so a write that commits once it has read ends the wait after it.
             listener.clear()
-            look = partial(call.look, waiting, last=wake.closed)
+            look = partial(call.look, waiting, last=wake.closed, gone=lambda: listener.gone)
             answer = await anyio.to_thread.run_sync(_call, found, look, ctx, open_store)
             if answer is not None:
                 return answer

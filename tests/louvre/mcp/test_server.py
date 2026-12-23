@@ -3,8 +3,9 @@
 import base64
 import json
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any, Final
+from unittest import mock
 
 import mcp
 import pytest
@@ -18,7 +19,7 @@ from mcp.types import CallToolResult, TextContent, TextResourceContents
 from louvre.core import accounts, page_errors, patches, receipts, style
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions
-from louvre.core.edits import TextOp
+from louvre.core.edits import HideOp, TextOp
 from louvre.core.geodata import GEOJSON
 from louvre.core.presence import Presence
 from louvre.core.store import Store
@@ -484,6 +485,33 @@ def test_a_person_s_edits_reach_the_waiting_agent_and_are_read_again(client: Cli
     assert receipts.of(ana, artifact)[thread]["seen_at"] is not None
     assert client.refused("edits_read", artifact_id=artifact, thread_id="t_none") == "not_found"
     assert client.refused("edits_read", artifact_id=artifact, skip=1) == "invalid"
+
+
+def test_edits_on_a_page_that_cannot_be_read_for_places_keep_no_feedback_from_the_agent(
+    client: Client,
+    conn: Connection,
+) -> None:
+    # A character reference of more digits than Python reads, where the contract reads none.
+    edited = client.publish(content=f"<p>Slow.</p><iframe>&#{'1' * 5_000};</iframe>")["artifact_id"]
+    other = client.publish()["artifact_id"]
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    target = {"tag": "p", "index": 0, "id": "", "classes": (), "label": None}
+    quote = {"exact": "Slow.", "prefix": "", "suffix": ""}
+    patches.send(ana, edited, 1, "Gone.", [HideOp.model_validate({"op": "hide", "target": target | {"quote": quote}})])
+    ana.comment(other, None, "Ship it?")
+
+    # As it is, and were anything else to fail as places are found.
+    for failing in (nullcontext(), mock.patch.object(patches, "found", autospec=True, side_effect=ValueError)):
+        with failing:
+            waited = client.call("feedback_wait", seconds=1)
+            conn.execute("UPDATE threads SET seen_at = NULL")
+            unread = client.call("feedback_pending")
+            read = client.call("edits_read", artifact_id=edited)
+
+        assert waited["comments"][-1]["body"] == "Ship it?"
+        assert unread["threads"][0]["comments"][-1]["body"] == "Ship it?"
+        assert waited["edits"] == unread["edits"] == read["edits"]
+        assert [e["note"] for e in read["edits"]] == ["Gone."]
 
 
 def test_page_errors_tells_the_agent_what_its_page_threw(client: Client, conn: Connection) -> None:

@@ -4,16 +4,18 @@
 // The page is always the published one with the changes put on it: making, changing, undoing, and redoing one all put
 // its element back exactly as it was, the same nodes and the same attributes, then apply what stands. Where a word was
 // is always read in the page's text as it was before the first change, so ops, and the threads' marks, name the words
-// as published however much has moved since.
+// as published however much has moved since. When the page's scripts have drawn some of it again, that text is read
+// again from what they drew, as the page would be without the changes that stand.
 
 import { drawWords as drawn, wordsNow } from './draw'
 import type { Hidden } from './draw'
 import { MAX_VALUE, STYLE_PROPERTIES } from './edits'
 import type { Op, OpKind, StyleProperty, Target } from './edits'
-import { namesOf, pickable, textHost } from './targets'
+import { namesOf, OWN, pickable, textHost } from './targets'
 import { collapse, locate, quote, readText } from './text'
-import type { Anchor, PageText } from './text'
+import type { Anchor, PageText, View } from './text'
 import { keep } from './typing'
+import type { Kept } from './typing'
 import { changedRun } from './words'
 import type { Run } from './words'
 
@@ -27,6 +29,9 @@ export const LOADS = /url\(|\\/iu
 
 /** The values of some of the properties a reader may set. */
 export type Styles = Partial<Record<StyleProperty, string>>
+
+/** An op that changes words. */
+type TextOp = Extract<Op, { op: 'text' }>
 
 /** What an op is on, found on the page. */
 export interface Place {
@@ -82,8 +87,11 @@ export interface Changes {
     again: (from: Element, target: Target) => Element | null
     /** Start on an element's words: they are kept as published until its change, if one is made, is drawn. */
     open: (host: Element) => void
-    /** Read what the words of an element being typed in are now into the change `id`, and return its op, or null. */
-    read: (id: string, host: Element) => Op | null
+    /**
+     * Read what the words of an element being typed in are now into the change `id`, and return its op, or null. It is
+     * named by `target`, as when the edit began: the page's scripts may have taken it off the page since.
+     */
+    read: (id: string, host: Element, target: Target) => Op | null
     /** Draw an element's words again as its change says, whatever typing left there. */
     close: (host: Element) => void
     /**
@@ -108,7 +116,8 @@ interface Words {
     page: PageText
     /** Where they start in the page's text as published, or null for words the page made since. */
     at: number | null
-    restore: () => void
+    /** What it held then. */
+    kept: Kept
     /** The elements inside it. */
     inside: ReadonlySet<Element>
     /** The words of those the reader hid, as they last were. */
@@ -129,15 +138,57 @@ export function changesOn(doc: Document, moved: () => void): Changes {
     const hosts = new Map<Element, Words>()
     const looks = new Map<Element, Look>()
     const orders = new Map<Element, { was: ChildNode[]; moved: Set<Node> }>()
+    // Where each change to words that its quote fits more than one place in was made, by what it says.
+    const made = new Map<string, number>()
     let published: PageText | null = null
 
-    // The page's text as published, and its elements: as they were before the first change that stands.
-    const base = (): PageText => {
-        if (!published) {
-            names.take()
-            published = readText(doc.documentElement, (element) => element.matches('[data-louvre]'))
+    // The page without the changes that stand, an element being typed in too, whose nodes are left as they are.
+    const unchanged = (): View => {
+        const nodes = new Map<Node, readonly ChildNode[]>([...orders.keys()].map((parent) => [parent, unmoved(parent)]))
+        const texts = new Map<Node, string>()
+        for (const { kept } of hosts.values()) {
+            for (const [node, inside] of kept.parents) {
+                nodes.set(node, inside)
+            }
+            for (const [text, data] of kept.texts) {
+                texts.set(text, data)
+            }
         }
-        return published
+        return { nodes: (node) => nodes.get(node) ?? node.childNodes, data: (text) => texts.get(text) ?? text.data }
+    }
+
+    // The page's text as published, and its elements: as they were before the first change that stands, or as the
+    // page's scripts have drawn them again since.
+    const base = (): PageText => published ?? reread()
+    const reread = (): PageText => {
+        const view = unchanged()
+        const elements: Element[] = []
+        const walk = (node: Node) => {
+            for (const child of view.nodes(node)) {
+                if (child instanceof Element && !child.matches(OWN)) {
+                    elements.push(child)
+                    walk(child)
+                }
+            }
+        }
+        walk(doc)
+        names.take(elements)
+        const page = readText(doc.documentElement, (element) => element.matches(OWN), view)
+        published = page
+        for (const [host, words] of hosts) {
+            words.at = startIn(page, host, words.text)
+        }
+        return page
+    }
+    /** The same, read again if the page's scripts have drawn this element since. */
+    const baseWith = (element: Element): PageText => {
+        const page = base()
+        return names.has(element) || !element.isConnected ? page : reread()
+    }
+    const name = (element: Element): Target => names.name(element, baseWith(element))
+    const find = (target: Target, later: boolean): Element | null => {
+        const page = base()
+        return names.find(target, names.whole(target.tag) ? page : reread(), later)
     }
     const on = (element: Element, kind: OpKind): Change | null =>
         [...changes.values()].find((change) => change.element === element && change.op.op === kind) ?? null
@@ -151,10 +202,9 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         if (!words) {
             const page = readText(host)
             const { text } = page
-            const span = base().within(host)
-            const at = span && base().text.slice(span.start, span.end) === text ? span.start : null
+            const at = startIn(baseWith(host), host, text)
             const inside = new Set(host.querySelectorAll('*'))
-            words = { text, page, at, restore: keep(host), inside, hidden: new Map() }
+            words = { text, page, at, kept: keep(host), inside, hidden: new Map() }
             hosts.set(host, words)
         }
         return words
@@ -177,10 +227,9 @@ export function changesOn(doc: Document, moved: () => void): Changes {
 
     /** Take what is known of an element's words to the one the page's scripts drew in its place. */
     const carry = (from: Element, to: Element) => {
-        const last = hosts.get(from)
-        if (last && from !== to) {
+        if (hosts.has(from) && from !== to) {
             hosts.delete(from)
-            wordsOf(to).at ??= last.at
+            wordsOf(to)
         }
     }
 
@@ -190,7 +239,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         if (!words) {
             return true
         }
-        words.restore()
+        words.kept.restore()
         const run = on(host, 'text')?.run
         if (!run) {
             hosts.delete(host)
@@ -274,6 +323,20 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         }
     }
 
+    /** The children of an element in the order they were published in, though some moved. */
+    const unmoved = (parent: Element): ChildNode[] => {
+        const { was, moved: before } = orderOf(parent)
+        const now = [...parent.childNodes].filter((node) => !before.has(node))
+        for (let i = was.length - 1; i >= 0; i--) {
+            const node = was[i]
+            if (node && before.has(node) && node.parentNode === parent) {
+                const next = was.slice(i + 1).find((after) => after.parentNode === parent)
+                now.splice(next ? now.indexOf(next) : now.length, 0, node)
+            }
+        }
+        return now
+    }
+
     const orderOf = (parent: Element) => orders.get(parent) ?? { was: [...parent.childNodes], moved: new Set<Node>() }
     const movesIn = (parent: Element) =>
         [...changes.values()].filter(({ op, element }) => op.op === 'reorder' && element.parentElement === parent)
@@ -296,9 +359,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         }
         const tell = (id: string, one: Element, needed: boolean) => {
             const before = now[now.indexOf(one) + 1] ?? null
-            const op: Op | null = needed
-                ? { op: 'reorder', target: names.name(one, base()), before: before && names.name(before, base()) }
-                : null
+            const op: Op | null = needed ? { op: 'reorder', target: name(one), before: before && name(before) } : null
             if (op) {
                 changes.set(id, { id, op, element: one, run: null, before, ...FRESH })
             } else {
@@ -355,14 +416,14 @@ export function changesOn(doc: Document, moved: () => void): Changes {
 
     /** Find what an op is on, as the page is now: its element, and the words or the sibling it names; or null. */
     const found = (op: Op, later: boolean): Place | null => {
-        const element = names.find(op.target, base(), later)
+        const element = find(op.target, later)
         if (!element) {
             return null
         }
         switch (op.op) {
             case 'text': {
                 const words = hostOf(element) === element ? wordsOf(element) : null
-                const start = words ? startOf(op.quote, words, base()) : null
+                const start = words ? startOf(op.quote, words, base(), made.get(saying(op))) : null
                 if (start === null) {
                     if (!on(element, 'text')) {
                         hosts.delete(element)
@@ -372,7 +433,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 return { element, run: { start, end: start + op.quote.exact.length, after: op.after }, before: null }
             }
             case 'reorder': {
-                const before = op.before ? names.find(op.before, base(), later) : null
+                const before = op.before ? find(op.before, later) : null
                 const lost = op.before && (!before || before.parentElement !== element.parentElement)
                 return lost || before === element ? null : { element, run: null, before }
             }
@@ -401,7 +462,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
     }
 
     return {
-        name: (element) => names.name(element, base()),
+        name,
         on,
         styles: (element) => looks.get(element)?.computed ?? stylesNow(element),
         put(id, op, place) {
@@ -430,14 +491,14 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         },
         host: hostOf,
         again(from, target) {
-            const to = names.find(target, base(), false)
+            const to = find(target, false)
             if (to) {
                 carry(from, to)
             }
             return to
         },
         open: (host) => void hiddenIn(host, wordsOf(host)),
-        read(id, host) {
+        read(id, host, target) {
             const words = wordsOf(host)
             const run = changedRun(words.text, wordsNow(host, words.page, hiddenIn(host, words)))
             if (!run) {
@@ -445,11 +506,14 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 return null
             }
             const [page, from] = words.at === null ? [words.text, 0] : [base().text, words.at]
-            const op: Op = {
+            const op: TextOp = {
                 op: 'text',
-                target: names.name(host, base()),
+                target,
                 quote: quote(page, from + run.start, from + run.end),
                 after: run.after,
+            }
+            if (fitting(op.quote, words, base()).length > 1) {
+                made.set(saying(op), run.start)
             }
             changes.set(id, { id, op, element: host, run, before: null, ...FRESH })
             return op
@@ -464,10 +528,10 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 }
             }
             const inside = busy && hosts.get(busy)?.inside
-            const again: [Change, Place | null][] = []
+            const lost: Change[] = []
             // Each is found before any is drawn, since drawing one moves or changes what another is found by.
             for (const change of changes.values()) {
-                const { element, op, run } = change
+                const { element, run } = change
                 const words = hosts.get(element)
                 if (
                     element.isConnected &&
@@ -488,15 +552,15 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 if (run) {
                     hosts.delete(element)
                 }
-                const at = change.spent ? null : found(op, false)
-                if (at) {
-                    if (run && words) {
-                        wordsOf(at.element).at ??= words.at
-                    }
-                    rebound(element, at.element)
-                }
-                again.push([change, at])
+                lost.push(change)
             }
+            const again = lost.map((change): [Change, Place | null] => {
+                const at = change.spent ? null : found(change.op, false)
+                if (at) {
+                    rebound(change.element, at.element)
+                }
+                return [change, at]
+            })
             for (const [change, at] of again) {
                 if (at?.element.parentElement && change.op.op === 'reorder') {
                     orders.delete(at.element.parentElement)
@@ -590,6 +654,12 @@ function unset(style: CSSStyleDeclaration, was: string): void {
     }
 }
 
+/** Where an element's words start in a page's text, or null when they are not in it as they are given. */
+function startIn(page: PageText, element: Element, words: string): number | null {
+    const span = page.within(element)
+    return span && page.text.slice(span.start, span.end) === words ? span.start : null
+}
+
 /** An element's words with a run of them changed. */
 function changed(words: string, { start, end, after }: Run): string {
     return collapse(words.slice(0, start) + after + words.slice(end))
@@ -612,8 +682,34 @@ function insert(parent: Element, { element, before }: Place): Node[] {
     return nodes
 }
 
-/** Where a quote starts in an element's words as published, or null when it is not in them. */
-function startOf({ exact, prefix, suffix }: Anchor, words: Words, page: PageText): number | null {
+/** What a change to words says, to know the same one by. */
+function saying({ target: { tag, index }, quote: { exact, prefix, suffix }, after }: TextOp): string {
+    return JSON.stringify([tag, index, exact, prefix, suffix, after])
+}
+
+/** Each place in an element's words as published that a quote of them is just what would be quoted of. */
+function fitting({ exact, prefix, suffix }: Anchor, words: Words, page: PageText): number[] {
+    const [text, from] = words.at === null ? [words.text, 0] : [page.text, words.at]
+    const places: number[] = []
+    for (let at = exact ? words.text.indexOf(exact) : -1; at !== -1; at = words.text.indexOf(exact, at + 1)) {
+        const here = quote(text, from + at, from + at + exact.length)
+        if (here.prefix === prefix && here.suffix === suffix) {
+            places.push(at)
+        }
+    }
+    return places
+}
+
+/**
+ * Where a quote starts in an element's words as published, or null when it is not in them. One that fits several places
+ * is where the change was `made`, or none where that is not known: a guess would put the reader's words elsewhere.
+ */
+function startOf(anchor: Anchor, words: Words, page: PageText, made: number | undefined): number | null {
+    const { exact, prefix, suffix } = anchor
+    const places = fitting(anchor, words, page)
+    if (places.length > 0) {
+        return places.find((place) => places.length === 1 || place === made) ?? null
+    }
     const at = words.at === null ? null : locate(page.text, { exact, prefix, suffix })
     if (at !== null && words.at !== null && at >= words.at && at + exact.length <= words.at + words.text.length) {
         return at - words.at
