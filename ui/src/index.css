@@ -1157,6 +1157,9 @@
                 border-bottom-color: var(--accent);
                 outline: none;
             }
+            &::placeholder {
+                color: var(--muted);
+            }
         }
     }
     /*
