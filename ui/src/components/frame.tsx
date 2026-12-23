@@ -8,7 +8,7 @@ import type { Theme } from '@/lib/theme'
 /** The frame's least height before the bridge reports the page's, in pixels. */
 const FIRST_HEIGHT = 480
 /** The most the frame grows to, in pixels: a page taller than this scrolls inside it. */
-const MOST_HEIGHT = 60_000
+export const MOST_HEIGHT = 60_000
 /** The sandbox: scripts, and links that open a tab of their own; never the same origin as Louvre (REQUIREMENTS L7). */
 export const SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox'
 

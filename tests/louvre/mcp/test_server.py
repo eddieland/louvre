@@ -22,6 +22,7 @@ from louvre.core.edits import TextOp
 from louvre.core.geodata import GEOJSON
 from louvre.core.presence import Presence
 from louvre.core.store import Store
+from louvre.core.wake import Wake
 from louvre.mcp import server
 from tests.conftest import MakeAgent, person
 
@@ -147,7 +148,7 @@ def connected(store: Store) -> Iterator[Client]:
 
     with (
         start_blocking_portal() as portal,
-        portal.wrap_async_context_manager(mcp.Client(server.server(open_store))) as session,
+        portal.wrap_async_context_manager(mcp.Client(server.server(open_store, Wake()))) as session,
     ):
         yield Client(portal, session)
 
