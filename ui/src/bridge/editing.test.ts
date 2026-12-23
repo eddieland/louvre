@@ -156,6 +156,19 @@ describe('selecting', () => {
         expect(last().op).toMatchObject({ op: 'hide', target: { tag: 'p', id: 'shard' } })
     })
 
+    it('edits by a double click what its first press selected, though the page scrolled in between', () => {
+        click('#shard')
+        // What had come under the pointer by the second.
+        one('h1').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+        expect(document.activeElement).toBe(one('#shard'))
+        press('Escape')
+        const under = vi.fn<Document['elementFromPoint']>(() => one('h1'))
+        Object.assign(document, { elementFromPoint: under })
+        one('h1').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+        Reflect.deleteProperty(document, 'elementFromPoint')
+        expect(document.activeElement).toBe(one('#shard'))
+    })
+
     it('takes what is under the pointer when the page drew it again as it was pressed', () => {
         // The browser then says the click was on what holds both.
         const under = vi.fn<Document['elementFromPoint']>(() => one('#shard'))
