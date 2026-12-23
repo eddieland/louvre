@@ -117,12 +117,21 @@ describe('the tray', () => {
         }
     })
 
+    it('shows which element a change of words is in, so the same words changed in another look different', () => {
+        const other: Op = { ...REWRITE, target: target('h1', 'Lock report') }
+        const { container } = render(<EditTray {...PROPS} tray={trayOf(REWRITE, other)} />)
+
+        const words = [...container.querySelectorAll('.edit-words')].map((one) => one.textContent)
+        expect(words).toEqual(['Cache report', 'Lock report'])
+        expect(button('Put back: Rewrote a heading, “Lock report”: “slow” to “fast”.')).toBeDefined()
+    })
+
     it('names each Put back by its change, so two of a kind are told apart', () => {
         const other: Op = { ...REWRITE, after: 'quick' }
         render(<EditTray {...PROPS} tray={trayOf(REWRITE, other)} />)
 
-        expect(button('Put back: Rewrote a heading: “slow” to “fast”.')).toBeDefined()
-        expect(button('Put back: Rewrote a heading: “slow” to “quick”.')).toBeDefined()
+        expect(button('Put back: Rewrote a heading, “Cache report”: “slow” to “fast”.')).toBeDefined()
+        expect(button('Put back: Rewrote a heading, “Cache report”: “slow” to “quick”.')).toBeDefined()
     })
 
     it('puts one change back, undoes, redoes, and discards', () => {

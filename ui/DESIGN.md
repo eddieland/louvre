@@ -195,9 +195,10 @@ page's own scripts could say it was pressed. It is refused while a comment or a 
   page's own links and controls do nothing meanwhile. With nothing selected, the frame itself is outlined while it has
   the keyboard.
 - **The margin** gives its place, as it does for Changes, to what is selected with its controls, then the tray: every
-  change not sent, as a comparison notes one, with "Put back", then Undo, Redo, a note, and Send. Beside a long page it
-  stays in view. In the narrow layout it is the sheet, at most 44% of the screen, so the page keeps the rest, and what
-  is selected is scrolled clear of it; "Review 4 changes" at the sheet's head goes to the tray.
+  change not sent, as a comparison notes one, its element's opening words with it and "Put back", then Undo, Redo, a
+  note, and Send. Beside a long page it stays in view. In the narrow layout it is the sheet, at most 44% of the screen,
+  so the page keeps the rest, and what is selected is scrolled clear of it; "Review 4 changes" at the sheet's head goes
+  to the tray.
 - **Each change shows at once**, in the page and in the tray, and is undone with Undo, or Ctrl or Cmd Z in the page or
   out of it. Nothing leaves the reader's browser until they send it.
 - **Out of it by key:** Tab goes on to the margin, and Shift+Tab, or Escape from what is selected there, back into the
@@ -218,7 +219,10 @@ page's own scripts could say it was pressed. It is refused while a comment or a 
   tray is a list; an element is named by what it is and its own words.
 
 An edit is the page's word until its reader sends it, as an answer is ("Answers"): drawn as text, held to a bound, and
-taken only while edit mode is on.
+taken only while edit mode is on. A row shows what changed and its element's opening words, and stays on the element it
+was first told of. What it does not show is sent unseen, and is the page's word alone: which of the page's like elements
+it is, its id and classes, and the words either side of a passage. An agent reads those as it reads the page, never as
+the reader's.
 
 ## Following
 

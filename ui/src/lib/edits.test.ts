@@ -138,6 +138,19 @@ describe('record', () => {
         expect(record(tray, 'c0', LAST, 99).tray.changes[0]).toEqual({ id: 'c0', op: LAST })
     })
 
+    it('keeps a change on the element it was first told of, whatever is said of it later', () => {
+        const aimed: Target = { ...ITEM, index: 0, id: 'x', classes: ['run this'], quote: null }
+        const tray = trayOf(['a', rewrite('fast')])
+
+        // The same words on another element would look no different, so it is no change at all.
+        expect(record(tray, 'a', { ...rewrite('fast'), target: aimed } as Op, 9e6).tray).toBe(tray)
+        const next = record(tray, 'a', { ...rewrite('quick'), target: aimed } as Op, 9e6).tray
+        expect(next.changes).toEqual([{ id: 'a', op: rewrite('quick') }])
+        // Nor when it was taken back between.
+        const back = record(putBack(tray, 'a').tray, 'a', { op: 'hide', target: aimed }, 9e6).tray
+        expect(back.changes).toEqual([{ id: 'a', op: { op: 'hide', target: HEADING } }])
+    })
+
     it('keeps a bounded number of steps, however many times the page says a change changed', () => {
         let tray = EMPTY
         for (let i = 0; i <= MOST_STEPS + 5; i += 1) {
@@ -345,6 +358,8 @@ describe('putting back', () => {
         expect(restyling(tray, HEADING)).toBe('b')
         expect(restyling(tray, { ...HEADING, index: 1 })).toBeNull()
         expect(restyling(tray, ITEM)).toBeNull()
+        // Taken to a later version, it is of the element with its words, wherever that is now.
+        expect(restyling(carry(tray).to, { ...HEADING, index: 1 })).toBe('b')
     })
 })
 
@@ -423,13 +438,18 @@ describe('lineOf', () => {
     it('says each kind of change by what was done to what, and what became what', () => {
         expect(lineOf(rewrite('fast'))).toEqual({
             label: 'Rewrote a heading',
-            words: '',
+            words: 'Cache report',
             parts: [{ name: '', was: 'slow', now: 'fast' }],
-            said: 'Rewrote a heading: “slow” to “fast”.',
+            said: 'Rewrote a heading, “Cache report”: “slow” to “fast”.',
+        })
+        // Its own words are said once where they are the ones replaced.
+        expect(lineOf(rewrite('Cache plan', 'Cache report'))).toMatchObject({
+            words: '',
+            said: 'Rewrote a heading: “Cache report” to “Cache plan”.',
         })
         expect(lineOf(rewrite(''))).toMatchObject({
             label: 'Removed words from a heading',
-            said: 'Removed words from a heading: “slow”.',
+            said: 'Removed words from a heading, “Cache report”: “slow”.',
         })
         expect(
             lineOf(
@@ -511,13 +531,14 @@ describe('a later version', () => {
         ])
     })
 
-    it('marks only what was made on the earlier page as undo and redo go back and forth', () => {
+    it('marks what names its element as on the earlier page, as undo and redo go back and forth', () => {
         const op = rewrite('fast')
         const again = record(carry(trayOf(['a', op])).to, 'a', rewrite('quick'), 1).tray
         const back = undo(again)
 
         expect(back.send).toEqual([{ type: 'edit-set', id: 'a', op, later: true }])
-        expect(redo(back.tray).send).toEqual([{ type: 'edit-set', id: 'a', op: rewrite('quick') }])
+        // Changed there, it is still on the element as it was named on the earlier page.
+        expect(redo(back.tray).send).toEqual([{ type: 'edit-set', id: 'a', op: rewrite('quick'), later: true }])
     })
 
     it('is still marked after a reload', () => {

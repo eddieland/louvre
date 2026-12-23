@@ -4,11 +4,12 @@
 //
 // What the bridge reports is the page's to say, not the reader's (D008): an op here has been read through `opOf`, and
 // is only ever drawn as text. What session storage gives back is read the same way, since anything may have written it.
-// Not all of an op is drawn: the id and classes its element is named by, and the words either side of a passage, are
-// sent unseen, as those of a comment's passage are, and are the page's word for the agent to read as such.
+// Not all of an op is drawn: which of its tag's its element is, its id and classes, and the words either side of a
+// passage are sent unseen, as those of a comment's passage are, and are the page's word for the agent to read as such.
+// So a change keeps the element it was first told of: one said later to be on another could look the same in its row.
 
 import { MAX_ID, MAX_OPS, opOf } from '@/bridge/edits'
-import type { Op, StyleOp, Target } from '@/bridge/edits'
+import type { Op, StyleOp, Target, TextOp } from '@/bridge/edits'
 import { count } from '@/lib/format'
 import { COLORS, differing, propertyWord, valueWord } from '@/lib/restyle'
 import type { Styles } from '@/lib/restyle'
@@ -85,7 +86,7 @@ export interface Done {
 export interface Line {
     /** What was done, and to what: "Rewrote a heading". */
     label: string
-    /** The element's own words, to say which one it is, or empty where `parts` already shows them. */
+    /** The element's own opening words, to say which one it is, or empty where `parts` already shows them. */
     words: string
     /** What was replaced by what. */
     parts: readonly Part[]
@@ -188,7 +189,8 @@ const NAMES: Record<string, string> = {
  * element, or dragging through a color picker, adds to the step already begun, until a pause, another change, or
  * `settle`. With `more`, the next change reported is of the same act, as when moving one element restates the move of
  * another: they are held until the last, which `more` is not said of, and are then one step. A tray that is full takes
- * no new change, nor any of the act that made it, and has the bridge put each back.
+ * no new change, nor any of the act that made it, and has the bridge put each back. A change stays on the element it
+ * was first told of, whatever is reported under its id later.
  */
 export function record(tray: Tray, id: string, op: Op | null, at: number, more = false): Done {
     const reported = [...tray.held, { id, op }]
@@ -199,7 +201,7 @@ export function record(tray: Tray, id: string, op: Op | null, at: number, more =
     const whole = tray.held.length > 0 ? { ...tray, held: [] } : tray
     // The last said of each change is what it is.
     const moves = [...new Map(reported.map((one) => [one.id, one.op]))]
-        .map(([on, to]): Move => ({ id: on, from: opIn(whole, on), to }))
+        .map(([on, to]): Move => ({ id: on, from: opIn(whole, on), to: aimed(whole, on, to) }))
         .filter(({ from, to }) => !same(from, to))
     const [only, ...others] = moves
     if (only === undefined) {
@@ -210,7 +212,8 @@ export function record(tray: Tray, id: string, op: Op | null, at: number, more =
         const back = moves.map(({ id: on, from }) => ({ id: on, from, to: from })).toReversed()
         return { tray: settle(whole), send: sends(back, tray), said: FULL }
     }
-    return others.length > 0 ? { ...act(whole, moves), send: [] } : stream(whole, only, at)
+    const named = { ...whole, older: olderWith(whole, moves) }
+    return others.length > 0 ? { ...act(named, moves), send: [] } : stream(named, only, at)
 }
 
 /** End the step being typed, so that the next key begins another: the reader left the element, or acted elsewhere. */
@@ -314,7 +317,12 @@ export function sameOps(a: readonly Op[], b: readonly Op[]): boolean {
 /** The restyling of an element in the tray, which the inspector's "Reset" puts back, or null. */
 export function restyling(tray: Tray, target: Target): string | null {
     const on = tray.changes.find(
-        ({ op }) => op.op === 'style' && op.target.tag === target.tag && op.target.index === target.index,
+        ({ op }) =>
+            op.op === 'style' &&
+            // Which of its tag's it was, on an earlier version, says nothing here.
+            (tray.older.includes(op)
+                ? likewise(op.target, target)
+                : op.target.tag === target.tag && op.target.index === target.index),
     )
     return on?.id ?? null
 }
@@ -326,7 +334,8 @@ export function lineOf(op: Op): Line {
     switch (op.op) {
         case 'text': {
             const part = { name: '', was: op.quote.exact, now: op.after }
-            return { label, words: '', parts: [part], said: sentence(told([{ id: '', from: null, to: op }])) }
+            const said = sentence(told([{ id: '', from: null, to: op }]))
+            return { label, words: beside(op), parts: [part], said }
         }
         case 'style': {
             const parts = partsOf(null, op)
@@ -407,11 +416,12 @@ function trayWith(changes: readonly Change[], older: readonly Op[]): Tray {
 
 /** Whether two changes, on two versions of a page, are of one kind to one element, named by its words. */
 function alike(a: Change, b: Change): boolean {
-    const [one, other] = [a.op.target, b.op.target]
-    if (a.id === b.id) {
-        return true
-    }
-    if (a.op.op !== b.op.op || one.tag !== other.tag) {
+    return a.id === b.id || (a.op.op === b.op.op && likewise(a.op.target, b.op.target))
+}
+
+/** Whether two versions' names are of one element, by its words, or its label, id, or place where it has none. */
+function likewise(one: Target, other: Target): boolean {
+    if (one.tag !== other.tag) {
         return false
     }
     const named = one.quote?.exact ?? one.label
@@ -434,6 +444,27 @@ function ordered(value: unknown): unknown {
 
 function opIn(tray: Tray, id: string): Op | null {
     return tray.changes.find((change) => change.id === id)?.op ?? null
+}
+
+/** A change as reported, but on the element its id was first told of, as far back as undo goes. */
+function aimed(tray: Tray, id: string, op: Op | null): Op | null {
+    const step = [...tray.past, ...tray.future].flat().find((move) => move.id === id)
+    const first = opIn(tray, id) ?? step?.from ?? step?.to
+    return op && first ? { ...op, target: first.target } : op
+}
+
+/** The ops made on an earlier version, and what these moves make of any, which still name their elements as there. */
+function olderWith(tray: Tray, moves: readonly Move[]): readonly Op[] {
+    const again = moves.flatMap(({ to }) => (to && tray.older.some(({ target }) => target === to.target) ? [to] : []))
+    if (again.length === 0) {
+        return tray.older
+    }
+    // Only what undo or redo may bring back is kept, so typing on does not fill the memory.
+    const live = new Set([
+        ...tray.changes.map(({ op }) => op),
+        ...tray.past.flat().flatMap(({ from, to }) => [from, to]),
+    ])
+    return [...tray.older.filter((op) => live.has(op)), ...again]
 }
 
 /** Record one change made by itself, which may go on with the step already begun. */
@@ -585,6 +616,12 @@ function begun(from: Op | null, to: Op): string {
     return changing.length > 0 ? `${quoted(did, wordsOf(to.target))}: ${changing.join(', ')}` : did
 }
 
+/** An element's opening words, for a change of words in it, or empty when the words replaced are those already. */
+function beside(op: TextOp): string {
+    const words = wordsOf(op.target)
+    return op.quote.exact.startsWith(words) ? '' : words
+}
+
 /** Say a step, to follow "Undid:", or as a sentence of its own. */
 function told(moves: readonly Move[]): string {
     if (moves.length > 1 && moves.every(({ to }) => to === null)) {
@@ -601,7 +638,10 @@ function told(moves: readonly Move[]): string {
     switch (to.op) {
         case 'text': {
             const { quote, after } = to
-            return after ? `${did}: ${passage(quote.exact)} to ${passage(after)}` : `${did}: ${passage(quote.exact)}`
+            const where = quoted(did, beside(to))
+            return after
+                ? `${where}: ${passage(quote.exact)} to ${passage(after)}`
+                : `${where}: ${passage(quote.exact)}`
         }
         case 'style': {
             const parts = partsOf(from?.op === 'style' ? from : null, to)
