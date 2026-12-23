@@ -481,6 +481,8 @@ def test_a_page_is_edited_and_sent_by_the_keyboard_alone(context: BrowserContext
 
     page.keyboard.press("e")
     expect(frame.locator("html[data-louvre-edit]")).to_be_attached()
+    # Turned on while the page still loads, it gets the keyboard once it says it is there.
+    expect(page.locator("iframe.exhibit")).to_be_focused()
     page.keyboard.press("ArrowDown")
     page.keyboard.press("ArrowRight")
     expect(page.locator(".edit-picked[role=status], output.edit-picked")).to_contain_text("Selected a heading")
