@@ -253,16 +253,15 @@ async def watch(
     request: Request,
     artifact_id: str,
     since: Annotated[str, Query(max_length=watched.MAX_TOKEN)],
-    seconds: Annotated[int, Query(ge=0, le=MOST_WATCH)] = MOST_WATCH,
 ) -> dict[str, object]:
-    """Which parts of an artifact have changed since a token, once one has, or none after `seconds` (U23).
+    """Which parts of an artifact have changed since a token, once one has, or none after `MOST_WATCH` seconds (U23).
 
     Answered with the token to watch from next, and `held`: false when no more pages may wait now, or the server is
     stopping, so the page is to ask again only in a while. Each look at the artifact is held to what the reader may
     read, as the artifact's own route is; between them the page waits holding no thread and no connection.
     """
     found = database(request)
-    deadline = time.monotonic() + seconds
+    deadline = time.monotonic() + MOST_WATCH
     async with found.wake.listening(artifact_id, request.receive) as listener:
         with found.page_waiting() as held:
             while True:

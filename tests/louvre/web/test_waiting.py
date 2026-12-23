@@ -18,6 +18,7 @@ from louvre.core import accounts, receipts, wait
 from louvre.core.db import Connection
 from louvre.core.presence import Presence
 from louvre.core.store import Store
+from louvre.web import api
 from louvre.web.app import create
 from tests.conftest import WRITES, MakeAgent, MakeWeb, person, running, sign_in, web_settings
 
@@ -243,10 +244,8 @@ def test_a_watch_answers_at_once_what_changed_before_it_and_with_nothing_at_its_
         since = ana.get(f"/api/artifacts/{artifact}").json()["watch"]
         ana.post(f"/api/artifacts/{artifact}/threads", json={"body": "Ship it?"})
         changed = ana.get(f"/api/artifacts/{artifact}/watch", params={"since": since}).json()
-        nothing = ana.get(
-            f"/api/artifacts/{artifact}/watch",
-            params={"since": changed["token"], "seconds": 0},
-        ).json()
+        with mock.patch.object(api, "MOST_WATCH", 0):
+            nothing = ana.get(f"/api/artifacts/{artifact}/watch", params={"since": changed["token"]}).json()
 
     assert changed["changed"] == ["threads"]
     assert nothing == {"token": changed["token"], "changed": [], "held": True}
