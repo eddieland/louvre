@@ -14,6 +14,7 @@ patch says how many ops are left, and `read` gives them from there.
 
 import json
 import logging
+import time
 from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
@@ -144,10 +145,12 @@ def read(store: Store, artifact_id: str, thread_id: str | None = None, skip: int
     return {"artifact_id": artifact_id, "edits": given, "more": len(rows) - len(shown)}
 
 
-def carried(store: Store, thread_ids: Collection[str]) -> list[dict[str, object]]:
+def carried(store: Store, thread_ids: Collection[str], *, within: float | None = None) -> list[dict[str, object]]:
     """Give the patches the open threads among `thread_ids` carry, as `read` gives them, for a call that returns them.
 
-    A patch on a thread a person has resolved is one they no longer ask for: `read` still gives it, by its thread.
+    A patch on a thread a person has resolved is one they no longer ask for: `read` still gives it, by its thread. For
+    a caller that does not wait long, places are looked for only `within` so many seconds by the clock, once its turn
+    has come; `read` finds the rest.
 
     Returns:
         The patches, oldest first; none for threads that carry none, or that the scope does not reach.
@@ -160,7 +163,7 @@ def carried(store: Store, thread_ids: Collection[str]) -> list[dict[str, object]
             " AND a.deleted_at IS NULL AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) ORDER BY t.n",
             {"threads": sorted(thread_ids)} | store.reach(),
         ).fetchall()
-    return _within(store, rows)
+    return _within(store, rows, within=within)
 
 
 def _kept(store: Store, send_key: str) -> str | None:
@@ -182,7 +185,13 @@ _PATCHES: Final = (
 )
 
 
-def _within(store: Store, rows: Sequence[Row], skip: int = 0) -> list[dict[str, object]]:
+def _within(
+    store: Store,
+    rows: Sequence[Row],
+    skip: int = 0,
+    *,
+    within: float | None = None,
+) -> list[dict[str, object]]:
     """Give patches as an agent reads them, held together to `MOST_SHOWN`: the first always, then each that fits.
 
     Returns:
@@ -190,12 +199,12 @@ def _within(store: Store, rows: Sequence[Row], skip: int = 0) -> list[dict[str, 
     """
     if not rows:
         return []
-    with _turn(store) as budget:
+    with _turn(store, within) as budget:
         return _held(store, rows, skip, budget)
 
 
 @contextmanager
-def _turn(store: Store) -> Iterator[Budget]:
+def _turn(store: Store, within: float | None) -> Iterator[Budget]:
     """Take a turn at finding places, for one answer, while the block lasts.
 
     Yields:
@@ -203,14 +212,18 @@ def _turn(store: Store) -> Iterator[Budget]:
     """
     turns = store.finding
     if turns is None:
-        yield Budget()
+        yield _budget(within)
     elif turns.acquire(timeout=TURN_WITHIN):
         try:
-            yield Budget()
+            yield _budget(within)
         finally:
             turns.release()
     else:
         yield Budget(0)
+
+
+def _budget(within: float | None) -> Budget:
+    return Budget() if within is None else Budget(within, clock=time.monotonic)
 
 
 def _held(store: Store, rows: Sequence[Row], skip: int, budget: Budget) -> list[dict[str, object]]:
