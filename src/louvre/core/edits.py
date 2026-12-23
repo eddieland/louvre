@@ -10,6 +10,7 @@ report any op the bridge can (D008), so an op is held to its bounds here, and is
 markup or a style Louvre applies.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Annotated, Final, Literal, assert_never
@@ -37,6 +38,8 @@ MAX_TAG: Final = 32
 MAX_ID: Final = 128
 #: The most characters of a page's words that a line of a patch's comment quotes.
 QUOTED: Final = 60
+#: The most properties of a restyled element that a line names.
+MOST_STYLED: Final = 5
 
 
 class StyleProperty(StrEnum):
@@ -59,8 +62,8 @@ class StyleProperty(StrEnum):
     GAP = "gap"
 
 
-def without_nul(value: str) -> str:
-    """Hold a string to what Postgres keeps, which has no NUL; no page's text has one either.
+def keepable(value: str) -> str:
+    """Hold a string to what Postgres keeps: no NUL, and no half of a character that JavaScript writes as two.
 
     Returns:
         The string.
@@ -70,12 +73,24 @@ def without_nul(value: str) -> str:
     """
     if "\x00" in value:
         raise ValueError("a NUL is not text")
+    if _HALF.search(value):
+        raise ValueError("half a character is not text")
     return value
 
 
+def _trimmed(value: str) -> str:
+    whole = value[1:] if _HALF.match(value) else value
+    return whole[:-1] if _HALF.match(whole[-1:]) else whole
+
+
+#: Half of a character past the first 65,536, an emoji among them: a surrogate, which JavaScript's strings count by.
+_HALF: Final = re.compile(r"[\ud800-\udfff]")
 #: A string as an op carries one.
-type Text = Annotated[StrictStr, AfterValidator(without_nul)]
-type _Side = Annotated[Text, Field(max_length=MAX_ID)]
+type Text = Annotated[StrictStr, AfterValidator(keepable)]
+#: Text the bridge cut out of the page's, where a cut can leave half a character at an end: it is dropped, since the
+#: person whose changes would be refused for it could do nothing about it.
+type _Cut = Annotated[StrictStr, AfterValidator(_trimmed), AfterValidator(keepable)]
+type _Side = Annotated[_Cut, Field(max_length=MAX_ID)]
 type _Styles = Mapping[StyleProperty, Annotated[Text, Field(max_length=MAX_VALUE)]]
 
 
@@ -86,7 +101,7 @@ class _Given(BaseModel):
 class Opening(_Given):
     """An element's opening words, and the page's text either side of them."""
 
-    exact: Annotated[Text, Field(min_length=1, max_length=MAX_OPENING)]
+    exact: Annotated[_Cut, Field(min_length=1, max_length=MAX_OPENING)]
     prefix: _Side
     suffix: _Side
 
@@ -107,7 +122,7 @@ class Target(_Given):
     #: Which of the page's elements of that tag it is, in document order as the page was loaded, from 0.
     index: Annotated[StrictInt, Field(ge=0, le=MAX_CONTENT)]
     #: Its id, or empty.
-    id: _Side
+    id: Annotated[Text, Field(max_length=MAX_ID)]
     classes: Annotated[
         Sequence[Annotated[Text, Field(min_length=1, max_length=MAX_CLASS)]],
         Field(max_length=MAX_CLASSES),
@@ -115,7 +130,7 @@ class Target(_Given):
     #: None when it has no words.
     quote: Opening | None
     #: For one with no words, its own label (its alt, aria-label, or title); else None.
-    label: Annotated[Text, Field(max_length=MAX_LABEL)] | None
+    label: Annotated[_Cut, Field(max_length=MAX_LABEL)] | None
 
 
 class TextOp(_Given):
@@ -198,8 +213,9 @@ def line(op: Op) -> str:
             put = f"to {_quoted(after)}" if after.strip() else "to nothing"
             return f"Changed {_quoted(quote.exact)} {put}"
         case StyleOp(target=target):
-            changes = "; ".join(_styled(op, name) for name in op.set)
-            return f"Restyled {_named(target)}: {changes}"
+            changes = [_styled(op, name) for name in op.set]
+            more = [f"and {len(changes) - MOST_STYLED} more"] if len(changes) > MOST_STYLED else []
+            return f"Restyled {_named(target)}: {'; '.join([*changes[:MOST_STYLED], *more])}"
         case HideOp(target=target):
             return f"Hid {_named(target)}"
         case ReorderOp(target=target, before=before):

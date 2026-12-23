@@ -812,8 +812,12 @@ def test_a_person_sends_their_edits_and_the_page_reads_them_back(
     assert client.post(url, json=given).status_code == 403
     assert client.post(url, json={**given, "ops": []}, headers=WRITES).status_code == 422
     assert client.post(url, json={**given, "note": "a\x00"}, headers=WRITES).status_code == 422
+    # Half an emoji, as JavaScript cuts one and writes it: an escape.
+    escaped = {**WRITES, "content-type": "application/json"}
+    assert client.post(url, content=json.dumps({**given, "note": "a \ud83d"}), headers=escaped).status_code == 422
     assert client.post(url, json={**given, "version": 9}, headers=WRITES).status_code == 404
-    sent = client.post(url, json=given, headers=WRITES)
+    cut = {"op": "hide", "target": {**on, "quote": {"exact": "Report", "prefix": "", "suffix": "We will retry\ud83d"}}}
+    sent = client.post(url, content=json.dumps({**given, "ops": [cut]}), headers=escaped)
 
     assert sent.status_code == 201
     thread, edit = sent.json()["thread"], sent.json()["edit"]
