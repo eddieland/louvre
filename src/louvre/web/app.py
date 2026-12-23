@@ -380,6 +380,7 @@ class _Mcp:
                 request.state.token_scope,
                 base_url=request.state.base_url,
                 wake=self.found.wake,
+                finding=self.found.finding,
             )
 
 

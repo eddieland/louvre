@@ -13,7 +13,9 @@ patch says how many ops are left, and `read` gives them from there.
 """
 
 import json
-from collections.abc import Collection, Sequence
+import logging
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Final
 
@@ -21,7 +23,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from pydantic import TypeAdapter
 
 from louvre.core import geodata, receipts
-from louvre.core.edit_sources import Found, found, place_json
+from louvre.core.edit_sources import Found, found, nowhere, place_json
 from louvre.core.edits import MAX_NOTE, Op, Ops, ReorderOp, in_words
 from louvre.core.page_source import Budget
 from louvre.core.store import Row, Store, Via, bounded, iso
@@ -32,12 +34,29 @@ MOST: Final = 50
 #: patch's diff has a bound of its own (`louvre.core.edit_sources.MOST_DIFF`).
 MOST_OPS_SHOWN: Final = 12_000
 MOST_SHOWN: Final = 24_000
+#: How many answers of one server find places at a time: it is work, which threads only share, and a slow page's keeps
+#: everyone else waiting. An answer that has no turn within `TURN_WITHIN` seconds gives its ops without places.
+MOST_FINDING: Final = 2
+TURN_WITHIN: Final = 1.0
 #: Reads ops as they are kept.
 _OPS: Final = TypeAdapter[Sequence[Op]](Ops)
 
+_log = logging.getLogger(__name__)
 
-def send(store: Store, artifact_id: str, version: int, note: str, ops: Sequence[Op]) -> str:
+
+def send(
+    store: Store,
+    artifact_id: str,
+    version: int,
+    note: str,
+    ops: Sequence[Op],
+    *,
+    key: str | None = None,
+) -> str:
     """Send a person's changes to a version of an artifact to its agent, in a new thread on the whole artifact.
+
+    A page that never heard whether its patch arrived sends it again under the same `key`, the page's name for that one
+    send: a patch the same person sent on the artifact under it is given as it is, and nothing is kept.
 
     Returns:
         The thread's id.
@@ -49,18 +68,22 @@ def send(store: Store, artifact_id: str, version: int, note: str, ops: Sequence[
     if store.scope.via != Via.WEB or store.scope.account_id is None:
         raise Refused(Code.READ_ONLY, "only a person edits a page, on the web")
     bounded("note", note, MAX_NOTE)
+    send_key = None if key is None else f"{store.scope.account_id}/{artifact_id}/{key}"
     with store.writing():
         store.artifact_row(artifact_id)
+        if send_key is not None and (kept := _kept(store, send_key)) is not None:
+            return kept
         if _content(store, artifact_id, version)[0] == geodata.GEOJSON:
             raise Refused(Code.INVALID, "a map takes no edits: comment on a place on it instead")
         opened = store.comment(artifact_id, None, in_words(note, ops), version=version)
         store.connection.execute(
-            "INSERT INTO patches (thread_id, comment_id, note, ops) VALUES (%s, %s, %s, %s)",
+            "INSERT INTO patches (thread_id, comment_id, note, ops, send_key) VALUES (%s, %s, %s, %s, %s)",
             (
                 opened["thread_id"],
                 opened["comment_id"],
                 note.strip(),
                 json.dumps([op.model_dump(mode="json") for op in ops]),
+                send_key,
             ),
         )
     return str(opened["thread_id"])
@@ -140,6 +163,17 @@ def carried(store: Store, thread_ids: Collection[str]) -> list[dict[str, object]
     return _within(store, rows)
 
 
+def _kept(store: Store, send_key: str) -> str | None:
+    """Find the patch kept under a send's key, having waited for the same send where it is being kept now.
+
+    Returns:
+        Its thread's id, or None for no such patch.
+    """
+    store.connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (send_key,))
+    row = store.connection.execute("SELECT thread_id FROM patches WHERE send_key = %s", (send_key,)).fetchone()
+    return None if row is None else str(row["thread_id"])
+
+
 #: A patch, with its thread's version and its comment's author and time.
 _PATCHES: Final = (
     "SELECT p.thread_id, p.note, p.ops, t.artifact_id, t.anchored_version AS version, c.created_at,"
@@ -154,9 +188,34 @@ def _within(store: Store, rows: Sequence[Row], skip: int = 0) -> list[dict[str, 
     Returns:
         The patches; one past the bound has none of its ops, and says how many it has.
     """
+    if not rows:
+        return []
+    with _turn(store) as budget:
+        return _held(store, rows, skip, budget)
+
+
+@contextmanager
+def _turn(store: Store) -> Iterator[Budget]:
+    """Take a turn at finding places, for one answer, while the block lasts.
+
+    Yields:
+        The work it may put in: none where its turn did not come.
+    """
+    turns = store.finding
+    if turns is None:
+        yield Budget()
+    elif turns.acquire(timeout=TURN_WITHIN):
+        try:
+            yield Budget()
+        finally:
+            turns.release()
+    else:
+        yield Budget(0)
+
+
+def _held(store: Store, rows: Sequence[Row], skip: int, budget: Budget) -> list[dict[str, object]]:
     given: list[dict[str, object]] = []
     left = MOST_SHOWN
-    budget = Budget()
     for row in rows:
         ops = _OPS.validate_python(row["ops"])
         head = {
@@ -192,7 +251,13 @@ def _sourced(store: Store, row: Row, ops: Sequence[Op], skip: int, budget: Budge
     """
     with store.reading():
         content_type, content = _content(store, str(row["artifact_id"]), int(str(row["version"])))
-    at = found(content_type, content, ops, budget)
+    try:
+        at = found(content_type, content, ops, budget)
+    except Exception:  # noqa: BLE001  (whatever a page makes it raise)
+        # A page is anyone's. One that breaks this must not keep its patch, and with it all other feedback, from the
+        # agent: every answer that holds the thread would fail.
+        _log.exception("no places for the edits on %s of %s", row["thread_id"], row["artifact_id"])
+        at = nowhere(ops)
     shown: list[dict[str, object]] = []
     room = MOST_OPS_SHOWN
     for n in range(skip, len(ops)):

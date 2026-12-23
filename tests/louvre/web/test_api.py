@@ -834,3 +834,27 @@ def test_a_person_sends_their_edits_and_the_page_reads_them_back(
     patches.read(agent(), published)
     [seen] = client.get(f"/api/artifacts/{published}/threads").json()["threads"]
     assert seen["receipt"]["seen_at"] is not None
+
+
+def test_edits_sent_again_under_their_key_are_kept_once(web: MakeWeb, published: str) -> None:
+    ana, bo = web(), web()
+    sign_in(ana, "ana", "Ana Ruiz")
+    sign_in(bo, "bo", "Bo Chen")
+    quote = {"exact": "Report", "prefix": "", "suffix": ""}
+    target = {"tag": "h1", "index": 0, "id": "", "classes": [], "label": None, "quote": quote}
+    given: dict[str, object] = {"version": 1, "note": "", "ops": [{"op": "hide", "target": target}], "key": "3f2c-a"}
+    url = f"/api/artifacts/{published}/edits"
+
+    first = ana.post(url, json=given, headers=WRITES)
+    again = ana.post(url, json=given, headers=WRITES)
+
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert again.json()["edit"] == first.json()["edit"]
+    assert again.json()["thread"]["id"] == first.json()["thread"]["id"]
+    assert len(ana.get(url).json()["edits"]) == 1
+    # Another press of Send, another person's under the same key, and one with none are each a patch of their own.
+    for client, body in ((ana, given | {"key": "3f2c-b"}), (bo, given), (ana, given | {"key": None})):
+        assert client.post(url, json=body, headers=WRITES).status_code == 201
+    assert len({e["thread_id"] for e in ana.get(url).json()["edits"]}) == 4
+    for bad in ("", "a b", "a" * 65, "a/b", "a\n"):
+        assert ana.post(url, json=given | {"key": bad}, headers=WRITES).status_code == 422
