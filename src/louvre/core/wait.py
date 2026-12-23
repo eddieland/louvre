@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from typing import Final
 
-from louvre.core import page_errors
+from louvre.core import page_errors, patches
 from louvre.core.decisions import Decisions
 from louvre.core.presence import LEAST_FOR, Activity, Presence
 from louvre.core.store import Store
@@ -61,7 +61,8 @@ class Waiting:
 
         Returns:
             `comments`, the people's changes to comments and threads, as `comment_feed` gives them; `decisions`, their
-            answers and the like, as `decision_feed` gives them; `errors`, what the pages threw as they ran, as
+            answers and the like, as `decision_feed` gives them; `edits`, the patches those comments' threads carry, as
+            `edits_read` gives them (louvre.core.patches); `errors`, what the pages threw as they ran, as
             `page_errors` gives them; `since`, `decisions_since`, and `errors_since`, the cursors to pass the next
             wait, or the feeds; and `timed_out`, true when nothing came.
 
@@ -84,6 +85,7 @@ class Waiting:
                 return {
                     "comments": comments,
                     "decisions": decisions,
+                    "edits": patches.carried(store, {str(c["thread_id"]) for c in comments}),
                     "errors": errors,
                     "since": since,
                     "decisions_since": decisions_since,

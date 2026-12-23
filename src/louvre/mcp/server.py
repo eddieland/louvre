@@ -53,7 +53,9 @@ INSTRUCTIONS: Final = (
     "People see you at work on an artifact while you call tools on it; say what you are doing with presence_set. "
     "While a person reviews with you, wait for their next comment or answer with feedback_wait rather than paging "
     "the feeds. People also comment after you have gone: before you start work on artifacts published before, call "
-    "feedback_pending for what they said that no agent has read. A page that throws as it runs in a reader's browser "
+    "feedback_pending for what they said that no agent has read. They can also edit the page itself and send you the "
+    "changes as a patch, in either's edits: apply its diff, do the rest from each op's source, publish, and resolve "
+    "the thread; edits_read reads a long one on. A page that throws as it runs in a reader's browser "
     "tells you through feedback_wait and page_errors: fix it before they have to say so."
 )
 

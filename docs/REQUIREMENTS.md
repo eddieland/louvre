@@ -227,6 +227,25 @@ the page's word about itself, as its own scripts could say it, and taken for no 
 `page_errors`, a tool of Louvre's (D011), `artifact_read` unchanged, and `feedback_wait` returns with one as it does
 with a comment; the page says over its margin what the page threw, and whether its agent has read it.
 
+### U22. A person edits the page itself, and its agent gets the changes as one patch
+
+In progress, at the operator's word, outside the milestones: the agent's half is built (2026-12-23), and the page's is
+not. A comment is a slow way to say what an edit shows. A person changes an open page in place: its words, an element's
+style, whether it shows, and its order among its siblings. What they keep they send together, with a note, as one
+patch.
+
+A patch is sent as a comment is: it opens a thread on the whole artifact whose comment says the changes in words, so its
+receipt (U18), the inbox, a reply, and resolving it are a thread's, and canopy's readers read it unchanged. It goes when
+that comment is deleted. `feedback_wait` and `feedback_pending` (U15) return it with the comment, and `edits_read`, a
+tool of Louvre's (D011), reads it again, a long one a part at a time.
+
+Each change names its element by words first, as an anchor does (L2), and Louvre finds it in the source of the version
+edited, HTML or Markdown, and gives its lines, or says it is not sure: the page's scripts may have changed what the
+person saw, and a wrong place is worse than none. The changes to words come as a unified diff of that version's content
+too, where the words are in the source in one piece, so the agent applies them and does the rest by hand. A map takes no
+edits. What a patch quotes is the page's, whose scripts are untrusted (L7): it is held to a bound and handed on as data,
+and nothing is sent without the person's own act.
+
 ## The contract
 
 ### L1. Serve the artifacts contract's eight tools over MCP's streamable HTTP
@@ -235,8 +254,8 @@ Built. `artifact_publish`, `artifact_read`, `artifact_list`, `thread_list`, `com
 `comment_reply`, `comment_create`, and `thread_resolve`, with the inputs, results, and refusal codes the contract
 names, so a skill written against canopy's local store works against Louvre unchanged. No tool archives an artifact or
 changes who may see it. Louvre's own tools, `style_get` and `style_check` (U6), the decisions' five (U7),
-`presence_set` (U14), `feedback_wait` and `feedback_pending` (U15), and `page_errors` (U21), are added beside them
-and change none of them (D011).
+`presence_set` (U14), `feedback_wait` and `feedback_pending` (U15), `page_errors` (U21), and `edits_read` (U22), are
+added beside them and change none of them (D011).
 
 ### L2. Versions keep their threads, and anchors are words, never positions
 
