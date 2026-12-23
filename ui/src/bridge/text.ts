@@ -248,12 +248,15 @@ export function anchorOf(exact: string, prefix = '', suffix = ''): Anchor {
     return { exact: collapse(exact), prefix: collapse(prefix), suffix: collapse(suffix) }
 }
 
-/** Quote the text from start to end as an anchor, with up to CONTEXT characters either side. */
+/**
+ * Quote the text from start to end as an anchor, with up to CONTEXT characters either side. A cut never leaves half of
+ * a character that a string holds as two, as an emoji: the server refuses one.
+ */
 export function quote(text: string, start: number, end: number): Anchor {
     return anchorOf(
         text.slice(start, end),
-        text.slice(Math.max(0, start - CONTEXT), start),
-        text.slice(end, end + CONTEXT),
+        text.slice(Math.max(0, start - CONTEXT), start).replace(/^[\uDC00-\uDFFF]/u, ''),
+        text.slice(end, end + CONTEXT).replace(/[\uD800-\uDBFF]$/u, ''),
     )
 }
 

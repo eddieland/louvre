@@ -23,6 +23,7 @@ from pydantic import TypeAdapter
 from louvre.core import geodata, receipts
 from louvre.core.edit_sources import Found, found, place_json
 from louvre.core.edits import MAX_NOTE, Op, Ops, ReorderOp, in_words
+from louvre.core.page_source import Budget
 from louvre.core.store import Row, Store, Via, bounded, iso
 
 #: The most patches one answer lists: the oldest on an artifact. `more` says how many more there are.
@@ -92,8 +93,8 @@ def listed(store: Store, artifact_id: str) -> list[dict[str, object]]:
 def read(store: Store, artifact_id: str, thread_id: str | None = None, skip: int = 0) -> dict[str, object]:
     """Read the patches on an artifact's open threads, oldest first, or the one on `thread_id`, past its `skip` ops.
 
-    An agent's read is its seeing them: its receipts read Seen, up to the comment that carried each and no further, as
-    a reply after it is not read here.
+    An agent's read is its seeing them, once they are found: its receipts read Seen, up to the comment that carried each
+    and no further, as a reply after it is not read here.
 
     Returns:
         `edits`, the patches, at most `MOST`, and `more`, how many were left out.
@@ -114,9 +115,10 @@ def read(store: Store, artifact_id: str, thread_id: str | None = None, skip: int
     if thread_id is not None and not rows:
         raise Refused(Code.NOT_FOUND, f"no thread {thread_id!r} on {artifact_id} carries edits")
     shown = rows[:MOST]
+    given = _within(store, shown, skip)
     sent = {str(r["thread_id"]): r["created_at"] for r in shown}
     receipts.saw(store, sent, {k: at for k, at in sent.items() if isinstance(at, datetime)})
-    return {"artifact_id": artifact_id, "edits": _within(store, shown, skip), "more": len(rows) - len(shown)}
+    return {"artifact_id": artifact_id, "edits": given, "more": len(rows) - len(shown)}
 
 
 def carried(store: Store, thread_ids: Collection[str]) -> list[dict[str, object]]:
@@ -125,14 +127,15 @@ def carried(store: Store, thread_ids: Collection[str]) -> list[dict[str, object]
     A patch on a thread a person has resolved is one they no longer ask for: `read` still gives it, by its thread.
 
     Returns:
-        The patches, oldest first; none for threads that carry none.
+        The patches, oldest first; none for threads that carry none, or that the scope does not reach.
     """
     if not thread_ids:
         return []
     with store.reading():
         rows = store.connection.execute(
-            f"{_PATCHES} WHERE t.id = ANY(%s) AND t.state = 'open' ORDER BY t.n",
-            (sorted(thread_ids),),
+            f"{_PATCHES} JOIN artifacts a ON a.id = t.artifact_id WHERE t.id = ANY(%(threads)s) AND t.state = 'open'"
+            " AND a.deleted_at IS NULL AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) ORDER BY t.n",
+            {"threads": sorted(thread_ids)} | store.reach(),
         ).fetchall()
     return _within(store, rows)
 
@@ -153,6 +156,7 @@ def _within(store: Store, rows: Sequence[Row], skip: int = 0) -> list[dict[str, 
     """
     given: list[dict[str, object]] = []
     left = MOST_SHOWN
+    budget = Budget()
     for row in rows:
         ops = _OPS.validate_python(row["ops"])
         head = {
@@ -168,7 +172,7 @@ def _within(store: Store, rows: Sequence[Row], skip: int = 0) -> list[dict[str, 
             "note": row["note"],
             "created_at": iso(row["created_at"]),
         }
-        whole = head | _sourced(store, row, ops, skip) if left > 0 else head
+        whole = head | _sourced(store, row, ops, skip, budget) if left > 0 else head
         size = len(json.dumps(whole, ensure_ascii=False))
         if left <= 0 or (given and size > left):
             given.append(head | {"ops": [], "diff": "", "applied": [], "more": len(ops)})
@@ -179,8 +183,8 @@ def _within(store: Store, rows: Sequence[Row], skip: int = 0) -> list[dict[str, 
     return given
 
 
-def _sourced(store: Store, row: Row, ops: Sequence[Op], skip: int) -> dict[str, object]:
-    """Find a patch's ops in the version edited, and give those past `skip` that fit.
+def _sourced(store: Store, row: Row, ops: Sequence[Op], skip: int, budget: Budget) -> dict[str, object]:
+    """Find a patch's ops in the version edited, while the answer's budget lasts, and give those past `skip` that fit.
 
     Returns:
         The ops, each with its number, `n`, and its `source`; the diff, once, with the first; the ops it makes; and
@@ -188,7 +192,7 @@ def _sourced(store: Store, row: Row, ops: Sequence[Op], skip: int) -> dict[str, 
     """
     with store.reading():
         content_type, content = _content(store, str(row["artifact_id"]), int(str(row["version"])))
-    at = found(content_type, content, ops)
+    at = found(content_type, content, ops, budget)
     shown: list[dict[str, object]] = []
     room = MOST_OPS_SHOWN
     for n in range(skip, len(ops)):

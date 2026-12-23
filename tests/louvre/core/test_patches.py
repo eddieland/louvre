@@ -2,10 +2,11 @@
 
 import json
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
+from unittest import mock
 
 import pytest
 from canopy_artifacts.contract.limits import MAX_BODY
@@ -15,7 +16,7 @@ from pydantic import TypeAdapter, ValidationError
 from louvre.core import accounts, inbox, patches, receipts
 from louvre.core.db import Connection
 from louvre.core.edit_sources import MOST_DIFF
-from louvre.core.edits import MAX_NOTE, MOST_OPS, Op, Ops, in_words
+from louvre.core.edits import MAX_NOTE, MOST_OPS, MOST_STYLED, Op, Ops, StyleProperty, TextOp, in_words
 from louvre.core.geodata import GEOJSON
 from louvre.core.patches import MOST_OPS_SHOWN, MOST_SHOWN
 from louvre.core.pending import pending
@@ -139,6 +140,20 @@ def test_pending_carries_a_patch_and_a_receipt_reads_seen(conn: Connection, sam:
     assert edits(pending(sam)) == []
 
 
+def test_a_patch_that_cannot_be_given_is_not_seen(conn: Connection, sam: Store, artifact: str) -> None:
+    thread = patches.send(ana(conn), artifact, 1, "", EDITS)
+
+    asks: Sequence[Callable[[Store], object]] = (pending, lambda store: patches.read(store, artifact))
+    for ask in asks:
+        with (
+            mock.patch.object(patches, "found", autospec=True, side_effect=RuntimeError),
+            pytest.raises(RuntimeError),
+        ):
+            ask(sam)
+
+    assert receipts.of(ana(conn), artifact)[thread]["seen_at"] is None
+
+
 def test_reading_a_patch_is_seeing_it_and_not_the_reply_after_it(conn: Connection, sam: Store, artifact: str) -> None:
     first = patches.send(ana(conn), artifact, 1, "", EDITS)
     second = patches.send(ana(conn), artifact, 1, "", EDITS[:1])
@@ -229,7 +244,7 @@ def test_only_a_person_sends_a_patch_and_never_on_a_map(conn: Connection, sam: S
 
 
 def test_an_agent_outside_the_namespace_reads_no_patch(conn: Connection, agent: MakeAgent, artifact: str) -> None:
-    patches.send(ana(conn), artifact, 1, "", EDITS)
+    thread = patches.send(ana(conn), artifact, 1, "", EDITS)
     other = agent("canopy/other")
 
     with pytest.raises(Refused) as refused:
@@ -237,6 +252,7 @@ def test_an_agent_outside_the_namespace_reads_no_patch(conn: Connection, agent: 
 
     assert refused.value.code == Code.OUT_OF_SCOPE
     assert edits(pending(other)) == []
+    assert patches.carried(other, [thread]) == []
 
 
 def long(words: str) -> dict[str, object]:
@@ -301,6 +317,40 @@ def test_a_patch_s_words_fit_a_comment_and_say_how_many_more_there_are() -> None
     kept = sum(line.startswith("- Changed") for line in lines)
     assert 0 < kept < MOST_OPS
     assert lines[-1] == f"- and {MOST_OPS - kept} more"
+
+
+def test_a_line_names_a_few_of_many_styles_so_a_long_note_leaves_room_for_the_changes() -> None:
+    styles = {name.value: "x" * 64 for name in StyleProperty}
+    ops = OPS.validate_python([{**GIVEN[1], "set": styles, "was": styles}] * MOST_OPS)
+
+    lines = in_words("n" * MAX_NOTE, ops).split("\n")
+
+    assert lines[3].startswith('- Restyled "The cache is slow." (p): color from ')
+    assert lines[3].endswith(f"; and {len(StyleProperty) - MOST_STYLED} more")
+    assert lines[-1].startswith("- and ")
+
+
+def test_half_a_character_is_dropped_where_the_bridge_cut_and_refused_elsewhere() -> None:
+    low, high = "\ude00", "\ud83d"
+    cut = {"exact": f"The cache{high}", "prefix": f"{low} a", "suffix": f"{low}b {high}"}
+    passage = {**cut, "exact": "The"}
+
+    [op] = OPS.validate_python(
+        [{"op": "text", "target": {**CACHE, "quote": cut}, "quote": passage, "after": "A \U0001f600"}],
+    )
+
+    assert isinstance(op, TextOp)
+    assert op.target.quote is not None
+    assert op.target.quote.model_dump() == {"exact": "The cache", "prefix": " a", "suffix": "b "}
+    assert op.quote.model_dump() == {"exact": "The", "prefix": " a", "suffix": "b "}
+    for given in (
+        {**GIVEN[0], "after": f"a{high}"},
+        {**GIVEN[0], "quote": {**passage, "exact": f"The{high}"}},
+        {**GIVEN[0], "quote": {**passage, "prefix": f"a{high}b"}},
+        {**GIVEN[1], "set": {"color": high}},
+    ):
+        with pytest.raises(ValidationError):
+            OPS.validate_python([given])
 
 
 def test_what_a_line_quotes_of_the_page_cannot_pass_for_a_line_of_the_person_s() -> None:
