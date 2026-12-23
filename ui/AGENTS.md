@@ -5,23 +5,17 @@ specific here. Read `DESIGN.md` in this directory before changing anything visib
 
 ## Stack
 
-Pinned exactly in `package.json`, as canopy's UI pins the same packages. Check the current docs for these versions
-before using an API; do not code from memory, and do not upgrade in passing.
+Vite, React with the React Compiler, TanStack Router and Query, and Tailwind v4, pinned exactly in `package.json` as
+canopy's UI pins the same packages. Check the current docs for these versions before using an API; do not code from
+memory, and do not upgrade in passing. Add a library as the repository's `AGENTS.md` says, and pin it exactly like the
+rest.
 
-- Vite 8 single-page app, served by FastAPI at the root (`louvre.web.app`). No server rendering. The bridge,
-  `src/bridge/`, is built apart into `dist/bridge/bridge.js` (`vite.bridge.config.ts`), and the server adds it to every
-  artifact's page.
-- React 19.3 with the React Compiler (`@vitejs/plugin-react` `compiler: true`).
-- TypeScript strict, with `noUncheckedIndexedAccess`.
-- Tailwind v4, configured in CSS (`src/index.css`, `src/styles/tokens.css`). There is no `tailwind.config.js`.
-- TanStack Router (file-based, `src/routes/`) and TanStack Query.
-- Fraunces, Source Serif 4, and Instrument Sans, self-hosted from Fontsource: the page loads nothing from another
-  origin.
-- oxlint (with the React Compiler's rules, eslint-plugin-jsdoc's, and type-aware rules through oxlint-tsgolint),
-  oxfmt, and Vitest.
-
-Add a library as the repository's `AGENTS.md` says, when it clearly beats the code we would write instead, and pin it
-exactly like the rest.
+- FastAPI serves the built page at the root (`louvre.web.app`); there is no server rendering. The bridge, `src/bridge/`,
+  is built apart into `dist/bridge/bridge.js` (`vite.bridge.config.ts`), and the server adds it to every artifact's
+  page.
+- Tailwind is configured in CSS (`src/index.css`, `src/styles/tokens.css`). There is no `tailwind.config.js`.
+- The page loads nothing from another origin: its fonts are self-hosted from Fontsource.
+- `src/routeTree.gen.ts` is generated from `src/routes/`: never edit it.
 
 ## Commands
 
@@ -45,11 +39,13 @@ From `ui/`, or `make ui-check`, `make ui-build`, `make ui-fmt` from the root:
 - **Tokens only.** No raw colors and no `dark:` in components; a theme difference is a token change in
   `src/styles/tokens.css`. `scripts/check-source.mjs`, part of `npm run lint`, fails otherwise.
   `src/styles/tokens.test.ts` holds every text token to WCAG AA on every base, in both themes.
-- **Type and layout come from `src/index.css`'s utilities** (`title`, `heading`, `reading`, `stage`, `sheet`, `note`),
-  which say in CSS what `DESIGN.md` says in prose. A new recurring style becomes a utility there, not arbitrary values
+- **Type and layout come from `src/index.css`**, its utilities (`title`, `heading`, `label`) and classes (`stage`,
+  `sheet`), which say in CSS what `DESIGN.md` says in prose. A new recurring style goes there, not arbitrary values
   repeated across components.
 - **Every export has a JSDoc comment**, and so does each field of an exported interface: what it is or does, in
   prose. No types in it: TypeScript has them. The lint enforces both.
+- **Radix, if a component needs it**, comes from the one `radix-ui` package, through a wrapper in `src/components/ui/`,
+  which nothing needs yet. The lint refuses it anywhere else.
 - **No hand-written memoization.** The compiler memoizes. `useMemo`, `useCallback`, and `memo` are banned by the lint.
 - **An artifact is untrusted.** Its HTML is only ever shown in an `<iframe sandbox>` without `allow-same-origin`, from
   the server's sandboxed route (REQUIREMENTS L7). Never render it, or a comment's text, as HTML in Louvre's own page:

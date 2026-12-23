@@ -29,12 +29,18 @@ dependencies = [
     "eddieland-canopy-artifacts>=0.18.0",
     # How a tool's schema and hints are listed, which the contract is built on.
     "eddieland-canopy-mcp>=0.18.0",
+    # The web app, only in `louvre.web`.
     "fastapi>=0.143.2",
+    # Renders a deployment's own words, as canopy's contract renders a Markdown artifact, and finds the source lines
+    # behind an edit to one.
     "markdown-it-py>=4.2.0",
+    # The MCP server, and its tests' client (D010).
     "mcp>=2.3.0",
+    # Postgres (D007).
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.1",
     "rich>=15.0.0",
+    # Draws `louvre pair`'s QR code on a terminal.
     "segno>=1.6.6",
     "uvicorn>=0.54.0",
 ]
@@ -99,6 +105,7 @@ dev = [
     "editorconfig-checker>=3.11.1",
     # FastAPI's TestClient runs on it: the web app's tests call it in process.
     "httpx2>=2.13.1",
+    # Property tests of input validators.
     "hypothesis>=6.170.0",
     # Drives Chromium for the screen matrix: every page at every size, and the checked-in screenshots (`make screens`).
     "playwright>=1.64.1",
@@ -227,7 +234,7 @@ search-path = ["src", "."]
 # Markdown: every default rule. Tables and code blocks may run past the line length: neither can be wrapped.
 [tool.rumdl]
 line-length = 120
-# CLAUDE.md opens with an include, not a heading.
+# The pull request template opens with a second-level heading.
 disable = ["MD041"]
 # Test snapshots, compared byte for byte.
 exclude = ["**/__snapshots__"]
