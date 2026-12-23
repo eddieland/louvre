@@ -99,8 +99,8 @@ export const EMPTY: Tray = { changes: [], past: [], future: [], order: [], typin
 export const TYPING_PAUSE = 1000
 /** The most steps undo keeps, so that a page that never stops changing cannot fill the reader's memory. */
 export const MOST_STEPS = 200
-/** The most characters of the note sent with the changes, as of a comment. */
-export const MAX_NOTE = 4000
+/** The most characters of the note sent with the changes, as the server's (louvre.core.edits.MAX_NOTE). */
+export const MAX_NOTE = 2000
 /** What the tray says when it can take no more. */
 export const FULL = `${String(MAX_OPS)} changes is the most one patch holds. Send these, or put one back, to make more.`
 
