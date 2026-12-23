@@ -43,21 +43,28 @@ class Waits:
     begin: Callable[[Mapping[str, object]], wait.Wait]
 
     @staticmethod
-    def look(waiting: wait.Wait, store: Store, *, last: bool) -> str | None:
+    def look(waiting: wait.Wait, store: Store, *, last: bool, gone: Callable[[], bool]) -> str | None:
         """Look once, and note what the agent was given to read: the threads, the decisions, and the pages' errors.
 
+        An answer can take seconds to make, as it finds the places of a person's edits. So it is noted once it is made,
+        only if its agent is not `gone` by then, and no further than it reads: what a person wrote meanwhile is unread.
+
         Returns:
-            What the tool returns, as text, or None while the wait goes on, as it never does past the `last` look.
+            What the tool returns, as text, or None while the wait goes on, as it never does past the `last` look but
+            for an agent that has gone.
         """
         found = waiting.look(store, last=last)
         if found is None:
             return None
-        _seen(store, found, found["comments"], "thread_id")
-        _answers_seen(store, found, found["decisions"], "decision_id")
-        errors = found["errors"]
-        if isinstance(errors, list):
-            page_errors.told(store, (int(str(e["n"])) for e in errors if isinstance(e, dict)))
-        return contract.as_text(found)
+        said = contract.as_text(found)
+        if gone():
+            return None
+        if threads := _ids(found["comments"], "thread_id"):
+            receipts.saw(store, threads, receipts.fed(store, threads, int(str(found["since"]))))
+        if asked := _ids(found["decisions"], "decision_id"):
+            receipts.saw_answers(store, asked, receipts.fed_answers(store, asked, int(str(found["decisions_since"]))))
+        page_errors.told(store, map(int, _ids(found["errors"], "n")))
+        return said
 
 
 @dataclass(frozen=True)
@@ -745,8 +752,7 @@ def _seen[R](store: Store, read: R, listed: object, key: str) -> R:
     Returns:
         `read`, as it was.
     """
-    if isinstance(listed, list):
-        receipts.saw(store, (str(x[key]) for x in listed if isinstance(x, dict) and x.get(key)))
+    receipts.saw(store, _ids(listed, key))
     return read
 
 
@@ -761,9 +767,17 @@ def _answers_seen[R: Mapping[str, object] | Sequence[object]](
     Returns:
         `read`, as it was.
     """
-    if isinstance(listed, list):
-        receipts.saw_answers(store, (str(x[key]) for x in listed if isinstance(x, dict) and x.get(key)))
+    receipts.saw_answers(store, _ids(listed, key))
     return read
+
+
+def _ids(listed: object, key: str) -> list[str]:
+    """List the `key` of each dict in `listed` that has one.
+
+    Returns:
+        Them, none where it is no list.
+    """
+    return [str(x[key]) for x in listed if isinstance(x, dict) and x.get(key)] if isinstance(listed, list) else []
 
 
 def _checked(page: str, named: Iterable[str]) -> dict[str, object]:

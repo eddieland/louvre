@@ -2,20 +2,27 @@
 
 import dataclasses
 import json
+import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import timedelta
-from typing import Final
+from typing import Any, Final
 from unittest import mock
 
 import httpx2
 import pytest
 from fastapi import FastAPI
+from pydantic import TypeAdapter
 
-from louvre.core import accounts, receipts, wait
+from louvre.core import accounts, edit_sources, page_errors, patches, receipts, wait
 from louvre.core.db import Connection
+from louvre.core.decisions import Decisions, Option
+from louvre.core.edit_sources import Found
+from louvre.core.edits import Op, Ops
+from louvre.core.page_source import Budget
+from louvre.core.pending import pending
 from louvre.core.presence import Presence
 from louvre.core.store import Store
 from louvre.web import api
@@ -26,6 +33,22 @@ from tests.conftest import WRITES, MakeAgent, MakeWeb, person, running, sign_in,
 DEADLINE: Final = 5.0
 #: How long the waits last, in seconds.
 LASTING: Final = 60
+#: A person's change to the page waited on, as the web reads it.
+HIDES: Final = TypeAdapter[Sequence[Op]](Ops).validate_python(
+    [
+        {
+            "op": "hide",
+            "target": {
+                "tag": "h1",
+                "index": 0,
+                "id": "",
+                "classes": [],
+                "label": None,
+                "quote": {"exact": "R", "prefix": "", "suffix": ""},
+            },
+        },
+    ],
+)
 
 
 @pytest.fixture
@@ -72,8 +95,13 @@ def listening(app: FastAPI) -> int:
     return len(app.state.database.wake._listeners)  # noqa: SLF001  (nothing but a test counts them)
 
 
-def feedback_wait(client: httpx2.Client, secret: str, artifact: str) -> dict[str, object]:
-    """Wait for feedback on `artifact`, as an agent does.
+def feedback_wait(
+    client: httpx2.Client,
+    secret: str,
+    artifact: str,
+    timeout: float = LASTING,
+) -> dict[str, object]:
+    """Wait for feedback on `artifact`, as an agent does, its runtime giving up on the call after `timeout`.
 
     Returns:
         What the tool answered.
@@ -87,9 +115,19 @@ def feedback_wait(client: httpx2.Client, secret: str, artifact: str) -> dict[str
             "params": {"name": "feedback_wait", "arguments": {"artifact_id": artifact, "seconds": LASTING}},
         },
         headers={"Authorization": f"Bearer {secret}", "Accept": "application/json, text/event-stream"},
-        timeout=LASTING,
+        timeout=timeout,
     ).json()
     return json.loads(said["result"]["content"][0]["text"])
+
+
+def listed(found: object) -> list[dict[str, Any]]:
+    """What an answer lists.
+
+    Returns:
+        It.
+    """
+    assert isinstance(found, list)
+    return found
 
 
 @contextmanager
@@ -197,21 +235,112 @@ def test_a_comment_after_the_agent_has_gone_is_not_read_for_it(
     with looking_again_after(timedelta(milliseconds=50)), running(app) as url:
         with httpx2.Client(base_url=url) as client, pytest.raises(httpx2.ReadTimeout):
             # The agent's runtime gives up on the call, and closes its connection.
-            client.post(
-                "/mcp",
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "tools/call",
-                    "params": {"name": "feedback_wait", "arguments": {"artifact_id": artifact, "seconds": LASTING}},
-                },
-                headers={"Authorization": f"Bearer {secret}", "Accept": "application/json, text/event-stream"},
-                timeout=0.5,
-            )
+            feedback_wait(client, secret, artifact, timeout=0.5)
         until(lambda: listening(app) == 0, "the wait goes on with nobody to hear it")
         thread = str(ana.comment(artifact, None, "Ship it?")["thread_id"])
 
     assert receipts.of(ana, artifact)[thread]["seen_at"] is None
+
+
+@contextmanager
+def finding_places() -> Iterator[tuple[threading.Event, threading.Event]]:
+    """Have a look that finds a patch's places take as long as the test needs.
+
+    Yields:
+        What is set once a look has come to it, and what lets it go on.
+    """
+    begun, go_on = threading.Event(), threading.Event()
+
+    def slowly(content_type: str, content: str, ops: Sequence[Op], budget: Budget | None = None) -> Found:
+        begun.set()
+        assert go_on.wait(DEADLINE)
+        return edit_sources.found(content_type, content, ops, budget)
+
+    with mock.patch.object(patches, "found", autospec=True, side_effect=slowly):
+        try:
+            yield begun, go_on
+        finally:
+            go_on.set()
+
+
+def test_edits_whose_agent_leaves_as_their_places_are_found_are_still_to_read(
+    app: FastAPI,
+    agent: MakeAgent,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    thread = patches.send(ana, artifact, 1, "Not needed.", HIDES)
+    page_errors.record(ana, artifact, 1, page_errors.Kind.ERROR, "draw is not defined")
+
+    with finding_places() as (begun, go_on), running(app) as url:
+        with httpx2.Client(base_url=url) as client, pytest.raises(httpx2.ReadTimeout):
+            feedback_wait(client, secret, artifact, timeout=0.5)
+        assert begun.is_set()
+        until(
+            lambda: all(x.gone for x in app.state.database.wake._listeners),  # noqa: SLF001  (as `listening`)
+            "the server has not heard its client leave",
+        )
+        go_on.set()
+        until(lambda: listening(app) == 0, "the wait goes on with nobody to hear it")
+
+    assert receipts.of(ana, artifact)[thread]["seen_at"] is None
+    assert page_errors.of(ana, artifact)["errors"][0]["told_at"] is None  # type: ignore[not-subscriptable]
+    unread = pending(agent())
+    assert [e["thread_id"] for e in listed(unread["edits"])] == [thread]
+
+
+def test_what_a_person_says_as_a_wait_s_answer_is_made_is_still_to_read(
+    app: FastAPI,
+    agent: MakeAgent,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    asked = Decisions(agent()).ask(artifact, "Ship it?", [Option("Ship"), Option("Wait")])["decision_id"]
+    thread = patches.send(ana, artifact, 1, "Not needed.", HIDES)
+    Decisions(ana).answer(str(asked), ["o1"])
+
+    with (
+        finding_places() as (begun, go_on),
+        running(app) as url,
+        httpx2.Client(base_url=url) as client,
+        ThreadPoolExecutor(1) as pool,
+    ):
+        answer = pool.submit(feedback_wait, client, secret, artifact)
+        assert begun.wait(DEADLINE)
+        ana.reply(thread, "Nor the next.")
+        Decisions(ana).answer(str(asked), ["o2"])
+        go_on.set()
+        given = answer.result(DEADLINE)
+
+    assert (len(listed(given["comments"])), len(listed(given["edits"]))) == (1, 1)
+    unread = pending(agent())
+    assert [[c["body"] for c in t["comments"]] for t in listed(unread["threads"])] == [["Nor the next."]]
+    assert [[a["choices"] for a in d["answers"]] for d in listed(unread["decisions"])] == [[["Wait"]]]
+
+
+def test_a_wait_s_answer_leaves_nothing_it_holds_to_read(
+    app: FastAPI,
+    agent: MakeAgent,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Store(conn, accounts.person_scope(person(conn, "ana")))
+    asked = Decisions(agent()).ask(artifact, "Ship it?", [Option("Ship"), Option("Wait")])["decision_id"]
+    thread = str(ana.comment(artifact, None, "Ship it?")["thread_id"])
+    ana.reply(thread, "Or wait?")
+    Decisions(ana).answer(str(asked), ["o1"])
+
+    with running(app) as url, httpx2.Client(base_url=url) as client:
+        feedback_wait(client, secret, artifact)
+
+    assert receipts.of(ana, artifact)[thread]["seen_at"] is not None
+    unread = pending(agent())
+    assert (unread["threads"], unread["decisions"]) == ([], [])
 
 
 @contextmanager
