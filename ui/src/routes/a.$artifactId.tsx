@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
+import { MAX_OPS } from '@/bridge/edits'
 import { mapPlaceOf } from '@/bridge/protocol'
 import type { FromBridge, MapPlace, Mark, Place, Selected } from '@/bridge/protocol'
 import type { Anchor } from '@/bridge/text'
@@ -472,9 +473,16 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     useEffect(() => scrollPending())
 
     // Edit mode takes the margin from the threads; what the reader is writing there is theirs to send or drop first.
-    const toggleEditing = () => {
-        if (draft) {
+    const writing = () => {
+        const fields = railRef.current?.querySelectorAll<HTMLTextAreaElement>('.thread textarea') ?? []
+        const unsent = draft !== null || [...fields].some((field) => field.value.trim() !== '')
+        if (unsent) {
             setToast({ text: 'Send or cancel your comment, then edit the page.' })
+        }
+        return unsent
+    }
+    const toggleEditing = () => {
+        if (!editing.on && writing()) {
             return
         }
         setActive(null)
@@ -485,7 +493,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     // The reader's unsent changes, taken to the version that came while they made them.
     const takeEdits = (from: number) => {
-        editing.take(from, artifact.latest_version)
+        if (!editing.on && writing()) {
+            return
+        }
+        const { taken, clashed, from: old } = editing.take(from, artifact.latest_version)
+        const stayed = old.changes.length
+        if (stayed > 0) {
+            const why = [
+                clashed > 0 ? `${clashed} made again on version ${roman(artifact.latest_version)}` : '',
+                stayed > clashed ? `${stayed - clashed} past the ${MAX_OPS} one patch holds` : '',
+            ]
+            const rest = `${stayed} left on version ${roman(from)}: ${why.filter(Boolean).join(', ')}.`
+            setToast({ text: `${count(taken, 'change')} taken. ${rest}` })
+        }
         void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: framed })
     }
 
@@ -533,7 +553,14 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 break
             }
             case 'key': {
-                onKey(message.key)
+                // The page's own scripts can say any key was pressed, and edit mode is the reader's alone to turn on.
+                if (message.key === 'e') {
+                    if (editable && !editing.on) {
+                        setToast({ text: 'To change this page, press Edit in the toolbar.' })
+                    }
+                } else {
+                    onKey(message.key)
+                }
                 break
             }
             case 'answer': {
@@ -1215,8 +1242,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             type="button"
                             className="action action-primary"
                             onClick={() => {
-                                toast.undo?.()
                                 setToast(null)
+                                toast.undo?.()
                             }}
                         >
                             {toast.label ?? 'Undo'}

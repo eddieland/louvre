@@ -13,8 +13,8 @@ export type Sending =
     | { state: 'idle' }
     /** On its way: the tray is held as it was sent until it is known to have arrived. */
     | { state: 'sending' }
-    /** It did not arrive, and why. */
-    | { state: 'failed'; why: string }
+    /** It did not arrive, and why, or, `unsure`, may have. */
+    | { state: 'failed'; why: string; unsure?: boolean }
     /** It arrived. */
     | { state: 'sent'; changes: number }
 
@@ -28,6 +28,8 @@ export interface EditTrayProps {
     waiting: readonly string[]
     /** Where sending stands. */
     sending: Sending
+    /** How many of the changes sent the reader has since put back on the page. */
+    withdrawn?: number
     /** What just changed, for a screen reader: the last `said` that was not empty. */
     said: string
     /** The note was written in. */
@@ -54,7 +56,7 @@ const LINE = 40
  * and the one filled button, which sends them all to the page's agent.
  */
 export function EditTray(props: EditTrayProps) {
-    const { tray, note, waiting, sending, said } = props
+    const { tray, note, waiting, sending, said, withdrawn = 0 } = props
     const { ref, onFocus, onBlur } = useKeptFocus()
     const busy = sending.state === 'sending'
     const { changes } = tray
@@ -73,6 +75,13 @@ export function EditTray(props: EditTrayProps) {
             </span>
             <output className="edit-sent">
                 {sending.state === 'sent' ? `${count(sending.changes, 'change')} sent to the agent.` : ''}
+            </output>
+            {/* Nothing sent can be taken back from here: the agent has it, and hears of it as it hears of anything. */}
+            <output className="edit-hint edit-withdrawn">
+                {sending.state === 'sent' && withdrawn === 0 ? 'To take one back, reply on the thread.' : ''}
+                {withdrawn > 0
+                    ? `You put back ${count(withdrawn, 'change')} the agent still has. Say so in a reply on the thread.`
+                    : ''}
             </output>
             {changes.length === 0 && sending.state !== 'sent' ? (
                 <p className="edit-hint">What you change on the page is kept here until you send it.</p>
@@ -215,7 +224,8 @@ function Send(props: {
             </p>
             {sending.state === 'failed' ? (
                 <p role="alert" className="edit-hint text-accent">
-                    Not sent: {sending.why} Your changes are still here.
+                    {sending.unsure === true ? 'They may not have arrived' : 'Not sent'}: {sending.why} Your changes are
+                    still here.
                 </p>
             ) : null}
             <button type="submit" className="button" aria-disabled={busy || undefined}>

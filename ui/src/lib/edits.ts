@@ -109,6 +109,18 @@ export interface Kept extends Done {
     note: string
 }
 
+/** What came of taking one version's changes to another. */
+export interface Carried {
+    /** The later version's tray, with them. */
+    to: Tray
+    /** The earlier version's, with what stayed. */
+    from: Tray
+    /** How many were taken. */
+    taken: number
+    /** How many stayed because the later version's tray has a change of its own to the same thing. */
+    clashed: number
+}
+
 /** A tray with nothing in it. */
 export const EMPTY: Tray = {
     changes: [],
@@ -267,17 +279,18 @@ export function replay(tray: Tray): EditSet[] {
 
 /**
  * Take the changes made on one version to a later one, after any already made there. What undo held was the earlier
- * version's page, so it is not taken.
+ * version's page, so it is not taken. One the later version's tray changes in the same way itself, or has no room for,
+ * stays where it is: an element has one change of a kind, and the newer is what the reader last said of it.
  */
-export function carry(tray: Tray, onto: Tray = EMPTY): Tray {
-    const there = new Set(onto.changes.map(({ id }) => id))
-    const taken = tray.changes.filter(({ id }) => !there.has(id)).slice(0, MAX_OPS - onto.changes.length)
-    const changes = [...onto.changes, ...taken]
+export function carry(tray: Tray, onto: Tray = EMPTY): Carried {
+    const free = tray.changes.filter((one) => !onto.changes.some((other) => alike(one, other)))
+    const taken = free.slice(0, MAX_OPS - onto.changes.length)
+    const left = tray.changes.filter((one) => !taken.includes(one))
     return {
-        ...EMPTY,
-        changes,
-        order: changes.map(({ id }) => id),
-        older: [...onto.older, ...taken.map(({ op }) => op)],
+        to: trayWith([...onto.changes, ...taken], [...onto.older, ...taken.map(({ op }) => op)]),
+        from: trayWith(left, tray.older),
+        taken: taken.length,
+        clashed: tray.changes.length - free.length,
     }
 }
 
@@ -285,7 +298,17 @@ export function carry(tray: Tray, onto: Tray = EMPTY): Tray {
 export function sent(tray: Tray, changes: readonly Change[]): Tray {
     const gone = new Set(changes.map(({ op }) => op))
     const left = tray.changes.filter(({ op }) => !gone.has(op))
-    return { ...EMPTY, changes: left, order: left.map(({ id }) => id), older: tray.older, held: tray.held }
+    return { ...trayWith(left, tray.older), held: tray.held }
+}
+
+/** Whether a tray holds the very changes it was shown with, in their order: nothing came, went, or became another. */
+export function unchanged(tray: Tray, shown: readonly Change[]): boolean {
+    return tray.changes.length === shown.length && tray.changes.every(({ op }, i) => op === shown[i]?.op)
+}
+
+/** Whether two patches' ops are the same, however each orders an op's fields, as the database keeps them. */
+export function sameOps(a: readonly Op[], b: readonly Op[]): boolean {
+    return JSON.stringify(ordered(a)) === JSON.stringify(ordered(b))
 }
 
 /** The restyling of an element in the tray, which the inspector's "Reset" puts back, or null. */
@@ -375,6 +398,38 @@ export function restore(storage: Pick<Storage, 'getItem'>, key: string): Kept {
         said: changes.length > 0 ? `${count(changes.length, 'change')} not yet sent.` : '',
         note: typeof kept['note'] === 'string' ? kept['note'].slice(0, MAX_NOTE) : '',
     }
+}
+
+/** A tray of these changes, with nothing to undo. */
+function trayWith(changes: readonly Change[], older: readonly Op[]): Tray {
+    return { ...EMPTY, changes, order: changes.map(({ id }) => id), older }
+}
+
+/** Whether two changes, on two versions of a page, are of one kind to one element, named by its words. */
+function alike(a: Change, b: Change): boolean {
+    const [one, other] = [a.op.target, b.op.target]
+    if (a.id === b.id) {
+        return true
+    }
+    if (a.op.op !== b.op.op || one.tag !== other.tag) {
+        return false
+    }
+    const named = one.quote?.exact ?? one.label
+    if (named !== null) {
+        return named === (other.quote?.exact ?? other.label)
+    }
+    return one.id === '' ? one.index === other.index && other.quote === null : one.id === other.id
+}
+
+function ordered(value: unknown): unknown {
+    if (Array.isArray(value)) {
+        return value.map((one) => ordered(one))
+    }
+    if (typeof value !== 'object' || value === null) {
+        return value
+    }
+    const fields = Object.entries(value).map(([name, held]): [string, unknown] => [name, ordered(held)])
+    return Object.fromEntries(fields.toSorted(([a], [b]) => a.localeCompare(b)))
 }
 
 function opIn(tray: Tray, id: string): Op | null {

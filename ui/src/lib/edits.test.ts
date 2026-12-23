@@ -20,10 +20,12 @@ import {
     replay,
     restore,
     restyling,
+    sameOps,
     save,
     sent,
     settle,
     TYPING_PAUSE,
+    unchanged,
     undo,
 } from './edits'
 import type { Tray } from './edits'
@@ -49,6 +51,12 @@ const restyle = (set: Styles, was: Styles): Op => ({ op: 'style', target: HEADIN
 const HIDE: Op = { op: 'hide', target: ITEM }
 const move = (moved: Target, before: Target | null): Op => ({ op: 'reorder', target: moved, before })
 const LAST: Op = { op: 'reorder', target: ITEM, before: null }
+
+const hide = (given: Partial<Target>): Op => ({ op: 'hide', target: { ...target('img', 0, ''), ...given } })
+
+/** How many of one image's hidings stay behind for another's, on a later version. */
+const clashes = (a: Partial<Target>, b: Partial<Target>) =>
+    carry(trayOf(['a', hide(a)]), trayOf(['b', hide(b)])).clashed
 
 /** A tray after each op is recorded, a minute between them, so none goes on from another. */
 function trayOf(...ops: [string, Op | null][]): Tray {
@@ -487,7 +495,7 @@ describe('found', () => {
 describe('a later version', () => {
     it('takes the changes after those made there, each marked as made on an earlier page, and no undo', () => {
         const there = trayOf(['x', LAST])
-        const tray = carry(trayOf(['a', HIDE], ['b', rewrite('fast')]), there)
+        const { to: tray } = carry(trayOf(['a', HIDE], ['b', rewrite('fast')]), there)
 
         expect(ids(tray)).toEqual(['x', 'a', 'b'])
         expect(tray.past).toEqual([])
@@ -500,7 +508,7 @@ describe('a later version', () => {
 
     it('marks only what was made on the earlier page as undo and redo go back and forth', () => {
         const op = rewrite('fast')
-        const again = record(carry(trayOf(['a', op])), 'a', rewrite('quick'), 1).tray
+        const again = record(carry(trayOf(['a', op])).to, 'a', rewrite('quick'), 1).tray
         const back = undo(again)
 
         expect(back.send).toEqual([{ type: 'edit-set', id: 'a', op, later: true }])
@@ -509,15 +517,59 @@ describe('a later version', () => {
 
     it('is still marked after a reload', () => {
         const storage = memory()
-        save(storage, 'k', carry(trayOf(['a', HIDE])), '')
+        save(storage, 'k', carry(trayOf(['a', HIDE])).to, '')
 
         expect(restore(storage, 'k').send).toEqual([{ type: 'edit-set', id: 'a', op: HIDE, later: true }])
     })
 
-    it('takes no more than a patch holds', () => {
+    it('takes no more than a patch holds, and leaves the rest where they were', () => {
         const many = Array.from({ length: MAX_OPS }, (_, i): [string, Op] => [`c${String(i)}`, HIDE])
+        const { to, from, taken, clashed } = carry(trayOf(...many), trayOf(['x', LAST]))
 
-        expect(carry(trayOf(...many), trayOf(['x', LAST])).changes).toHaveLength(MAX_OPS)
+        expect(to.changes).toHaveLength(MAX_OPS)
+        expect(ids(from)).toEqual([`c${String(MAX_OPS - 1)}`])
+        expect([taken, clashed]).toEqual([MAX_OPS - 1, 0])
+    })
+
+    it('leaves what the later version changes in the same way itself, so an element has one change of a kind', () => {
+        const onto = trayOf(['x', rewrite('quick')])
+        const { to, from, clashed } = carry(trayOf(['a', rewrite('fast')], ['b', restyle({ color: 'red' }, {})]), onto)
+
+        expect(ids(to)).toEqual(['x', 'b'])
+        expect(ids(from)).toEqual(['a'])
+        expect(clashed).toBe(1)
+    })
+
+    it('knows an element with no words by its label, its id, or its place', () => {
+        expect(clashes({ label: 'Load' }, { label: 'Load', index: 3 })).toBe(1)
+        expect(clashes({ label: 'Load' }, { label: 'Misses' })).toBe(0)
+        expect(clashes({ id: 'load' }, { id: 'load', index: 3 })).toBe(1)
+        expect(clashes({}, {})).toBe(1)
+        expect(clashes({}, { index: 1 })).toBe(0)
+    })
+})
+
+describe('unchanged', () => {
+    it('is of the very changes shown, so none that came, went, or became another is sent unseen', () => {
+        const tray = trayOf(['a', HIDE], ['b', rewrite('fast')])
+
+        expect(unchanged(settle(tray), tray.changes)).toBe(true)
+        expect(unchanged(record(tray, 'c', LAST, 9e6).tray, tray.changes)).toBe(false)
+        expect(unchanged(record(tray, 'b', rewrite('gone'), 9e6).tray, tray.changes)).toBe(false)
+        expect(unchanged(putBack(tray, 'a').tray, tray.changes)).toBe(false)
+    })
+})
+
+describe('sameOps', () => {
+    it('is of the same changes in the same order, whatever the order of their fields', () => {
+        const kept = JSON.parse(
+            '[{"target":{"label":null,"quote":{"suffix":"","prefix":"","exact":"Warm the cache"},' +
+                '"classes":[],"id":"","index":2,"tag":"li"},"op":"hide"}]',
+        ) as Op[]
+
+        expect(sameOps([HIDE], kept)).toBe(true)
+        expect(sameOps([HIDE, LAST], [LAST, HIDE])).toBe(false)
+        expect(sameOps([rewrite('fast')], [rewrite('quick')])).toBe(false)
     })
 })
 

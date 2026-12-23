@@ -224,6 +224,23 @@ describe('the tray', () => {
         expect(document.activeElement).toBe(screen.getByRole('region'))
     })
 
+    it('says of what was sent that the agent has it, whatever was put back on the page since', () => {
+        const { container, rerender } = render(
+            <EditTray {...PROPS} tray={EMPTY} sending={{ state: 'sent', changes: 2 }} />,
+        )
+        const live = container.querySelector('output.edit-withdrawn')
+        expect(live?.textContent).toBe('To take one back, reply on the thread.')
+        rerender(<EditTray {...PROPS} tray={EMPTY} withdrawn={1} />)
+
+        expect(live?.textContent).toBe('You put back 1 change the agent still has. Say so in a reply on the thread.')
+    })
+
+    it('says of what was sent with no answer that it may have arrived', () => {
+        render(<EditTray {...PROPS} sending={{ state: 'failed', why: 'Louvre did not answer.', unsure: true }} />)
+
+        expect(screen.getByRole('alert').textContent).toContain('They may not have arrived: Louvre did not answer.')
+    })
+
     it('says of a change that its element is not on the page', () => {
         render(<EditTray {...PROPS} tray={{ ...PROPS.tray, missed: ['c1'] }} />)
 

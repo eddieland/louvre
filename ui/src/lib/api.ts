@@ -882,14 +882,33 @@ export function useThreadWrites(artifactId: string) {
     }
 }
 
-/** Send the changes a reader made to a version's page, with their note, to its agent, and read the threads again. */
+/** The changes a reader made to a version's page, with their note, as they are sent to its agent. */
+export interface Patch {
+    /** The version. */
+    version: number
+    /** The note. */
+    note: string
+    /** The changes. */
+    ops: readonly Op[]
+}
+
+/** Send a patch to a page's agent, giving the thread that carries it, and read the threads again. */
 export function useSendEdits(artifactId: string) {
     const client = useQueryClient()
     return useMutation({
-        mutationFn: (given: { version: number; note: string; ops: readonly Op[] }) =>
-            request<{ thread: Thread }>('POST', `/api/artifacts/${encodeURIComponent(artifactId)}/edits`, given),
-        onSettled: () => client.invalidateQueries({ queryKey: ['threads', artifactId] }),
+        mutationFn: async (given: Patch): Promise<string> => {
+            const path = `/api/artifacts/${encodeURIComponent(artifactId)}/edits`
+            return (await request<{ thread: Thread }>('POST', path, given)).thread.id
+        },
+        // Not waited for: the patch has arrived, or not, whenever the threads are read.
+        onSettled: () => void client.invalidateQueries({ queryKey: ['threads', artifactId] }),
     })
+}
+
+/** The patches sent on an artifact, oldest first, each by the thread that carries it. */
+export async function patchesOf(artifactId: string): Promise<(Patch & { thread_id: string })[]> {
+    const path = `/api/artifacts/${encodeURIComponent(artifactId)}/edits`
+    return (await request<{ edits: (Patch & { thread_id: string })[] }>('GET', path)).edits
 }
 
 /** Sign in by name, where the deployment allows it, or sign out; either reads the session again. */

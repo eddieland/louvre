@@ -10,12 +10,11 @@ import { CHANNEL } from '@/bridge/protocol'
 import type { FromBridge, ToBridge } from '@/bridge/protocol'
 import type { EditInspectorProps } from '@/components/edit-inspector'
 import type { EditTrayProps, Sending } from '@/components/edit-tray'
-import { ApiError, useSendEdits } from '@/lib/api'
-import type { Present, Thread } from '@/lib/api'
+import { ApiError, patchesOf, useSendEdits } from '@/lib/api'
+import type { Patch, Present, Thread } from '@/lib/api'
 import {
     carry,
     discard,
-    EMPTY,
     found,
     MAX_NOTE,
     missed,
@@ -24,11 +23,13 @@ import {
     redo,
     replay,
     restyling,
+    sameOps,
     sent as sentFrom,
     settle,
+    unchanged,
     undo,
 } from '@/lib/edits'
-import type { Change, Done, EditSet, Tray } from '@/lib/edits'
+import type { Carried, Change, Done, EditSet, Tray } from '@/lib/edits'
 import { count } from '@/lib/format'
 import { heldBy } from '@/lib/held'
 import type { Held } from '@/lib/held'
@@ -89,7 +90,7 @@ export interface Editing {
     /** Take a key pressed in Louvre's page; whether edit mode has it, so nothing else does. */
     key: (event: KeyboardEvent) => boolean
     /** Take the unsent changes on one version to a later one, which the page shows, or is then to show. */
-    take: (from: number, to: number) => void
+    take: (from: number, to: number) => Carried
     /** Go to the changes in the margin, or in the sheet, where what is selected may be above them. */
     toTray: () => void
     /** What the margin shows of it. */
@@ -160,7 +161,11 @@ export function useEditing(given: EditingGiven): Editing {
     const [sending, setSending] = useState<{ version: number; now: Sending }>({ version, now: { state: 'idle' } })
     const [sent, setSent] = useState<Sent | null>(null)
     const [reveals, setReveals] = useState(0)
+    // The changes sent that the reader has since put back on the page: the agent has them all the same.
+    const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set())
     const post = useSendEdits(artifactId)
+    // What was last sent with no answer: it may have arrived, so it is looked for before anything is sent again.
+    const doubt = useRef<{ patch: Patch; changes: readonly Change[] } | null>(null)
     // What Send waits for: the frame saying nothing is selected, which it says after its last word on what was typed.
     const quiet = useRef<(() => void) | null>(null)
     // The version whose page has said it is there: the focus given to a frame still loading goes to nothing in it.
@@ -177,6 +182,12 @@ export function useEditing(given: EditingGiven): Editing {
             const op = one.op ?? applied.find(({ id }) => id === one.id)?.op ?? null
             tell({ channel: CHANNEL, ...one, op })
         }
+        withdraw(sets.map(({ id }) => ({ id, back: false })))
+    }
+    const withdraw = (each: readonly { id: string; back: boolean }[]) => {
+        const back = each.filter((one) => one.back && applied.some(({ id }) => id === one.id)).map(({ id }) => id)
+        const rest = new Set(each.map(({ id }) => id))
+        setWithdrawn((now) => new Set([...[...now].filter((id) => !rest.has(id)), ...back]))
     }
     const does = (done: Done) => {
         if (done.tray !== trays.get(version).tray) {
@@ -185,7 +196,8 @@ export function useEditing(given: EditingGiven): Editing {
         forward(done.send)
         if (done.said) {
             setSaid(done.said)
-            setSending({ version, now: { state: 'idle' } })
+            // One on its way is not to be sent again before it is known to have arrived, whatever the page says.
+            setSending((was) => (was.now.state === 'sending' ? was : { version, now: { state: 'idle' } }))
         }
     }
 
@@ -211,6 +223,7 @@ export function useEditing(given: EditingGiven): Editing {
                 if (on) {
                     moving.current = true
                     does(recorded(now, message))
+                    withdraw([{ id: message.id, back: message.op === null }])
                 }
                 break
             }
@@ -318,38 +331,73 @@ export function useEditing(given: EditingGiven): Editing {
         quiet.current = null
     }
 
-    const send = async () => {
+    /**
+     * Send what the tray showed as the reader pressed Send, and that alone. The page hears its frame's edit mode end,
+     * and may answer with changes of its own: whatever comes meanwhile stops the send, for the reader to see first.
+     */
+    const send = async (changes: readonly Change[], words: string) => {
         setSending({ version, now: { state: 'sending' } })
         await settled()
-        const { tray: whole, note: words } = trays.get(version)
-        const { changes } = whole
-        if (changes.length === 0) {
-            setSending({ version, now: { state: 'idle' } })
+        if (!unchanged(trays.get(version).tray, changes)) {
+            const why = 'the page changed them as you sent them. Look them over, then send them.'
+            setSending({ version, now: { state: 'failed', why } })
             return
         }
-        try {
-            const made = await post.mutateAsync({ version, note: words.trim(), ops: changes.map(({ op }) => op) })
-            trays.set(version, { tray: sentFrom(trays.get(version).tray, changes), note: '' })
-            const all = new Map([...applied, ...changes].map((change) => [change.id, change]))
-            setSent({ version, threadId: made.thread.id, changes: changes.length, applied: [...all.values()] })
+        const arrived = (threadId: string, went: readonly Change[]) => {
+            doubt.current = null
+            const { tray: now } = trays.get(version)
+            const left = sentFrom(now, went)
+            trays.set(version, { tray: left, ...(left.changes.length === 0 && { note: '' }) })
+            const all = new Map([...applied, ...went].map((change) => [change.id, change]))
+            setSent({ version, threadId, changes: went.length, applied: [...all.values()] })
+            withdraw(went.map(({ id }) => ({ id, back: false })))
             setSaid('')
-            setSending({ version, now: { state: 'sent', changes: changes.length } })
+            setSending({ version, now: { state: 'sent', changes: went.length } })
+        }
+        const patch = { version, note: words.trim(), ops: changes.map(({ op }) => op) }
+        try {
+            const last = doubt.current
+            const known = last && (await threadOf(last.patch))
+            if (last && known) {
+                arrived(known, last.changes)
+                return
+            }
+            arrived(await post.mutateAsync(patch), changes)
         } catch (error) {
-            setSending({ version, now: { state: 'failed', why: whyOf(error) } })
+            const unsure = !(error instanceof ApiError)
+            if (unsure) {
+                doubt.current = { patch, changes }
+            }
+            setSending({ version, now: { state: 'failed', why: whyOf(error), unsure } })
         }
     }
 
-    const take = (from: number, to: number) => {
-        const [taken, there] = [trays.get(from), trays.get(to)]
-        const notes = [there.note, taken.note].filter(Boolean).join('\n')
-        const both = carry(taken.tray, there.tray)
-        trays.set(to, { tray: both, note: notes.slice(0, MAX_NOTE) })
-        trays.set(from, { tray: EMPTY, note: '' })
-        setAt(to)
-        setSaid(`${count(taken.tray.changes.length, 'change')} taken to the new version.`)
-        if (to === version) {
-            forward(replay(both))
+    /** The thread that carries a patch whose sending was never answered, or null when it did not arrive. */
+    const threadOf = async (patch: Patch): Promise<string | null> => {
+        const arrived = (await patchesOf(artifactId)).findLast(
+            (one) =>
+                one.thread_id !== sent?.threadId &&
+                one.version === patch.version &&
+                one.note === patch.note &&
+                sameOps(one.ops, patch.ops),
+        )
+        return arrived?.thread_id ?? null
+    }
+
+    const take = (from: number, to: number): Carried => {
+        const [old, there] = [trays.get(from), trays.get(to)]
+        const notes = [there.note, old.note].filter(Boolean).join('\n')
+        const both = carry(old.tray, there.tray)
+        if (both.taken > 0) {
+            trays.set(to, { tray: both.to, note: notes.slice(0, MAX_NOTE) })
+            trays.set(from, { tray: both.from, note: '' })
+            setSaid(`${count(both.taken, 'change')} taken to the new version.`)
+            if (to === version) {
+                forward(replay(both.to))
+            }
         }
+        setAt(to)
+        return both
     }
 
     const tellMode = useEffectEvent(() => mode(on))
@@ -400,7 +448,8 @@ export function useEditing(given: EditingGiven): Editing {
             onUndo: () => does(undo(tray)),
             onRedo: () => does(redo(tray)),
             onDiscard: () => does(discard(tray)),
-            onSend: () => void send(),
+            onSend: () => void send(tray.changes, note),
+            withdrawn: applied.filter(({ id }) => withdrawn.has(id)).length,
         },
     }
 }
@@ -432,7 +481,7 @@ function whyOf(error: unknown): string {
         const said = error.message.charAt(0).toUpperCase() + error.message.slice(1)
         return said.endsWith('.') ? said : `${said}.`
     }
-    return 'Louvre did not answer. Try again in a moment.'
+    return 'Louvre did not answer. Send again: if they arrived, they are not sent twice.'
 }
 
 /** The tokens the bridge draws its outlines in, read from the page. */
