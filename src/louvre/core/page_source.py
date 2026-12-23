@@ -20,6 +20,7 @@ import time
 from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 from html.parser import HTMLParser
@@ -250,7 +251,11 @@ class Run:
             at = change.place.end
         source.append(content[at : self.end])
         shown.append(html.unescape(content[at : self.end]))
-        page = Page("".join(source))
+        try:
+            page = Page("".join(source))
+        except ValueError:
+            # Python reads no character reference of thousands of digits, which words put in can make of two short ones.
+            return False
         return not page.elements and page.raw == "".join(shown)
 
     def _piece(self, raw: int) -> _Piece:
@@ -638,11 +643,14 @@ class _Reader(HTMLParser):
         self._raw += 1
 
     def _text(self, shown: str, at: int, end: int) -> None:
-        source = self._content[at:end]
-        pieces = list(_pieces(source, self._raw, at)) if not (self._open and self._open[-1].tag in _RAW) else []
-        # What the parser read is what the pieces show, or the run is not one a change is put in.
-        if html.unescape(source) != shown:
-            pieces.clear()
+        pieces: list[_Piece] = []
+        if not (self._open and self._open[-1].tag in _RAW):
+            source = self._content[at:end]
+            # What the parser read is what the pieces show, or the run is not one a change is put in. Nor is one where
+            # Python refuses a character reference, of thousands of digits.
+            with suppress(ValueError):
+                if html.unescape(source) == shown:
+                    pieces = list(_pieces(source, self._raw, at))
         self.runs.append(Run(self._raw, self._raw + len(shown), at, end, tuple(pieces)))
         self.parts.append(shown)
         self._raw += len(shown)

@@ -13,6 +13,7 @@ patch says how many ops are left, and `read` gives them from there.
 """
 
 import json
+import logging
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Final
@@ -21,7 +22,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from pydantic import TypeAdapter
 
 from louvre.core import geodata, receipts
-from louvre.core.edit_sources import Found, found, place_json
+from louvre.core.edit_sources import Found, found, nowhere, place_json
 from louvre.core.edits import MAX_NOTE, Op, Ops, ReorderOp, in_words
 from louvre.core.page_source import Budget
 from louvre.core.store import Row, Store, Via, bounded, iso
@@ -34,6 +35,8 @@ MOST_OPS_SHOWN: Final = 12_000
 MOST_SHOWN: Final = 24_000
 #: Reads ops as they are kept.
 _OPS: Final = TypeAdapter[Sequence[Op]](Ops)
+
+_log = logging.getLogger(__name__)
 
 
 def send(store: Store, artifact_id: str, version: int, note: str, ops: Sequence[Op]) -> str:
@@ -192,7 +195,13 @@ def _sourced(store: Store, row: Row, ops: Sequence[Op], skip: int, budget: Budge
     """
     with store.reading():
         content_type, content = _content(store, str(row["artifact_id"]), int(str(row["version"])))
-    at = found(content_type, content, ops, budget)
+    try:
+        at = found(content_type, content, ops, budget)
+    except Exception:  # noqa: BLE001  (whatever a page makes it raise)
+        # A page is anyone's. One that breaks this must not keep its patch, and with it all other feedback, from the
+        # agent: every answer that holds the thread would fail.
+        _log.exception("no places for the edits on %s of %s", row["thread_id"], row["artifact_id"])
+        at = nowhere(ops)
     shown: list[dict[str, object]] = []
     room = MOST_OPS_SHOWN
     for n in range(skip, len(ops)):

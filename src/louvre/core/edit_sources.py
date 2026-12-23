@@ -74,15 +74,23 @@ def found(content_type: str, content: str, ops: Sequence[Op], budget: Budget | N
         The places, and the diff; none for a page that is too much to read (`TooMuchError`).
     """
     budget = budget or Budget()
-    nothing = Found([None] * len(ops), [None] * len(ops), "", [])
     if budget.spent():
-        return nothing
+        return nowhere(ops)
     try:
         if content_type == "text/markdown":
-            return _in_markdown(content, ops, budget) or nothing
+            return _in_markdown(content, ops, budget) or nowhere(ops)
         return _in_html(content, ops, budget)
     except TooMuchError:
-        return nothing
+        return nowhere(ops)
+
+
+def nowhere(ops: Sequence[Op]) -> Found:
+    """Say that a patch's ops have no place found.
+
+    Returns:
+        It, with no diff.
+    """
+    return Found([None] * len(ops), [None] * len(ops), "", [])
 
 
 def place_json(content: str, place: Place) -> dict[str, object]:

@@ -157,12 +157,29 @@ def test_a_patch_that_cannot_be_given_is_not_seen(conn: Connection, sam: Store, 
     asks: Sequence[Callable[[Store], object]] = (pending, lambda store: patches.read(store, artifact))
     for ask in asks:
         with (
-            mock.patch.object(patches, "found", autospec=True, side_effect=RuntimeError),
+            mock.patch.object(patches, "_content", autospec=True, side_effect=RuntimeError),
             pytest.raises(RuntimeError),
         ):
             ask(sam)
 
     assert receipts.of(ana(conn), artifact)[thread]["seen_at"] is None
+
+
+def test_a_patch_whose_places_cannot_be_found_is_given_without_them(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    thread = patches.send(ana(conn), artifact, 1, "Tighter.", EDITS)
+
+    with mock.patch.object(patches, "found", autospec=True, side_effect=RuntimeError):
+        [patch] = edits(patches.read(sam, artifact))
+
+    assert (patch["thread_id"], patch["note"], patch["diff"], patch["applied"]) == (thread, "Tighter.", "", [])
+    assert [op["source"] for op in patch["ops"]] == [None] * len(EDITS)
+    assert patch["ops"][3]["before_source"] is None
+    assert [r.message for r in caplog.records] == [f"no places for the edits on {thread} of {artifact}"]
 
 
 def test_reading_a_patch_is_seeing_it_and_not_the_reply_after_it(conn: Connection, sam: Store, artifact: str) -> None:

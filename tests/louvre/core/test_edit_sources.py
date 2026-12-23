@@ -241,6 +241,26 @@ def test_a_change_that_would_join_a_tag_or_a_reference_is_left_for_the_agent() -
     assert (at.applied, at.diff) == ([], "")
 
 
+@pytest.mark.parametrize("raw", ["iframe", "noembed", "noframes", "xmp"])
+def test_a_reference_python_refuses_is_no_reason_to_refuse_the_page(raw: str) -> None:
+    """Python reads no number of over 4,300 digits, and the contract's parser no reference in these elements."""
+    page = f"<p>Slow.</p><{raw}>&#{'1' * 5_000};</{raw}>"
+    text = visible_text("text/html", page)
+
+    at = found("text/html", page, [reworded(target(text, "p", 0, "Slow."), text, "Slow.", "Fast.")])
+
+    assert (at.applied, sources(page, at)) == ([0], ["Slow."])
+
+
+def test_a_change_that_would_make_a_reference_python_refuses_is_left_for_the_agent() -> None:
+    page = f"<p>&#a{'1' * 4_299}</p>"
+    text = visible_text("text/html", page)
+
+    at = found("text/html", page, [reworded(target(text, "p", 0, text[:120]), text, "a", "11")])
+
+    assert (at.applied, at.diff, sources(page, at)) == ([], "", ["a"])
+
+
 def test_a_diff_too_long_to_read_is_not_written_and_its_op_is_left_with_its_place() -> None:
     page = f"<p>{'word ' * MOST_DIFF}</p><p>Shard it.</p>\n"
     text = visible_text("text/html", page)
