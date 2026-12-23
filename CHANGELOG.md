@@ -3,6 +3,13 @@
 What each release of Louvre changes for the people who read in it, publish to it, or run it. AGENTS.md says what earns
 an entry and how to write one.
 
+## 0.2.1 (unreleased)
+
+- **You and your agent hear each other at once.** A comment reaches a waiting agent as you post it, and its new
+  version, reply, or question comes to your open page in under a second rather than up to fifteen, with the lines you
+  were reading still in place. On Vercel the page still looks every few seconds.
+  ([#133](https://github.com/eddieland/louvre/pull/133), [#136](https://github.com/eddieland/louvre/pull/136))
+
 ## 0.2.0 (2026-12-22)
 
 - **Your agent waits for your next comment.** After it publishes a version or answers you, an agent can wait for your
