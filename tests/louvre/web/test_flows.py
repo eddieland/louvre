@@ -316,10 +316,14 @@ def edit(page: Page) -> FrameLocator:
     return frame
 
 
-def said(page: Page, kind: str) -> dict[str, Any]:
-    """Wait for the frame to tell a change of a kind, and return its op."""
-    page.wait_for_function("(kind) => Object.values(ops).some((op) => op?.op === kind)", arg=kind)
-    return dict(page.evaluate("(kind) => Object.values(ops).find((op) => op?.op === kind)", kind))
+def said(page: Page, kind: str, **fields: str) -> dict[str, Any]:
+    """Wait for the frame to tell a change of a kind with these fields, and return its op.
+
+    Words are told as they are typed, so a test of the words an edit ended on names them in `after`.
+    """
+    found = """([kind, fields]) => Object.values(ops).find(
+        (op) => op?.op === kind && Object.entries(fields).every(([name, value]) => op[name] === value))"""
+    return dict(page.wait_for_function(found, arg=[kind, fields]).json_value())
 
 
 def test_a_page_is_edited_in_its_frame_as_louvres_page_asks_and_goes_back_as_it_was(context: BrowserContext) -> None:
@@ -333,8 +337,7 @@ def test_a_page_is_edited_in_its_frame_as_louvres_page_asks_and_goes_back_as_it_
     page.keyboard.press("End")
     page.keyboard.type(" Today.")
     page.keyboard.press("Enter")
-    words = said(page, "text")
-    assert (words["quote"]["exact"], words["after"]) == ("it.", "it. Today.")
+    assert said(page, "text", after="it. Today.")["quote"]["exact"] == "it."
     marked = "[...CSS.highlights.get('louvre-rest')].map(String)"
     assert frame.locator("main").evaluate(f"() => {marked}") == ["We should shard it. Today."]
 
@@ -380,8 +383,7 @@ def test_words_are_edited_beside_hidden_ones_and_through_the_pages_own_redraws(c
     page.keyboard.type(" later")
     page.keyboard.press("Enter")
     expect(plan).to_have_text("We should shard it soon or later", use_inner_text=True)
-    page.wait_for_function("Object.values(ops).some((op) => op?.after === 'it soon or later')")
-    assert said(page, "text")["quote"]["exact"] == "it"
+    assert said(page, "text", after="it soon or later")["quote"]["exact"] == "it"
     assert page.evaluate("Object.values(ops).filter((op) => op?.op === 'hide').length") == 2
     assert "edit-missed" not in page.evaluate("told")
     assert errors == []
