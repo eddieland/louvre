@@ -8,7 +8,7 @@
 // passage are sent unseen, as those of a comment's passage are, and are the page's word for the agent to read as such.
 // So a change keeps the element it was first told of: one said later to be on another could look the same in its row.
 
-import { MAX_ID, MAX_OPS, opOf } from '@/bridge/edits'
+import { MAX_ID, MAX_OPS, opOf, seen } from '@/bridge/edits'
 import type { Op, StyleOp, Target, TextOp } from '@/bridge/edits'
 import { count } from '@/lib/format'
 import { COLORS, differing, propertyWord, valueWord } from '@/lib/restyle'
@@ -319,6 +319,22 @@ export function sent(tray: Tray, changes: readonly Change[]): Tray {
 /** Those of some changes that are not among those sent: by what they are, since a reload makes each anew. */
 export function unsentOf(changes: readonly Change[], gone: readonly Change[]): Change[] {
     return changes.filter(({ op }) => !gone.some((one) => same(one.op, op)))
+}
+
+/** Those of the changes sent that the reader has put back since: neither as they were sent, nor made into others. */
+export function putBackOf(went: readonly Change[], now: readonly Change[]): Change[] {
+    return unsentOf(went, now).filter(({ id }) => !now.some((one) => one.id === id))
+}
+
+/** Whether what a change quotes of the page holds characters that draw nothing: the agent gets them, unshown. */
+export function unseenIn(op: Op): boolean {
+    const shown = [wordsOf(op.target)]
+    if (op.op === 'text') {
+        shown.push(op.quote.exact)
+    } else if (op.op === 'reorder' && op.before) {
+        shown.push(wordsOf(op.before))
+    }
+    return shown.some((words) => seen(words) !== words)
 }
 
 /** Whether what is to be sent is what was sent before with no answer: the same changes in the same order, and note. */

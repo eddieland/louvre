@@ -19,6 +19,7 @@ import {
     MAX_NOTE,
     missed,
     putBack,
+    putBackOf,
     record,
     redo,
     replay,
@@ -469,7 +470,7 @@ export function useEditing(given: EditingGiven): Editing {
             return { version, threadId, changes: changes.length, applied: [...all.values()] }
         })
         // One put back since it was sent is the agent's all the same.
-        const back = unsentOf(changes, here).filter(({ id }) => !here.some((one) => one.id === id))
+        const back = putBackOf(changes, here)
         const all = new Set(changes.map(({ id }) => id))
         setWithdrawn((now) => new Set([...[...now].filter((id) => !all.has(id)), ...back.map(({ id }) => id)]))
     }
@@ -514,6 +515,7 @@ export function useEditing(given: EditingGiven): Editing {
     useEffect(() => reveal(), [reveals, on, narrow, tray.changes.length])
 
     const restyled = picked ? restyling(tray, picked.target) : null
+    const changesOn = (one: number) => trays.get(one).tray.changes
     return {
         on,
         bare: on && picked === null,
@@ -542,6 +544,7 @@ export function useEditing(given: EditingGiven): Editing {
             onRedo: () => does(redo(tray)),
             onDiscard: () => does(discard(tray)),
             onSend: () => void send(tray.changes, note),
+            doubted: pending ? putBackOf(pending.changes, [...tray.changes, ...changesOn(pending.version)]).length : 0,
             withdrawn: applied.filter(({ id }) => withdrawn.has(id)).length,
         },
     }

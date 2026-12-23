@@ -223,8 +223,12 @@ page's own scripts could say it was pressed. It is refused while a comment or a 
 An edit is the page's word until its reader sends it, as an answer is ("Answers"): drawn as text, held to a bound, and
 taken only while edit mode is on. A row shows what changed and its element's opening words, and stays on the element it
 was first told of. What it does not show is sent unseen, and is the page's word alone: which of the page's like elements
-it is, its id and classes, and the words either side of a passage. An agent reads those as it reads the page, never as
-the reader's.
+it is, its id and classes, those of the one it was moved before, and the words either side of a passage. An agent reads
+those as it reads the page, never as the reader's. What the reader put in is sent as they see it, without the characters
+that draw nothing; the page's own words have to match its source, so a row says when they hold any.
+
+A send that was never answered may have arrived, so the next one repeats it, and the server keeps it once. When the
+reader has since put back a change of it, the tray says that it goes again, before they press Send.
 
 ## Following
 

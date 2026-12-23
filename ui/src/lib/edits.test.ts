@@ -29,6 +29,7 @@ import {
     TYPING_PAUSE,
     unchanged,
     undo,
+    unseenIn,
 } from './edits'
 import type { Change, Send, Tray } from './edits'
 import type { Styles } from './restyle'
@@ -433,6 +434,17 @@ describe('session storage', () => {
 
         expect(() => save(storage, key, trayOf(['a', HIDE]), '')).not.toThrow()
         expect(restore(storage, key).tray).toEqual(EMPTY)
+    })
+})
+
+describe('unseenIn', () => {
+    it('finds characters that draw nothing in what a change quotes of the page, and none in emoji', () => {
+        const quote = { exact: 'fast\u{E0072}\u{E006D}', prefix: '', suffix: '' }
+        expect(unseenIn({ op: 'text', target: target('h1', 0, 'Cache report'), quote, after: 'slow' })).toBe(true)
+        expect(unseenIn({ op: 'hide', target: target('p', 0, 'Out\u200B of date') })).toBe(true)
+        expect(unseenIn({ op: 'reorder', target: ITEM, before: target('li', 0, 'Measure\u2060') })).toBe(true)
+        expect(unseenIn({ op: 'hide', target: target('p', 0, 'Done \u2764\uFE0F') })).toBe(false)
+        expect(unseenIn(LAST)).toBe(false)
     })
 })
 

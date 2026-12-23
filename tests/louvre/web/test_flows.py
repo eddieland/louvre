@@ -843,6 +843,31 @@ def test_what_is_changed_after_a_send_never_answered_is_sent_apart_once_that_is_
     ]
 
 
+def test_a_change_put_back_after_a_send_never_answered_is_said_to_go_again_before_it_does(
+    context: BrowserContext,
+) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    tray = page.locator(".edit-tray")
+    hide_in_edit_mode(page, "This plan replaces")
+    send_unanswered(page, arrives=False)
+    expect(tray.locator(".edit-doubted")).to_have_count(0)
+    tray.get_by_role("button", name="Discard all").click()
+    expect(tray.locator(".edit-doubted")).to_contain_text("You put back 1 change sent before with no answer.")
+    hide(page, "Ask the storage team")
+    expect(tray.locator(".edit-doubted")).to_contain_text("your next send repeats it.")
+    tray.get_by_role("button", name="Send to the agent").click()
+
+    expect(tray.locator(".edit-sent")).to_have_text("1 change sent to the agent.")
+    expect(tray.locator(".edit-doubted")).to_have_count(0)
+    assert sorted(op["target"]["quote"]["exact"] for p in patches(context, secret, artifact) for op in p["ops"]) == [
+        "Ask the storage team before the second step.",
+        "This plan replaces the one from March.",
+    ]
+
+
 def test_a_note_written_after_a_send_never_answered_is_kept_and_said_not_to_have_gone(context: BrowserContext) -> None:
     secret = mint(context)
     artifact = plan(context, secret)

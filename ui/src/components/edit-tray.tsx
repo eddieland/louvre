@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { MAX_OPS } from '@/bridge/edits'
 import { EditButton } from '@/components/edit-button'
-import { FULL, lineOf, MAX_NOTE } from '@/lib/edits'
+import { FULL, lineOf, MAX_NOTE, unseenIn } from '@/lib/edits'
 import type { Change, Part, Tray } from '@/lib/edits'
 import { useKeptFocus } from '@/lib/focus'
 import { count } from '@/lib/format'
@@ -30,6 +30,8 @@ export interface EditTrayProps {
     sending: Sending
     /** How many of the changes sent the reader has since put back on the page. */
     withdrawn?: number
+    /** How many the reader has put back of those last sent, whose sending was never answered. */
+    doubted?: number
     /** What just changed, for a screen reader: the last `said` that was not empty. */
     said: string
     /** The note was written in. */
@@ -56,7 +58,7 @@ const LINE = 40
  * and the one filled button, which sends them all to the page's agent.
  */
 export function EditTray(props: EditTrayProps) {
-    const { tray, note, waiting, sending, said, withdrawn = 0 } = props
+    const { tray, note, waiting, sending, said, withdrawn = 0, doubted = 0 } = props
     const { ref, onFocus, onBlur } = useKeptFocus()
     const busy = sending.state === 'sending'
     const { changes } = tray
@@ -83,6 +85,12 @@ export function EditTray(props: EditTrayProps) {
                     ? `You put back ${count(withdrawn, 'change')} the agent still has. Say so in a reply on the thread.`
                     : ''}
             </output>
+            {doubted > 0 && !busy ? (
+                <p className="edit-hint edit-doubted">
+                    You put back {count(doubted, 'change')} sent before with no answer. The agent may have{' '}
+                    {doubted === 1 ? 'it' : 'them'}, so your next send repeats {doubted === 1 ? 'it' : 'them'}.
+                </p>
+            ) : null}
             {/* Written after they were first sent, it did not go with them, and there is no more to send it with. */}
             {changes.length === 0 && sending.state === 'sent' && note.trim() ? (
                 <p className="edit-hint edit-note-left">
@@ -153,6 +161,9 @@ function ChangeRow(props: { change: Change; missed: boolean; busy: boolean; onPu
                 <button type="button" className="action" aria-expanded={whole} onClick={() => setWhole(!whole)}>
                     {whole ? 'Show less' : 'Show all'}
                 </button>
+            ) : null}
+            {unseenIn(change.op) ? (
+                <span className="edit-missed">The page’s own words here hold characters that do not show.</span>
             ) : null}
             {missed ? (
                 <span className="edit-missed">Not found on the page as it is now. It is sent all the same.</span>
