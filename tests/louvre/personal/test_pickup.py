@@ -82,6 +82,16 @@ def test_what_waits_is_a_line_each_and_where_to_read_it_whole() -> None:
     ]
 
 
+def test_edits_waiting_say_which_tool_reads_them() -> None:
+    comment = {"name": "Ana Lima", "body": 'Edited on the page:\n- Hid "Shard it." (p)'}
+    found = {
+        "threads": [{"thread_id": "t_1", "artifact_id": "a_1", "artifact_title": "Checkout", "comments": [comment]}],
+        "edits": [{"thread_id": "t_1", "artifact_id": "a_1"}, {"thread_id": "t_2", "artifact_id": "a_1"}],
+    }
+
+    assert "- some are edits to the page itself, to make in its source: edits_read on a_1." in pickup.said(found)
+
+
 def test_a_long_comment_is_cut_to_a_line() -> None:
     found = {
         "threads": [

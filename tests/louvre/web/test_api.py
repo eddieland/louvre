@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 from canopy_artifacts.contract.text import Anchor
 
-from louvre.core import accounts, db, store
+from louvre.core import accounts, db, patches, store
 from louvre.core.boards import Boards, Framed
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions, Option
@@ -794,3 +794,67 @@ def test_a_reader_records_what_a_page_threw_once_and_sees_whether_its_agent_was_
     assert (first.json(), again.json()) == ({"recorded": True}, {"recorded": False})
     assert bad.status_code == 422
     assert [(e["message"], e["told_at"]) for e in listed["errors"]] == [("draw is not defined", None)]
+
+
+def test_a_person_sends_their_edits_and_the_page_reads_them_back(
+    web: MakeWeb,
+    agent: MakeAgent,
+    published: str,
+) -> None:
+    client = web()
+    on = {"tag": "h1", "index": 0, "id": "", "classes": [], "label": None}
+    op = {"op": "hide", "target": {**on, "quote": {"exact": "Report", "prefix": "", "suffix": "We will retry"}}}
+    given = {"version": 1, "note": "Not needed.", "ops": [op]}
+    url = f"/api/artifacts/{published}/edits"
+
+    assert client.post(url, json=given, headers=WRITES).status_code == 401
+    sign_in(client, "ana", "Ana Ruiz")
+    assert client.post(url, json=given).status_code == 403
+    assert client.post(url, json={**given, "ops": []}, headers=WRITES).status_code == 422
+    assert client.post(url, json={**given, "note": "a\x00"}, headers=WRITES).status_code == 422
+    # Half an emoji, as JavaScript cuts one and writes it: an escape.
+    escaped = {**WRITES, "content-type": "application/json"}
+    assert client.post(url, content=json.dumps({**given, "note": "a \ud83d"}), headers=escaped).status_code == 422
+    assert client.post(url, json={**given, "version": 9}, headers=WRITES).status_code == 404
+    cut = {"op": "hide", "target": {**on, "quote": {"exact": "Report", "prefix": "", "suffix": "We will retry\ud83d"}}}
+    sent = client.post(url, content=json.dumps({**given, "ops": [cut]}), headers=escaped)
+
+    assert sent.status_code == 201
+    thread, edit = sent.json()["thread"], sent.json()["edit"]
+    assert client.get(f"/api/artifacts/{published}/threads").json()["threads"] == [thread]
+    assert thread["comments"][0]["body"] == 'Not needed.\n\nEdited on the page:\n- Hid "Report" (h1)'
+    assert client.get(url).json() == {"edits": [edit]}
+    assert {k: v for k, v in edit.items() if k != "created_at"} == {
+        "thread_id": thread["id"],
+        "version": 1,
+        "note": "Not needed.",
+        "ops": [op],
+    }
+    # Its agent sees it, and the person's receipt says so.
+    patches.read(agent(), published)
+    [seen] = client.get(f"/api/artifacts/{published}/threads").json()["threads"]
+    assert seen["receipt"]["seen_at"] is not None
+
+
+def test_edits_sent_again_under_their_key_are_kept_once(web: MakeWeb, published: str) -> None:
+    ana, bo = web(), web()
+    sign_in(ana, "ana", "Ana Ruiz")
+    sign_in(bo, "bo", "Bo Chen")
+    quote = {"exact": "Report", "prefix": "", "suffix": ""}
+    target = {"tag": "h1", "index": 0, "id": "", "classes": [], "label": None, "quote": quote}
+    given: dict[str, object] = {"version": 1, "note": "", "ops": [{"op": "hide", "target": target}], "key": "3f2c-a"}
+    url = f"/api/artifacts/{published}/edits"
+
+    first = ana.post(url, json=given, headers=WRITES)
+    again = ana.post(url, json=given, headers=WRITES)
+
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert again.json()["edit"] == first.json()["edit"]
+    assert again.json()["thread"]["id"] == first.json()["thread"]["id"]
+    assert len(ana.get(url).json()["edits"]) == 1
+    # Another press of Send, another person's under the same key, and one with none are each a patch of their own.
+    for client, body in ((ana, given | {"key": "3f2c-b"}), (bo, given), (ana, given | {"key": None})):
+        assert client.post(url, json=body, headers=WRITES).status_code == 201
+    assert len({e["thread_id"] for e in ana.get(url).json()["edits"]}) == 4
+    for bad in ("", "a b", "a" * 65, "a/b", "a\n"):
+        assert ana.post(url, json=given | {"key": bad}, headers=WRITES).status_code == 422

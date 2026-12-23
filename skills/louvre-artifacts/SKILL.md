@@ -68,6 +68,16 @@ lags it.
   or reading the feeds again and again. It returns as soon as they say something, with what they said; pass its
   `since` and `decisions_since` to the next wait. When it times out with nothing, wait again, or stop once they have
   said they are done.
+- People also change the page itself, its words, an element's style, what shows, and the order, and send you the
+  changes as one patch. It comes in `edits`, from `feedback_wait` and `feedback_pending`, with the comment that says it
+  in words; `edits_read` reads it again, and reads on in a long one. Make the changes in your source:
+  1. Say `revising` with `presence_set`, its `note` saying what they changed, which the new version keeps.
+  2. Take the `content` of the version it names, from `artifact_read` or your own copy if it is the same, and apply
+     `diff` to it with `git apply`, the content saved as `page.html` or `page.md`, or make the same changes by hand. It
+     makes the ops in `applied`, by their `n`.
+  3. Do the other ops from their `source`, the element's lines in that content, or from its words where that is null.
+     Put a new style where the page keeps its styles. When a later version is out, bring the changes over to it.
+  4. Publish the version, then `thread_resolve` the patch's thread. Reply first where you did not do as they did.
 - People comment after you have gone, too. Before you start work on artifacts you or another agent published
   before, as in a new session, call `feedback_pending`, with your project's `origin` if its artifacts carry one: it
   lists the comments and answers no agent has read, newest first. Answer them, or say why not, before other work on

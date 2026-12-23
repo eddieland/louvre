@@ -45,6 +45,13 @@ describe('readText', () => {
 })
 
 describe('quote', () => {
+    it('never cuts a character in half', () => {
+        const text = `\u{1F600}${'a'.repeat(31)}passage${'b'.repeat(31)}\u{1F600}`
+        const at = text.indexOf('passage')
+
+        expect(quote(text, at, at + 7)).toEqual({ exact: 'passage', prefix: 'a'.repeat(31), suffix: 'b'.repeat(31) })
+    })
+
     it('keeps up to 32 characters either side, collapsed', () => {
         const text = `${'a'.repeat(40)} passage ${'b'.repeat(40)}`
         const at = text.indexOf('passage')

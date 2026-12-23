@@ -24,14 +24,17 @@ from louvre.core import (
     geodata,
     inbox,
     page_errors,
+    patches,
     presence,
     receipts,
     search,
     style,
 )
 from louvre.core import watch as watched
+from louvre.core.db import Connection
 from louvre.core.decisions import MAX_OPTIONS, Decisions
-from louvre.core.store import iso
+from louvre.core.edits import MAX_NOTE, Ops, Text
+from louvre.core.store import Store, iso
 from louvre.web.caller import (
     SESSION_COOKIE,
     Conn,
@@ -85,6 +88,16 @@ class ThreadBody(_Body):
     anchor: AnchorBody | None = None
     place: PlaceBody | None = None
     body: Annotated[str, Field(max_length=MAX_BODY)]
+
+
+class EditsBody(_Body):
+    """What a person changed on a version's page, sent together, with a note."""
+
+    version: Annotated[int, Field(ge=1)]
+    note: Annotated[Text, Field(max_length=MAX_NOTE)] = ""
+    ops: Ops
+    #: The page's name for this press of Send: a patch sent again under it, its answer lost, is kept once.
+    key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")] | None = None
 
 
 class CommentBody(_Body):
@@ -290,15 +303,28 @@ def threads(
     `seq` to mark the artifact read through once they have been shown: read before the threads, so it covers no
     change the threads leave out. A thread whose newest comment is a person's has its receipt (louvre.core.receipts).
     """
-    through, fresh = (None, set[str]()) if account is None else inbox.unread(conn, account.id, artifact_id)
-    found = store.threads(artifact_id, version=version)
-    listed = _dicts(found["threads"])
-    shown = receipts.of(store, artifact_id)
-    for thread in listed:
-        thread["unread"] = thread["id"] in fresh
-        thread["receipt"] = shown.get(str(thread["id"]))
-    _name_agents(conn, [c["author"] for t in listed for c in _dicts(t["comments"])])
-    return {**found, "through": through}
+    return _threads(store, conn, account, artifact_id, version)
+
+
+@router.post("/artifacts/{artifact_id}/edits", status_code=201)
+def send_edits(store: Reader, conn: Conn, person: Person, artifact_id: str, given: EditsBody) -> dict[str, object]:
+    """Send what the signed-in person changed on a version's page to its agent: a thread, and the patch it carries.
+
+    The thread is given as the artifact's threads are, for the page to show at once. One sent already under the same key
+    is given again, and nothing more is sent.
+    """
+    thread_id = patches.send(store, artifact_id, given.version, given.note, given.ops, key=given.key)
+    threads = _dicts(_threads(store, conn, person, artifact_id, None)["threads"])
+    return {
+        "thread": next(t for t in threads if t["id"] == thread_id),
+        "edit": next(e for e in patches.listed(store, artifact_id) if e["thread_id"] == thread_id),
+    }
+
+
+@router.get("/artifacts/{artifact_id}/edits")
+def edits_of(store: Reader, artifact_id: str) -> dict[str, object]:
+    """The patches people sent on an artifact, oldest first, each by the thread that carries it."""
+    return {"edits": patches.listed(store, artifact_id)}
 
 
 @router.get("/artifacts/{artifact_id}/presence")
@@ -496,6 +522,25 @@ def revoke(conn: Conn, person: Person, token_id: str) -> dict[str, object]:
 def house_style(kind: style.Kind = style.Kind.REPORT) -> dict[str, object]:
     """Louvre's house style for artifacts, as the `style_get` tool gives it."""
     return style.handover(kind)
+
+
+def _threads(
+    store: Store,
+    conn: Connection,
+    account: accounts.Account | None,
+    artifact_id: str,
+    version: int | None,
+) -> dict[str, object]:
+    """Read an artifact's threads as its page shows them: with what is new to `account`, and each one's receipt."""
+    through, fresh = (None, set[str]()) if account is None else inbox.unread(conn, account.id, artifact_id)
+    found = store.threads(artifact_id, version=version)
+    listed = _dicts(found["threads"])
+    shown = receipts.of(store, artifact_id)
+    for thread in listed:
+        thread["unread"] = thread["id"] in fresh
+        thread["receipt"] = shown.get(str(thread["id"]))
+    _name_agents(conn, [c["author"] for t in listed for c in _dicts(t["comments"])])
+    return {**found, "through": through}
 
 
 def _token(request: Request, found: Database, artifact_id: str) -> str:

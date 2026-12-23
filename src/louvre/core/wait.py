@@ -19,7 +19,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from typing import Final
 
-from louvre.core import page_errors
+from louvre.core import page_errors, patches
 from louvre.core.decisions import Decisions
 from louvre.core.presence import LEAST_FOR, Activity, Presence
 from louvre.core.store import Store
@@ -74,9 +74,10 @@ class Wait:
         Returns:
             None while there is nothing and the wait goes on. Once there is something, or the time is up, or this look
             is the `last`: `comments`, the people's changes to comments and threads, as `comment_feed` gives them;
-            `decisions`, their answers and the like, as `decision_feed` gives them; `errors`, what the pages threw as
-            they ran, as `page_errors` gives them; `since`, `decisions_since`, and `errors_since`, the cursors to pass
-            the next wait, or the feeds; and `timed_out`, true when nothing came.
+            `decisions`, their answers and the like, as `decision_feed` gives them; `edits`, the patches those
+            comments' threads carry, as `edits_read` gives them (louvre.core.patches); `errors`, what the pages threw
+            as they ran, as `page_errors` gives them; `since`, `decisions_since`, and `errors_since`, the cursors to
+            pass the next wait, or the feeds; and `timed_out`, true when nothing came.
 
         Raises:
             Refused: `out_of_scope` for a scope that may not read, or an artifact outside it; `not_found` for no such
@@ -109,6 +110,7 @@ class Wait:
         return {
             "comments": comments,
             "decisions": decisions,
+            "edits": patches.carried(store, {str(c["thread_id"]) for c in comments}),
             "errors": errors,
             "since": self._since,
             "decisions_since": self._decisions_since,

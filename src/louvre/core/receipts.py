@@ -3,8 +3,8 @@
 A person who comments and waits wants to know whether it reached anyone. Each thread whose newest word is a person's
 has a receipt of three steps, each the time it happened or None, every one observed and none asked of the agent:
 
-- **seen**: an agent's call read the thread since that comment, through `thread_list`, `comment_feed`, or
-  `feedback_wait` (`saw`);
+- **seen**: an agent's call read the thread since that comment, through `thread_list`, `comment_feed`,
+  `feedback_wait`, or `edits_read` (`saw`);
 - **working**: a version was published since it, or an agent is replying in the thread now;
 - **done**: an agent wrote in the thread since it, or resolved it.
 
@@ -27,7 +27,7 @@ def saw(store: Store, thread_ids: Iterable[str], through: Mapping[str, datetime]
     A thread is written only when a person has commented in it since an agent last saw it, so reading over and over
     writes nothing. A thread is seen up to the newest comment its call read where `through` gives it, else up to now,
     which can pass a comment written while the call ran: `pending`, which finds unread threads by this mark alone,
-    gives it.
+    gives it, as a call that may take long after its read does (`fed`).
     """
     _mark(
         store,
@@ -55,6 +55,38 @@ def saw_answers(store: Store, decision_ids: Iterable[str], through: Mapping[str,
         " FROM unnest(%s::text[], %s::timestamptz[]) AS r(id, at)"
         " WHERE d.id = r.id AND (d.seen_at IS NULL OR d.seen_at < coalesce(r.at, now()) AND d.seen_at < ("
         " SELECT max(x.answered_at) FROM answers x WHERE x.decision_id = d.id))",
+    )
+
+
+def fed(store: Store, thread_ids: Iterable[str], seq: int) -> dict[str, datetime]:
+    """Find how far into each thread the comment feed read through `seq` reaches, for `saw`.
+
+    The feed's own times are to the millisecond, and would fall short of the comments they are of.
+
+    Returns:
+        By thread id, when the newest of its comments there was written.
+    """
+    return _reached(
+        store,
+        thread_ids,
+        seq,
+        "SELECT ch.thread_id AS id, max(c.created_at) AS at FROM changes ch JOIN comments c ON c.id = ch.comment_id"
+        " WHERE ch.thread_id = ANY(%s) AND ch.seq <= %s GROUP BY ch.thread_id",
+    )
+
+
+def fed_answers(store: Store, decision_ids: Iterable[str], seq: int) -> dict[str, datetime]:
+    """Find how far into each decision's answers the decision feed read through `seq` reaches, for `saw_answers`.
+
+    Returns:
+        By decision id, when the newest of its answers there was given.
+    """
+    return _reached(
+        store,
+        decision_ids,
+        seq,
+        "SELECT decision_id AS id, max(at) AS at FROM decision_events"
+        " WHERE decision_id = ANY(%s) AND seq <= %s AND kind = 'decision_answered' GROUP BY decision_id",
     )
 
 
@@ -129,6 +161,12 @@ def _first(times: Iterable[datetime]) -> datetime | None:
 def _time(value: object) -> datetime:
     assert isinstance(value, datetime)  # noqa: S101  (a timestamptz column reads as a datetime)
     return value
+
+
+def _reached(store: Store, ids: Iterable[str], seq: int, query: LiteralString) -> dict[str, datetime]:
+    with store.reading():
+        rows = store.connection.execute(query, (sorted(set(ids)), seq)).fetchall()
+    return {str(r["id"]): _time(r["at"]) for r in rows}
 
 
 def _mark(store: Store, ids: Iterable[str], through: Mapping[str, datetime] | None, update: LiteralString) -> None:
