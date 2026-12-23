@@ -841,6 +841,36 @@ def test_on_a_phone_the_sheet_of_edits_hides_nothing_and_its_controls_fit_a_fing
         context.close()
 
 
+def test_a_change_made_again_on_the_new_version_leaves_the_older_where_it_was(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    plan(context, secret, PLAN.replace("Measure it again.", "Measure it twice."), artifact_id=artifact)
+    page = context.new_page()
+    frame, tray = page.frame_locator("iframe.exhibit"), page.locator(".edit-tray")
+
+    def hide(*each: str) -> None:
+        for words in each:
+            frame.get_by_text(words).click()
+            expect(page.locator(".edit-picked")).to_contain_text(words)
+            page.get_by_role("button", name="Hide", exact=True).click()
+            expect(frame.get_by_text(words)).to_be_hidden()
+
+    # An older version is edited only once it has changes, so these are left on it as the next one comes.
+    page.goto(f"/a/{artifact}")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    hide("This plan replaces", "Shard the lock.")
+    plan(context, secret, artifact_id=artifact)
+    expect(page.locator(".toast")).to_contain_text("Version III is here.", timeout=20_000)
+    page.get_by_role("link", name="Version 3").click()
+    page.get_by_role("button", name="Edit", exact=True).click()
+    hide("Shard the lock.")
+    page.get_by_role("button", name="Take them to version III").click()
+
+    expect(page.locator(".toast")).to_contain_text("1 change taken. 1 left on version II: 1 made again on version III.")
+    expect(tray.locator(".edit")).to_have_count(2)
+    expect(page.locator(".older")).to_contain_text("1 change of yours, not sent, is on version II.")
+
+
 def patches(context: BrowserContext, secret: str, artifact: str) -> list[dict[str, Any]]:
     """The patches the agent has on an artifact."""
     return list(json.loads(call(context, secret, "edits_read", artifact_id=artifact))["edits"])
