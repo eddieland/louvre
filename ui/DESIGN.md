@@ -186,26 +186,34 @@ margin are the page's own, and the artifact keeps its author's look.
 
 A signed-in reader changes the page itself, by hand, and sends the changes together to its agent (REQUIREMENTS U22).
 "Edit" in the toolbar, or `e`, turns it on, on the latest version of an HTML or Markdown artifact: a map takes no edits,
-and neither does a comparison. While it is on, the toolbar holds the versions, Changes, and Edit alone.
+and neither does a comparison, which shows the version as published, without the reader's changes. While it is on, the
+toolbar holds the versions, Changes, and Edit alone. Pressed inside the page, `e` only says where Edit is, since the
+page's own scripts could say it was pressed. It is refused while a comment or a reply is half written.
 
 - **In the page**, a click or a tap selects an element, outlined in `accent`; double click, a second tap, or Enter
   edits its words where they are. The arrow keys go through the elements, Alt with them moves one, Delete hides one. The
-  page's own links and controls do nothing meanwhile.
+  page's own links and controls do nothing meanwhile. With nothing selected, the frame itself is outlined while it has
+  the keyboard.
 - **The margin** gives its place, as it does for Changes, to what is selected with its controls, then the tray: every
   change not sent, as a comparison notes one, with "Put back", then Undo, Redo, a note, and Send. Beside a long page it
   stays in view. In the narrow layout it is the sheet, at most 44% of the screen, so the page keeps the rest, and what
   is selected is scrolled clear of it; "Review 4 changes" at the sheet's head goes to the tray.
 - **Each change shows at once**, in the page and in the tray, and is undone with Undo, or Ctrl or Cmd Z in the page or
   out of it. Nothing leaves the reader's browser until they send it.
-- **Out of it by key:** Escape leaves the words, then the selection, then goes to the tray, then turns edit mode off,
-  the focus going back to Edit. The changes stay, on the page and in the tray, through a reload of the tab too, and Edit
+- **Out of it by key:** Tab goes on to the margin, and Shift+Tab, or Escape from what is selected there, back into the
+  page. In the page, Escape leaves the words, then the selection, then goes to the tray, then turns edit mode off, the
+  focus going back to Edit. The changes stay, on the page and in the tray, through a reload of the tab too, and Edit
   says how many wait: "Edit 3 unsent", the count in `accent`.
-- **Send** says so at once, and holds the tray until it is known to have arrived; when it has not, everything is still
-  there to send again. Sent, the changes stay on the page, and a line says where they stand, as a comment's receipt
-  does: Seen, Working, Done, then who has them. Out of edit mode the line is under the toolbar, and opens the thread.
+- **Send** sends what the tray showed as it was pressed, and nothing the page adds meanwhile: a tray that changed is
+  shown again, not sent. It says so at once, and holds the tray until it is known to have arrived; when it has not,
+  everything is still there to send again, and a patch whose answer was lost is never sent twice. What was sent is the
+  agent's: put back on the page, the tray says to take it back in a reply. Sent, the changes stay on the page, and a
+  line says where they stand, as a comment's receipt does: Seen, Working, Done, then who has them. Out of edit mode the
+  line is under the toolbar, and opens the thread.
 - **A version that comes** after a send takes the place of the edits, its changes marked ("Following"). With changes not
   sent, the page stays at the version they are on, and a toast and the line under the toolbar offer to take them to the
-  new one, where each is found by its element's words. One that is not found stays in the tray and says so.
+  new one, where each is found by its element's words. One that is not found stays in the tray and says so. One made
+  again on the new version, or past what a patch holds, stays with the old one, and a toast says so.
 - **To a screen reader**, what is selected, each change, and who has what was sent are said politely as they change. The
   tray is a list; an element is named by what it is and its own words.
 
@@ -214,11 +222,16 @@ taken only while edit mode is on.
 
 ## Following
 
-An agent revises a page while its reader has it open, so the page follows its latest version (REQUIREMENTS U16): it
-reads the artifact again as often as its threads, and every three seconds while an agent says it is revising.
+An agent revises a page while its reader has it open, so the page follows its latest version (REQUIREMENTS U16). While
+its tab is shown it keeps one question open to the server, answered as soon as the version, the threads, the presence,
+or the decisions change, and reads again only what did (REQUIREMENTS U23). Three pages of a browser do so at once, no
+more, and changes in a burst are read a few times rather than one by one. The reads on a clock stay beneath it, for
+what the server cannot hear of: the artifact as often as its threads, and every three seconds while an agent says it is
+revising. A reader never sees which of the two brought a change, nor that a question failed.
 
 - **A reader of the latest** is moved to the new version as it lands, comparing it with the one they were reading
-  (`?changes=N`, "Changes"), and a toast says so: "Version III is here, its changes marked."
+  (`?changes=N`, "Changes"), and a toast says so: "Version III is here, its changes marked." The lines they were reading
+  stay where they were on the screen: the page keeps the old version's room until the new one is laid out in it.
 - **A reader writing a comment**, or with a thread open to reply in, stays where they are, what they wrote kept, and
   the toast offers "Show changes"; the comment goes on the latest version, as every comment does.
 - **A reader with edits not sent** stays at the version they are on, and is offered to take them along ("Editing").
@@ -251,7 +264,8 @@ stopped, so it shows nothing it cannot vouch for: no "last seen", and no agent w
   "reviewer is replying…".
 - **Heard.** The line is a polite live region (`output`), so a screen reader hears an agent arrive, leave, or change
   what it does, and nothing on each poll that changes nothing.
-- **Live.** The page reads presence again every ten seconds while it is shown, and not while its tab is hidden.
+- **Live.** The page reads presence again as it changes ("Following"), and every ten seconds besides, while it is shown,
+  and not while its tab is hidden.
 
 ## Page errors
 

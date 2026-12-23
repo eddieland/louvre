@@ -75,6 +75,7 @@ export function ThreadNote(props: ThreadNoteProps) {
             className={classes}
             data-id={thread.id}
             data-state={thread.state}
+            tabIndex={-1}
             aria-label={draft ? 'New comment' : `Thread${n === null ? '' : ` ${n}`}`}
             onMouseEnter={() => props.onHover(true)}
             onMouseLeave={() => props.onHover(false)}

@@ -10,7 +10,7 @@ import { ChangeNote } from '@/components/change-note'
 import { ChangesSummary } from '@/components/changes-summary'
 import { DecisionCard } from '@/components/decision'
 import { EditPanel, HeldLine } from '@/components/editing'
-import { Frame } from '@/components/frame'
+import { Frame, MOST_HEIGHT } from '@/components/frame'
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
 import { PresenceLine } from '@/components/presence'
@@ -46,6 +46,7 @@ import { GAP, place } from '@/lib/layout'
 import { replyingIn } from '@/lib/presence'
 import { useTheme } from '@/lib/theme'
 import { usePageTitle } from '@/lib/title'
+import { useWatch } from '@/lib/watch'
 
 /** At this width and below, the margin is a bottom sheet (ui/DESIGN.md, "Layout"). */
 const NARROW = '(max-width: 960px)'
@@ -126,6 +127,8 @@ function ArtifactPage() {
     const { artifactId } = Route.useParams()
     // Read again while the page is shown, so a version an agent publishes comes to it (ui/DESIGN.md, "Following").
     const detail = useQuery({ ...artifactQuery(artifactId), refetchInterval: THREADS_POLL })
+    // Not while it is refused: an artifact restored is watched afresh as it comes back.
+    useWatch(artifactId, detail.error ? null : detail.data?.watch)
     const session = useQuery(sessionQuery)
     if (detail.error) {
         const missing = detail.error instanceof ApiError && detail.error.status === 404
@@ -201,12 +204,16 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const theme = useTheme()
     const narrow = useMedia(NARROW)
     const touch = useMedia(TOUCH)
+    const inFrame = useInFrame()
 
     const [active, setActive] = useState<string | null>(search.t ?? null)
     const [hover, setHover] = useState<string | null>(null)
     const [showResolved, setShowResolved] = useState(false)
     const [draft, setDraft] = useState<Draft | null>(null)
     const [places, setPlaces] = useState<Record<string, Place>>({})
+    // How tall the version last laid out was: its room is kept until another has said how tall it is, so the page
+    // never shrinks under the reader and loses where they were.
+    const [laid, setLaid] = useState({ version, height: 0 })
     const [selection, setSelection] = useState<{ selected: Selected; top: number; left: number } | null>(null)
     const [toast, setToast] = useState<{ text: string; undo?: () => void; label?: string } | null>(null)
     const [archiving, setArchiving] = useState(false)
@@ -246,6 +253,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         trays,
         version,
         editable,
+        drawn: comparing === null,
         frameRef,
         railRef,
         toggleRef,
@@ -453,7 +461,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const openSent = () => {
         if (editing.sent) {
             if (editing.on) {
-                editing.toggle()
+                editing.leave()
             }
             openThread(editing.sent.threadId)
         }
@@ -467,6 +475,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         // A thread on a passage waits for the bridge to place it; one on the page, or on words gone, is in the margin.
         if (places[id] || !thread.anchor || isGone(thread)) {
             pendingScroll.current = null
+            // What led here is gone from the page, and the focus with it.
+            noteOf(railRef.current, id)?.focus({ preventScroll: true })
             scrollToPassage(id)
         }
     })
@@ -533,6 +543,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 }
                 if (JSON.stringify(message.places) !== JSON.stringify(places)) {
                     setPlaces(message.places)
+                }
+                const height = Math.min(message.height, MOST_HEIGHT)
+                if (laid.version !== version || laid.height !== height) {
+                    setLaid({ version, height })
                 }
                 break
             }
@@ -649,6 +663,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // version they read marked; one who chose a version, or is writing, is told, and stays.
     const followed = useRef(artifact.latest_version)
     const onVersion = useEffectEvent(() => {
+        if (editing.sending) {
+            // Whether the reader's changes are sent decides where they go: it is asked again once they have, or not.
+            return
+        }
         const was = followed.current
         const now = artifact.latest_version
         followed.current = Math.max(was, now)
@@ -677,6 +695,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 to: '/a/$artifactId',
                 params: { artifactId: artifact.id },
                 search: { ...framed, changes: base },
+                // It is the page they are reading, so they stay where they were in it.
+                resetScroll: false,
             })
         // A thread open in the margin holds its reply field, which the comparison would take away, as a draft's.
         const next = follow({ was, now, pinned, writing: draft !== null || active !== null })
@@ -692,6 +712,17 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
     })
     useEffect(() => onVersion())
+
+    // Edit mode ends as its version gives way to a new one, and what had the focus, the old frame or the margin's
+    // controls, goes with it: the reader goes on in the new one.
+    const edited = useRef(false)
+    const keepFocus = useEffectEvent((on: boolean) => {
+        if (edited.current && !on && document.activeElement === document.body) {
+            frameRef.current?.focus({ preventScroll: true })
+        }
+        edited.current = on
+    })
+    useEffect(() => keepFocus(editing.on), [editing.on])
 
     // Opened at a decision, from the list of decisions or an agent's link: scroll to it once it has loaded.
     const scrolledTo = useRef<string | null>(null)
@@ -733,8 +764,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     useEffect(() => {
         document.body.classList.toggle('sheet-open', narrow && (active !== null || editing.on))
         document.body.classList.toggle('editing', editing.on)
-        return () => document.body.classList.remove('sheet-open', 'editing')
-    }, [narrow, active, editing.on])
+        document.body.classList.toggle('editing-bare', editing.bare && inFrame)
+        return () => document.body.classList.remove('sheet-open', 'editing', 'editing-bare')
+    }, [narrow, active, editing.on, editing.bare, inFrame])
 
     // The margin, placed by hand after every render: each thread level with its passage, moved aside to fit.
     const draftTop = (offset: number) => {
@@ -1121,17 +1153,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                         </span>
                         <span>{shown ? `Published ${ago(shown.created_at)}` : null}</span>
                     </p>
-                    <Frame
-                        key={version}
-                        src={`/content/${encodeURIComponent(artifact.id)}/${version}`}
-                        title={artifact.title}
-                        marks={marks}
-                        active={active}
-                        hover={hover}
-                        theme={theme}
-                        frameRef={frameRef}
-                        onMessage={onBridge}
-                    />
+                    <div style={laid.version === version ? undefined : { minHeight: `${laid.height}px` }}>
+                        <Frame
+                            key={version}
+                            src={`/content/${encodeURIComponent(artifact.id)}/${version}`}
+                            title={artifact.title}
+                            marks={marks}
+                            active={active}
+                            hover={hover}
+                            theme={theme}
+                            frameRef={frameRef}
+                            onMessage={onBridge}
+                        />
+                    </div>
                 </div>
                 <aside ref={railRef} className="rail" aria-label={editing.on ? 'Editing' : 'Comments'}>
                     {narrow ? (
@@ -1252,6 +1286,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 </output>
             ) : null}
         </>
+    )
+}
+
+/** Whether the keyboard is in the artifact's frame, kept current: the browser's `:focus` is not of a frame it is in. */
+function useInFrame(): boolean {
+    return useSyncExternalStore(
+        (listener) => {
+            const heard = ['focus', 'blur', 'focusin'] as const
+            heard.forEach((name) => globalThis.addEventListener(name, listener))
+            return () => heard.forEach((name) => globalThis.removeEventListener(name, listener))
+        },
+        () => document.activeElement?.classList.contains('exhibit') === true,
+        () => false,
     )
 }
 

@@ -310,7 +310,12 @@ describe('putting back', () => {
 
         expect(ids(done.tray)).toEqual(['b', 'c'])
         expect(done.send).toEqual([{ type: 'edit-set', id: 'a', op: null }])
-        expect(done.said).toBe('Put back a heading, “Cache report”.')
+        expect(done.said).toBe('Put back the words of a heading, “Cache report”.')
+        // Two changes of one element are told apart, or the second is not heard.
+        expect(putBack(trayOf(['b', restyle({ color: 'red' }, {})]), 'b').said).toBe(
+            'Put back the style of a heading, “Cache report”.',
+        )
+        expect(putBack(trayOf(['b', LAST]), 'b').said).toBe('Put back the place of a list item, “Warm the cache”.')
         expect(undo(done.tray).tray.changes).toEqual(tray.changes)
         expect(putBack(tray, 'none').tray).toBe(tray)
     })

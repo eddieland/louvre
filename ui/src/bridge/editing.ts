@@ -94,7 +94,14 @@ export interface Editing {
 /** Make the page editable, once Louvre's page turns edit mode on. */
 export function editingOf({ doc, send, moved, trusted = (event) => event.isTrusted }: Bridge): Editing {
     const changes = changesOn(doc, moved)
-    let mode: { off: AbortController; outlines: Outlines; sheet: HTMLElement; colors: EditColors } | null = null
+    let mode: {
+        off: AbortController
+        outlines: Outlines
+        sheet: HTMLElement
+        colors: EditColors
+        /** Leave the page's body the tab stop it was, or was not. */
+        tabbable: () => void
+    } | null = null
     let selected: Element | null = null
     // What the selected element was last named.
     let aim: Target | null = null
@@ -604,6 +611,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
                 mode.off.abort()
                 mode.outlines.remove()
                 mode.sheet.remove()
+                mode.tabbable()
                 delete doc.documentElement.dataset['louvreEdit']
                 mode = null
             }
@@ -615,7 +623,9 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
                 'html[data-louvre-edit] body *{cursor:default!important;user-select:none!important;' +
                 '-webkit-user-select:none!important}html[data-louvre-edit] [data-louvre-text],' +
                 'html[data-louvre-edit] [data-louvre-text] *{cursor:text!important;outline:none!important;' +
-                'user-select:text!important;-webkit-user-select:text!important}'
+                'user-select:text!important;-webkit-user-select:text!important}' +
+                // Louvre's page says where the keyboard is, around the frame or what is selected.
+                'html[data-louvre-edit] body:focus{outline:none!important}'
             doc.documentElement.append(sheet)
             doc.documentElement.dataset['louvreEdit'] = ''
             for (const name of EVENTS) {
@@ -623,7 +633,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             }
             globalThis.addEventListener('scroll', soon, { capture: true, passive: true, signal: off.signal })
             globalThis.addEventListener('resize', soon, { signal: off.signal })
-            mode = { off, outlines: outlinesOn(doc), sheet, colors }
+            mode = { off, outlines: outlinesOn(doc), sheet, colors, tabbable: tabStop(doc.body) }
         }
         soon()
     }
@@ -683,6 +693,19 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         settle,
         draw,
         place: (anchor) => changes.place(anchor),
+    }
+}
+
+/** Make the page a stop for Tab, which it may have none of, so a keyboard comes back into it; return what undoes it. */
+function tabStop(body: HTMLElement): () => void {
+    const was = body.getAttribute('tabindex')
+    body.setAttribute('tabindex', '0')
+    return () => {
+        if (was === null) {
+            body.removeAttribute('tabindex')
+        } else {
+            body.setAttribute('tabindex', was)
+        }
     }
 }
 

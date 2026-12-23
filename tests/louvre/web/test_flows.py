@@ -28,6 +28,7 @@ from playwright.sync_api import (
     FrameLocator,
     Locator,
     Page,
+    Request,
     Route,
     expect,
 )
@@ -55,6 +56,9 @@ DEADLINE: Final = 5.0
 MIN_SCALE: Final = 0.05
 #: How many frames' pages a phone draws live at most (ui/src/lib/canvas.ts, LIVE_COUNT).
 LIVE_COUNT: Final = 2
+#: The least a target may be across, and the least one for a finger, in CSS pixels (WCAG 2.5.8 and 2.5.5).
+SMALLEST_TARGET: Final = 24
+FINGER: Final = 44
 #: How far past its frame a frame's shadows may reach on the canvas, in canvas pixels: the sheet's shadow's reach.
 SHADOW_REACH: Final = 48
 
@@ -355,8 +359,10 @@ def test_a_page_is_edited_in_its_frame_as_louvres_page_asks_and_goes_back_as_it_
     page.keyboard.type(" Today.")
     page.keyboard.press("Enter")
     assert said(page, "text", after="it. Today.")["quote"]["exact"] == "it."
-    marked = "[...CSS.highlights.get('louvre-rest')].map(String)"
-    assert frame.locator("main").evaluate(f"() => {marked}") == ["We should shard it. Today."]
+    # Marked again as the frame next draws, after it has told the words.
+    next(f for f in page.frames if "/content/" in f.url).wait_for_function(
+        "() => [...CSS.highlights.get('louvre-rest')].map(String).join('|') === 'We should shard it. Today.'",
+    )
 
     page.keyboard.press("Alt+ArrowDown")
     assert said(page, "reorder")["before"] is None
@@ -472,6 +478,8 @@ def test_a_person_edits_a_page_and_its_waiting_agent_makes_the_changes(
 
         expect(page.locator(".toolbar .pill[data-current]")).to_have_text("II", timeout=20_000)
         expect(frame.get_by_text("The cache is quick under load, because no miss takes the lock.")).to_be_visible()
+        # The old frame had the focus, or the margin's controls, all gone now.
+        expect(page.locator("iframe.exhibit")).to_be_focused()
         expect(frame.locator("li")).to_have_text(["Shard the lock.", "Warm the cache first.", "Measure it again."])
         expect(frame.get_by_text("This plan replaces")).to_have_count(0)
         assert frame.locator("h1").evaluate("(h1) => h1.style.fontSize")
@@ -680,6 +688,157 @@ def test_changes_are_sent_once_however_the_answer_fares_and_are_the_agents_from_
     expect(frame.locator("li").first).to_have_text("Shard the lock.")
     expect(tray.locator(".edit-withdrawn")).to_contain_text("You put back 1 change the agent still has.")
     expect(tray.locator(".edit")).to_have_count(0)
+
+
+def test_a_keyboard_comes_back_to_the_page_from_the_margin_and_goes_on_from_there(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    exhibit, frame = page.locator("iframe.exhibit"), page.frame_locator("iframe.exhibit")
+    picked, tray = page.locator(".edit-picked"), page.locator(".edit-tray")
+    toggle = page.get_by_role("button", name="Edit", exact=True)
+    toggle.focus()
+    page.keyboard.press("Enter")
+    expect(frame.locator("html[data-louvre-edit]")).to_be_attached()
+    expect(exhibit).to_be_focused()
+    # With nothing selected to outline, the frame shows where the keyboard is.
+    expect(exhibit).to_have_css("outline-style", "solid")
+    expect(page.locator(".edit-hint").first).to_contain_text("press an arrow key")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowRight")
+    expect(picked).to_contain_text("Cache plan")
+    expect(exhibit).to_have_css("outline-style", "none")
+
+    def tab_to(on: Locator, key: str) -> None:
+        for _ in range(12):
+            if on.evaluate("(on) => on === document.activeElement"):
+                return
+            page.keyboard.press(key)
+        raise AssertionError(f"{key} never reached {on}")
+
+    tab_to(page.get_by_role("button", name="Bigger"), "Tab")
+    page.keyboard.press("Enter")
+    expect(tray.locator(".edit[data-op=style]")).to_have_count(1)
+    tab_to(exhibit, "Shift+Tab")
+    page.keyboard.press("ArrowDown")
+    expect(picked).to_contain_text("The cache is slow")
+    tab_to(page.get_by_role("button", name="Bigger"), "Tab")
+    page.keyboard.press("Enter")
+    expect(tray.locator(".edit[data-op=style]")).to_have_count(2)
+    # Escape goes back into the page too, what is selected kept, then outward a step at a time.
+    page.keyboard.press("Escape")
+    expect(exhibit).to_be_focused()
+    expect(picked).to_contain_text("The cache is slow")
+    page.keyboard.press("Escape")
+    expect(picked).to_contain_text("Nothing selected")
+    page.keyboard.press("Escape")
+    expect(tray).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="Edit 2 unsent")).to_be_focused()
+    expect(frame.locator("body[tabindex]")).to_have_count(0)
+
+
+def test_the_thread_that_carries_what_was_sent_opens_with_the_focus(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    page.frame_locator("iframe.exhibit").get_by_text("This plan replaces").click()
+    page.get_by_role("button", name="Hide", exact=True).click()
+    page.get_by_role("button", name="Send to the agent").click()
+    page.get_by_role("button", name="Open the thread").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator(".thread.is-active")).to_be_focused()
+
+
+def test_a_comparison_shows_the_version_as_published_and_the_changes_come_back_after(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    plan(context, secret, PLAN.replace("Shard the lock.", "Shard the lock now."), artifact_id=artifact)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    item = page.frame_locator("iframe.exhibit").get_by_text("Shard the lock now.")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    item.click()
+    page.get_by_role("button", name="Hide", exact=True).click()
+    expect(item).to_be_hidden()
+    page.get_by_role("button", name="Changes", exact=True).click()
+    expect(item).to_be_visible()
+    page.get_by_role("button", name="Changes", exact=True).click()
+    expect(item).to_be_hidden()
+
+
+def test_a_version_that_lands_before_a_send_is_known_to_have_arrived_is_followed_once_it_is(
+    context: BrowserContext,
+) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    page.frame_locator("iframe.exhibit").get_by_text("This plan replaces").click()
+    page.get_by_role("button", name="Hide", exact=True).click()
+    held: list[Route] = []
+    page.route("**/edits", held.append)
+    page.get_by_role("button", name="Send to the agent").click()
+    expect(page.get_by_role("button", name="Sending…")).to_be_visible()
+    plan(context, secret, PLAN.replace("<p>This plan replaces the one from March.</p>\n", ""), artifact_id=artifact)
+    expect(page.get_by_role("link", name="Version 2")).to_be_visible(timeout=20_000)
+    expect(page.locator(".toast")).to_have_count(0)
+    held[0].continue_()
+    expect(page.locator(".toolbar .pill[data-current]")).to_have_text("II")
+    expect(page.locator(".compare-bar .pill[data-current]")).to_have_text("I")
+
+
+def test_on_a_phone_the_sheet_of_edits_hides_nothing_and_its_controls_fit_a_finger(
+    browser: Browser,
+    live_app: str,
+) -> None:
+    screen = {"width": 390, "height": 844}
+    context = browser.new_context(viewport=screen, has_touch=True, is_mobile=True, base_url=live_app)
+    try:
+        signed = context.request.post("/auth/dev", data={"login": "ana", "name": "Ana Ruiz"}, headers=WRITES)
+        assert signed.status == 204
+        secret = mint(context)
+        artifact = plan(context, secret)
+        plan(context, secret, PLAN.replace("Shard", "Split"), artifact_id=artifact)
+        page = context.new_page()
+        page.goto(f"/a/{artifact}")
+        pill = page.get_by_role("link", name="Version 1").bounding_box()
+        assert pill is not None
+        assert pill["width"] >= SMALLEST_TARGET
+        page.get_by_role("button", name="Edit", exact=True).tap()
+        for words in ("This plan replaces", "Ask the storage team"):
+            page.frame_locator("iframe.exhibit").get_by_text(words).tap()
+            expect(page.locator(".edit-picked")).to_contain_text(words)
+            page.get_by_role("button", name="Hide", exact=True).tap()
+
+        archive = page.get_by_role("button", name="Archive this artifact")
+        page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        foot, sheet = archive.bounding_box(), page.locator(".rail").bounding_box()
+        assert foot is not None
+        assert sheet is not None
+        assert foot["y"] + foot["height"] <= sheet["y"], "the sheet covers the page's foot"
+
+        review, close = page.get_by_role("button", name="Review 2 changes"), page.get_by_role("button", name="Close")
+        review.tap()
+        for control in (review, close):
+            expect(control).to_be_in_viewport(ratio=1)
+            box = control.bounding_box()
+            assert box is not None
+            assert min(box["width"], box["height"]) >= FINGER
+
+        plan(context, secret, artifact_id=artifact)
+        toast, sheet = page.locator(".toast"), page.locator(".rail").bounding_box()
+        expect(toast).to_contain_text("2 changes of yours not sent.", timeout=20_000)
+        over = toast.bounding_box()
+        assert over is not None
+        assert sheet is not None
+        assert over["y"] + over["height"] <= sheet["y"], "the toast covers the sheet's controls"
+    finally:
+        context.close()
 
 
 def patches(context: BrowserContext, secret: str, artifact: str) -> list[dict[str, Any]]:
@@ -1268,6 +1427,69 @@ def test_a_reader_follows_an_artifacts_ticket_to_the_others_from_it_and_back(con
     page.click("text=Every artifact")
     expect(page.locator("h1")).to_have_text("Artifacts")
     expect(page.locator(".entry-title", has_text="Elsewhere")).to_have_count(1)
+
+
+@pytest.mark.parametrize("width", [1440, 390], ids=["laptop", "phone"])
+def test_a_new_version_and_a_comment_come_at_once_to_a_reader_who_keeps_their_place(
+    context: BrowserContext,
+    width: int,
+) -> None:
+    secret = mint(context)
+    long = "".join(f"<p>Line {n} of the report.</p>" for n in range(200))
+    made = {"title": "Cache report", "content_type": "text/html"}
+    artifact = json.loads(call(context, secret, "artifact_publish", content=f"<h1>One</h1>{long}", **made))
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"/a/{artifact['artifact_id']}")
+    frame = page.frame_locator("iframe.exhibit")
+    # As tall as the page in it, thousands of pixels, which its bridge has said.
+    tall = re.compile(r"^\d{4,}(\.\d+)?px$")
+    expect(page.locator("iframe.exhibit")).to_have_css("height", tall)
+    page.evaluate("scrollTo(0, 1500)")
+    top = "document.querySelector('iframe.exhibit').getBoundingClientRect().top"
+    was = page.evaluate(top)
+
+    # Each comes within DEADLINE, a third of the time the page would go before it polled.
+    call(context, secret, "comment_create", artifact_id=artifact["artifact_id"], body="A shorter one is coming.")
+    expect(page.locator(".rail")).to_contain_text("A shorter one is coming.", timeout=DEADLINE * 1000)
+    revised = f"<h1>Two</h1>{long}"
+    call(context, secret, "artifact_publish", artifact_id=artifact["artifact_id"], content=revised, **made)
+    expect(frame.locator("h1")).to_have_text("Two", timeout=DEADLINE * 1000)
+
+    expect(page.locator(".toast")).to_contain_text("Version II is here")
+    expect(page.locator("iframe.exhibit")).to_have_css("height", tall)
+    # The lines they were reading are where they were: the page scrolled only by what it added above them.
+    assert abs(page.evaluate(top) - was) <= 1
+
+
+def test_a_reader_with_seven_pages_shown_still_comments_at_once(context: BrowserContext) -> None:
+    # Seven artifacts, as Chromium asks once for two pages that ask the same.
+    artifacts = [publish(context) for _ in range(7)]
+    pages = [context.new_page() for _ in artifacts]
+    watches = 0
+
+    def count(request: Request) -> None:
+        nonlocal watches
+        watches += "/watch?" in request.url
+
+    for page, artifact in zip(pages, artifacts, strict=True):
+        page.on("request", count)
+        page.goto(f"/a/{artifact}")
+        shown(page)
+    # A browser opens six connections to a server, so were each page to hold one, the comment would wait for a watch's
+    # end, up to 25 seconds.
+    took = pages[0].evaluate(
+        """async ([url, headers]) => {
+            const from = performance.now();
+            const said = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ body: 'Ship it?' }) });
+            return said.status === 201 ? performance.now() - from : null;
+        }""",
+        [f"/api/artifacts/{artifacts[0]}/threads", {**WRITES, "Content-Type": "application/json"}],
+    )
+
+    assert took is not None
+    assert took < DEADLINE * 1000
+    assert watches > 0
 
 
 def test_a_reader_searches_finds_a_comment_and_opens_its_thread_then_goes_back(context: BrowserContext) -> None:

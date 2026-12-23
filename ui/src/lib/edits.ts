@@ -538,6 +538,27 @@ function verbOf(op: Op): string {
     }
 }
 
+/** What of an element a change was to, to follow "put back": nothing for a hidden one, which is back whole. */
+function ofOne(op: Op): string {
+    switch (op.op) {
+        case 'text': {
+            return 'the words of '
+        }
+        case 'style': {
+            return 'the style of '
+        }
+        case 'hide': {
+            return ''
+        }
+        case 'reorder': {
+            return 'the place of '
+        }
+        default: {
+            return op satisfies never
+        }
+    }
+}
+
 function placeOf(before: Target | null): string {
     return before ? `Before ${nameOf(before)}` : 'To the end'
 }
@@ -572,7 +593,8 @@ function told(moves: readonly Move[]): string {
     // Of an act that restated other changes, what the reader did: the bridge reports it last.
     const { from, to } = moves.at(-1) ?? { from: null, to: null }
     if (to === null) {
-        return from ? `put back ${quoted(nameOf(from.target), wordsOf(from.target))}` : ''
+        // Which change of the element's, as it may have several: said the same twice, the second is not heard.
+        return from ? `put back ${quoted(`${ofOne(from)}${nameOf(from.target)}`, wordsOf(from.target))}` : ''
     }
     const did = `${verbOf(to).toLowerCase()} ${nameOf(to.target)}`
     const words = wordsOf(to.target)

@@ -45,7 +45,9 @@ export function EditInspector({ picked, restyled, onAction, onReset }: EditInspe
             {picked ? (
                 <Controls picked={picked} restyled={restyled} onAction={onAction} onReset={onReset} />
             ) : (
-                <p className="edit-hint">Select something on the page to change it.</p>
+                <p className="edit-hint">
+                    Select something on the page to change it: click or tap it, or press an arrow key.
+                </p>
             )}
         </section>
     )

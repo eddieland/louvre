@@ -171,6 +171,8 @@ export interface Detail {
     versions: Version[]
     /** Whether the signed-in person owns it, and so may delete it. */
     owned: boolean
+    /** What to watch it from for a change (lib/watch), or null where the server lets no page wait. */
+    watch: string | null
 }
 
 /** One passage that differs from an earlier version to a later one. */
@@ -521,13 +523,13 @@ export class ApiError extends Error {
     }
 }
 
-/** Ask the server, and read its JSON answer, or throw the refusal it gives. */
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Ask the server, and read its JSON answer, or throw the refusal it gives; `signal` ends a question still open. */
+export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (method !== 'GET') {
         headers['X-Louvre'] = '1'
     }
-    const init: RequestInit = { method, headers, credentials: 'same-origin' }
+    const init: RequestInit = { method, headers, credentials: 'same-origin', ...(signal ? { signal } : {}) }
     if (body !== undefined) {
         headers['Content-Type'] = 'application/json'
         init.body = JSON.stringify(body)

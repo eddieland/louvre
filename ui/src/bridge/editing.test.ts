@@ -114,6 +114,22 @@ afterEach(() => {
     vi.useRealTimers()
 })
 
+describe('the page while it is edited', () => {
+    it('is a stop for Tab, so a keyboard comes back into it, and is left as it was', () => {
+        const off = () => editing?.hear({ channel: CHANNEL, type: 'edit', on: false, colors })
+        expect(document.body.tabIndex).toBe(0)
+        off()
+        expect(document.body.hasAttribute('tabindex')).toBe(false)
+
+        document.body.setAttribute('tabindex', '-1')
+        editing?.hear({ channel: CHANNEL, type: 'edit', on: true, colors })
+        expect(document.body.tabIndex).toBe(0)
+        off()
+        expect(document.body.getAttribute('tabindex')).toBe('-1')
+        document.body.removeAttribute('tabindex')
+    })
+})
+
 describe('selecting', () => {
     it('tells the page what a click selected, by its words, and what may be done to it', () => {
         expect(click('#shard')).toBe(false)

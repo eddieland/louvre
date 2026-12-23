@@ -58,6 +58,8 @@ export interface EditingGiven {
     version: number
     /** Whether this page may be edited: a signed-in reader's, on a page that is not a map, and not being compared. */
     editable: boolean
+    /** Whether the page shows the changes: not while it is compared, when it is its version as published. */
+    drawn: boolean
     /** The artifact's frame. */
     frameRef: RefObject<HTMLIFrameElement | null>
     /** The margin, or the sheet, which holds the tray. */
@@ -77,14 +79,20 @@ export type PanelProps = EditInspectorProps & Omit<EditTrayProps, 'waiting'>
 export interface Editing {
     /** Whether edit mode is on. */
     on: boolean
+    /** Whether nothing is selected, while it is on: the frame itself then shows where the keyboard is. */
+    bare: boolean
     /** How many changes wait unsent. */
     unsent: number
+    /** Whether changes are on their way: whether they are unsent is not known until they have arrived, or not. */
+    sending: boolean
     /** The thread that carries the changes last sent on this visit, or null. */
     sent: Sent | null
     /** Whether the page shows changes of the reader's that its version does not have, sent or not. */
     changed: boolean
     /** Turn it on, the focus going to the page, or off, the focus going back to the button that turns it on. */
     toggle: () => void
+    /** Turn it off, the focus going wherever the reader is being taken. */
+    leave: () => void
     /** Take what the frame said of edits, or that it is ready. */
     hear: (message: OfEdits) => void
     /** Take a key pressed in Louvre's page; whether edit mode has it, so nothing else does. */
@@ -148,7 +156,7 @@ export function useStranded(trays: Trays, version: number, latest: number): numb
 
 /** Edit mode on the version shown: what the frame says of edits goes to its tray, and what the tray does, to it. */
 export function useEditing(given: EditingGiven): Editing {
-    const { artifactId, trays, version, editable, frameRef, railRef, toggleRef, narrow, theme } = given
+    const { artifactId, trays, version, editable, drawn, frameRef, railRef, toggleRef, narrow, theme } = given
     const { tray, note } = useUnsent(trays, version)
     // The version edit mode was turned on for: another version is another page, which the reader turns it on for.
     const [at, setAt] = useState<number | null>(null)
@@ -201,14 +209,36 @@ export function useEditing(given: EditingGiven): Editing {
         }
     }
 
+    /** Put every change on the page, what was sent first. */
+    const draw = () => {
+        if (drawn) {
+            forward(applied.map(({ id, op }) => ({ type: 'edit-set', id, op })))
+            forward(replay(trays.get(version).tray))
+        }
+    }
+    const redraw = useEffectEvent((shown: boolean) => {
+        if (ready.current !== version) {
+            return
+        }
+        if (shown) {
+            draw()
+            return
+        }
+        // As published, the last put on taken off first.
+        const all = [...applied, ...trays.get(version).tray.changes]
+        for (const id of new Set(all.map((change) => change.id).toReversed())) {
+            tell({ channel: CHANNEL, type: 'edit-set', id, op: null })
+        }
+    })
+    useEffect(() => redraw(drawn), [drawn])
+
     const hear = (message: OfEdits) => {
         const { tray: now } = trays.get(version)
         switch (message.type) {
             case 'ready': {
                 ready.current = version
                 setPicked(null)
-                forward(applied.map(({ id, op }) => ({ type: 'edit-set', id, op })))
-                forward(replay(now))
+                draw()
                 if (on) {
                     mode(true)
                     // Turned on before the page was there to take the focus, which nothing else has had since.
@@ -276,13 +306,19 @@ export function useEditing(given: EditingGiven): Editing {
 
     const toTray = () => railRef.current?.querySelector<HTMLElement>('.edit-tray')?.focus()
 
-    const toggle = () => {
+    const leave = () => {
         setPicked(null)
         setSaid('')
+        setAt(null)
+    }
+
+    const toggle = () => {
         if (on) {
-            setAt(null)
+            leave()
             toggleRef.current?.focus()
         } else if (editable) {
+            setPicked(null)
+            setSaid('')
             setAt(version)
             if (ready.current === version) {
                 frameRef.current?.focus({ preventScroll: true })
@@ -298,7 +334,10 @@ export function useEditing(given: EditingGiven): Editing {
         const field = target?.closest('textarea, input') ?? null
         const chord = event.metaKey || event.ctrlKey
         if (event.key === 'Escape') {
-            if (field) {
+            if (target?.closest('.edit-inspector')) {
+                // Back into the page, what is selected there kept, where the next one leaves it.
+                frameRef.current?.focus({ preventScroll: true })
+            } else if (field) {
                 toTray()
             } else {
                 toggle()
@@ -392,7 +431,7 @@ export function useEditing(given: EditingGiven): Editing {
             trays.set(to, { tray: both.to, note: notes.slice(0, MAX_NOTE) })
             trays.set(from, { tray: both.from, note: '' })
             setSaid(`${count(both.taken, 'change')} taken to the new version.`)
-            if (to === version) {
+            if (to === version && drawn) {
                 forward(replay(both.to))
             }
         }
@@ -426,10 +465,13 @@ export function useEditing(given: EditingGiven): Editing {
     const restyled = picked ? restyling(tray, picked.target) : null
     return {
         on,
+        bare: on && picked === null,
         unsent: tray.changes.length,
+        sending: sending.now.state === 'sending',
         sent,
         changed: tray.changes.length + applied.length > 0,
         toggle,
+        leave,
         hear,
         key,
         take,
