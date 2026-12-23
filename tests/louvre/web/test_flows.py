@@ -380,8 +380,8 @@ def test_words_are_edited_beside_hidden_ones_and_through_the_pages_own_redraws(c
     page.keyboard.type(" later")
     page.keyboard.press("Enter")
     expect(plan).to_have_text("We should shard it soon or later", use_inner_text=True)
-    words = said(page, "text")
-    assert (words["quote"]["exact"], words["after"]) == ("it", "it soon or later")
+    page.wait_for_function("Object.values(ops).some((op) => op?.after === 'it soon or later')")
+    assert said(page, "text")["quote"]["exact"] == "it"
     assert page.evaluate("Object.values(ops).filter((op) => op?.op === 'hide').length") == 2
     assert "edit-missed" not in page.evaluate("told")
     assert errors == []
