@@ -16,6 +16,7 @@ from fastapi import Depends, HTTPException, Request
 
 from louvre.core import accounts, db, demo
 from louvre.core.accounts import Account
+from louvre.core.patches import MOST_FINDING
 from louvre.core.store import Store
 from louvre.core.wake import Wake
 from louvre.web.settings import Settings
@@ -36,6 +37,8 @@ class Database:
         self.settings = settings
         #: What each write through this app tells, for the requests waiting for one.
         self.wake = Wake()
+        #: Held by each answer to an agent that finds the places of a person's edits, so that few do at a time.
+        self.finding = threading.BoundedSemaphore(MOST_FINDING)
         # How many open pages wait to hear of one now, counted in the event loop alone.
         self._pages = 0
         self._ready = False

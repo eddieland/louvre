@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from threading import Semaphore
 from typing import Final, Literal, Self
 
 from canopy_artifacts.contract.limits import (
@@ -118,13 +119,24 @@ type Row = dict[str, object]
 class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on the store share with it)
     """The store, through one connection, every call held to one scope."""
 
-    def __init__(self, conn: Connection, scope: Scope, *, base_url: str = "", wake: Wake | None = None) -> None:
+    def __init__(
+        self,
+        conn: Connection,
+        scope: Scope,
+        *,
+        base_url: str = "",
+        wake: Wake | None = None,
+        finding: Semaphore | None = None,
+    ) -> None:
         """Serve `conn`'s database, held to `scope`; `base_url` is where Louvre's pages are, for a version's url.
 
-        Each write tells `wake`, when given one, once it has committed.
+        Each write tells `wake`, when given one, once it has committed. `finding` bounds how many answers find the
+        places of a person's edits at a time (louvre.core.patches).
         """
         self._conn = conn
         self._wake = wake
+        #: What an answer holds while it finds places, so few do at a time in one server; None for no bound.
+        self.finding = finding
         self.scope = scope
         #: Where Louvre's pages are, for the links it gives.
         self.base_url = base_url.rstrip("/")

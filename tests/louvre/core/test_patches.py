@@ -3,8 +3,10 @@
 import json
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any, Final
 from unittest import mock
 
@@ -14,7 +16,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from pydantic import TypeAdapter, ValidationError
 
 from louvre.core import accounts, inbox, patches, receipts
-from louvre.core.db import Connection
+from louvre.core.db import Connection, connect
 from louvre.core.edit_sources import MOST_DIFF
 from louvre.core.edits import MAX_NOTE, MOST_OPS, MOST_STYLED, Op, Ops, StyleProperty, TextOp, in_words
 from louvre.core.geodata import GEOJSON
@@ -115,6 +117,24 @@ def test_a_patch_opens_a_thread_whose_comment_says_it_in_words(conn: Connection,
     assert (kept["thread_id"], kept["version"], kept["note"], kept["ops"]) == (thread, 1, "Tighter.", GIVEN)
 
 
+def test_one_send_that_comes_many_times_at_once_is_kept_once(
+    conn: Connection,
+    database_url: str,
+    artifact: str,
+) -> None:
+    who = accounts.person_scope(person(conn, "ana", "Ana Lima"))
+
+    def send(_: int) -> str:
+        with connect(database_url) as own:
+            return patches.send(Store(own, who), artifact, 1, "Tighter.", EDITS, key="one-send")
+
+    with ThreadPoolExecutor(6) as pool:
+        threads = set(pool.map(send, range(6)))
+
+    assert len(threads) == 1
+    assert [p["thread_id"] for p in patches.listed(ana(conn), artifact)] == list(threads)
+
+
 def test_a_waiting_agent_gets_the_patch_with_each_op_s_place_and_a_diff_that_applies(
     conn: Connection,
     sam: Store,
@@ -157,12 +177,47 @@ def test_a_patch_that_cannot_be_given_is_not_seen(conn: Connection, sam: Store, 
     asks: Sequence[Callable[[Store], object]] = (pending, lambda store: patches.read(store, artifact))
     for ask in asks:
         with (
-            mock.patch.object(patches, "found", autospec=True, side_effect=RuntimeError),
+            mock.patch.object(patches, "_content", autospec=True, side_effect=RuntimeError),
             pytest.raises(RuntimeError),
         ):
             ask(sam)
 
     assert receipts.of(ana(conn), artifact)[thread]["seen_at"] is None
+
+
+def test_a_patch_whose_places_cannot_be_found_is_given_without_them(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    thread = patches.send(ana(conn), artifact, 1, "Tighter.", EDITS)
+
+    with mock.patch.object(patches, "found", autospec=True, side_effect=RuntimeError):
+        [patch] = edits(patches.read(sam, artifact))
+
+    assert (patch["thread_id"], patch["note"], patch["diff"], patch["applied"]) == (thread, "Tighter.", "", [])
+    assert [op["source"] for op in patch["ops"]] == [None] * len(EDITS)
+    assert patch["ops"][3]["before_source"] is None
+    assert [r.message for r in caplog.records] == [f"no places for the edits on {thread} of {artifact}"]
+
+
+def test_an_answer_whose_turn_to_find_places_does_not_come_is_given_without_them(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    thread = patches.send(ana(conn), artifact, 1, "", EDITS)
+    turns = BoundedSemaphore(1)
+    agent = Store(conn, sam.scope, finding=turns)
+
+    with turns, mock.patch.object(patches, "TURN_WITHIN", 0.01):
+        [without] = edits(patches.read(agent, artifact))
+    given = [edits(patches.read(agent, artifact, thread))[0] for _ in range(2)]
+
+    assert ([op["source"] for op in without["ops"]], without["applied"]) == ([None] * len(EDITS), [])
+    # Each gives its turn back.
+    assert [patch["applied"] for patch in given] == [[0], [0]]
 
 
 def test_reading_a_patch_is_seeing_it_and_not_the_reply_after_it(conn: Connection, sam: Store, artifact: str) -> None:

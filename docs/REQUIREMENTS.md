@@ -239,7 +239,8 @@ patch.
 A patch is sent as a comment is: it opens a thread on the whole artifact whose comment says the changes in words, so its
 receipt (U18), the inbox, a reply, and resolving it are a thread's, and canopy's readers read it unchanged. It goes when
 that comment is deleted. `feedback_wait` and `feedback_pending` (U15) return it with the comment, and `edits_read`, a
-tool of Louvre's (D011), reads it again, a long one a part at a time.
+tool of Louvre's (D011), reads it again, a long one a part at a time. A page that never heard whether its
+patch arrived sends it again under the same key, and it is kept once.
 
 Each change names its element by words first, as an anchor does (L2), and Louvre finds it in the source of the version
 edited, HTML or Markdown, and gives its lines, or says it is not sure: the page's scripts may have changed what the
