@@ -15,9 +15,10 @@ from canopy_artifacts.contract.limits import MAX_BODY, MAX_FEED, MAX_ORIGIN
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, TextContent, TextResourceContents
 
-from louvre.core import accounts, page_errors, receipts, style
+from louvre.core import accounts, page_errors, patches, receipts, style
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions
+from louvre.core.edits import TextOp
 from louvre.core.geodata import GEOJSON
 from louvre.core.presence import Presence
 from louvre.core.store import Store
@@ -61,6 +62,7 @@ TOOLS: Final = [
     "feedback_wait",
     "page_errors",
     "feedback_pending",
+    "edits_read",
 ]
 
 
@@ -457,6 +459,30 @@ def test_feedback_pending_finds_what_people_said_while_no_agent_ran_and_sees_it(
     assert receipts.of(ana, artifact)[thread]["seen_at"] is not None
     assert client.call("feedback_pending")["threads"] == []
     assert client.call("feedback_pending", origin={"repo": "eddieland/canopy"})["threads"] == []
+
+
+def test_a_person_s_edits_reach_the_waiting_agent_and_are_read_again(client: Client, conn: Connection) -> None:
+    artifact = client.publish()["artifact_id"]
+    ana = Store(conn, accounts.person_scope(person(conn, "ana", "Ana Ruiz")))
+    quote = {"exact": "We should shard it.", "prefix": "miss takes the lock.", "suffix": ""}
+    target = {"tag": "p", "index": 1, "id": "", "classes": (), "quote": quote, "label": None}
+    change = {"exact": "shard", "prefix": "takes the lock. We should", "suffix": "it."}
+    op = TextOp.model_validate({"op": "text", "target": target, "quote": change, "after": "split"})
+    thread = patches.send(ana, artifact, 1, "Plainer.", [op])
+
+    waited = client.call("feedback_wait", artifact_id=artifact, seconds=1)
+    read = client.call("edits_read", artifact_id=artifact, thread_id=thread)
+
+    assert [c["body"] for c in waited["comments"]] == [
+        'Plainer.\n\nEdited on the page:\n- Changed "shard" to "split"',
+    ]
+    assert waited["edits"] == read["edits"]
+    [patch] = read["edits"]
+    assert patch["ops"][0]["source"] == {"line": 4, "column": 14, "end_line": 4, "end_column": 19, "text": "shard"}
+    assert "-<p>We should shard it.</p>\n+<p>We should split it.</p>\n" in patch["diff"]
+    assert receipts.of(ana, artifact)[thread]["seen_at"] is not None
+    assert client.refused("edits_read", artifact_id=artifact, thread_id="t_none") == "not_found"
+    assert client.refused("edits_read", artifact_id=artifact, skip=1) == "invalid"
 
 
 def test_page_errors_tells_the_agent_what_its_page_threw(client: Client, conn: Connection) -> None:

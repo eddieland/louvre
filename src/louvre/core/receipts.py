@@ -3,8 +3,8 @@
 A person who comments and waits wants to know whether it reached anyone. Each thread whose newest word is a person's
 has a receipt of three steps, each the time it happened or None, every one observed and none asked of the agent:
 
-- **seen**: an agent's call read the thread since that comment, through `thread_list`, `comment_feed`, or
-  `feedback_wait` (`saw`);
+- **seen**: an agent's call read the thread since that comment, through `thread_list`, `comment_feed`,
+  `feedback_wait`, or `edits_read` (`saw`);
 - **working**: a version was published since it, or an agent is replying in the thread now;
 - **done**: an agent wrote in the thread since it, or resolved it.
 
