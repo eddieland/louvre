@@ -4,7 +4,8 @@
 // An op names its element by words first, as every anchor does (REQUIREMENTS L2): its tag, which of the page's
 // elements of that tag it is as the page was loaded, its id and classes, and its opening words. An op is declarative:
 // it says the whole of one change to one element, so the bridge applies one by putting the element back as it was and
-// then making the change, and undoing is the page sending the op before it, or none.
+// then making the change, and undoing is the page sending the op before it, or none. The kinds here are the first:
+// words, style, hiding, and order. A kind added later (a drag, a resize, an exposed value) is another member of `Op`.
 //
 // The page's own scripts share the frame's window and can report any op the bridge can. So an op is only ever a line
 // in the reader's tray, drawn as text and held to the bounds below, which they send or discard themselves, as an
@@ -12,14 +13,12 @@
 
 import type { Anchor } from './text'
 
+/** The most characters of a style's value. */
+export const MAX_VALUE = 64
 /** The most ops a patch holds, as the server's (louvre.core.edits.MOST_OPS). */
 export const MAX_OPS = 50
 /** The most characters of the words a `text` op puts in, as many as a passage's. */
 export const MAX_AFTER = 4000
-/** The most characters of a style's or an exposed value's value. */
-export const MAX_VALUE = 64
-/** The most characters of a note asking for variants. */
-export const MAX_ASK_NOTE = 500
 /** The most characters of an element's opening words that a target quotes. */
 export const MAX_OPENING = 160
 /** The most characters of an element's own label, as `MAX_LABEL` in ./protocol. */
@@ -30,11 +29,8 @@ export const MAX_CLASSES = 8
 export const MAX_CLASS = 64
 /** The most characters of a tag's name. */
 export const MAX_TAG = 32
-/** The most characters of an id, an offer's id, or a variant's label. */
+/** The most characters of an id, and of the text either side of a passage. */
 export const MAX_ID = 128
-/** The fewest and the most variants a reader asks for. */
-export const ASK_COUNTS: readonly [number, number] = [2, 4]
-
 /** The CSS properties a `style` op may set: what a reader restyles by hand, and nothing that loads or runs. */
 export const STYLE_PROPERTIES = [
     'color',
@@ -97,32 +93,6 @@ export interface StyleOp {
     was: Partial<Record<StyleProperty, string>>
 }
 
-/** An element dragged from where the page laid it out. */
-export interface MoveOp {
-    /** Always `move`. */
-    op: 'move'
-    /** The element. */
-    target: Target
-    /** How far right, in CSS pixels. */
-    dx: number
-    /** How far down, in CSS pixels. */
-    dy: number
-}
-
-/** An element resized. */
-export interface ResizeOp {
-    /** Always `resize`. */
-    op: 'resize'
-    /** The element. */
-    target: Target
-    /** Its new width in CSS pixels, or null when it was not changed. */
-    width: number | null
-    /** Its new height in CSS pixels, or null when it was not changed. */
-    height: number | null
-    /** Its size before. */
-    was: { width: number; height: number }
-}
-
 /** An element hidden. */
 export interface HideOp {
     /** Always `hide`. */
@@ -141,46 +111,8 @@ export interface ReorderOp {
     before: Target | null
 }
 
-/** A value the page exposes, a custom property of its root, set with a slider or a swatch. */
-export interface ValueOp {
-    /** Always `value`. */
-    op: 'value'
-    /** The custom property's name, starting `--`. */
-    name: string
-    /** What the reader set it to. */
-    after: string
-    /** What it was. */
-    was: string
-}
-
-/** Variants of an element asked of the page's agent (REQUIREMENTS U23). */
-export interface AskOp {
-    /** Always `ask`. */
-    op: 'ask'
-    /** The element. */
-    target: Target
-    /** How many, within `ASK_COUNTS`. */
-    count: number
-    /** What the reader wants of them, or empty. */
-    note: string
-}
-
-/** A variant an agent offered, picked by the reader (REQUIREMENTS U23). */
-export interface PickOp {
-    /** Always `pick`. */
-    op: 'pick'
-    /** The element. */
-    target: Target
-    /** The offer's id. */
-    offer: string
-    /** Which of its variants, from 0. */
-    choice: number
-    /** The variant's label, for the tray to name it. */
-    label: string
-}
-
 /** One change a reader made to the page. */
-export type Op = TextOp | StyleOp | MoveOp | ResizeOp | HideOp | ReorderOp | ValueOp | AskOp | PickOp
+export type Op = TextOp | StyleOp | HideOp | ReorderOp
 
 /** The kinds of op, for a tray to label each. */
 export type OpKind = Op['op']
@@ -209,27 +141,7 @@ export interface Picked {
         up: boolean
         /** Move it after the sibling below it. */
         down: boolean
-        /** Resize it: it is a box, not a run of text. */
-        resize: boolean
     }
-}
-
-/** A value the page exposes for a reader to tweak: a custom property of its root. */
-export interface Exposed {
-    /** The custom property's name, starting `--`. */
-    name: string
-    /** Its value now. */
-    value: string
-    /** What it is, and so how it is set: a swatch for a color, a slider for a length or a number. */
-    kind: 'color' | 'length' | 'number'
-    /** A slider's least, in the value's unit; 0 for a color. */
-    min: number
-    /** A slider's most; 0 for a color. */
-    max: number
-    /** A slider's step; 0 for a color. */
-    step: number
-    /** The value's unit, such as `px` or `rem`; empty for a color or a bare number. */
-    unit: string
 }
 
 /** What the page asks the bridge to do to the selected element, or to select. */
@@ -238,8 +150,6 @@ export type Action =
     | { kind: 'style'; set: Partial<Record<StyleProperty, string>> }
     | { kind: 'hide' }
     | { kind: 'reorder'; by: -1 | 1 }
-    | { kind: 'value'; name: string; value: string }
-    | { kind: 'ask'; count: number; note: string }
     | { kind: 'select'; to: 'next' | 'previous' | 'parent' | 'child' | 'none' }
 
 /** The colors the bridge draws its outlines and handles in: the page's tokens, so they follow Louvre's theme. */
@@ -259,7 +169,6 @@ export type EditKey = 'undo' | 'redo' | 'escape'
 export const EDIT_KEYS: readonly EditKey[] = ['undo', 'redo', 'escape']
 
 const TAG = /^[a-z][a-z0-9-]*$/u
-const NAME = /^--[\w-]+$/u
 
 function record(value: unknown): Record<string, unknown> | null {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -339,11 +248,6 @@ export function opOf(value: unknown): Op | null {
     if (!read) {
         return null
     }
-    if (read['op'] === 'value') {
-        const { name, after, was } = read
-        const named = words(name, MAX_CLASS) && NAME.test(name)
-        return named && words(after, MAX_VALUE) && words(was, MAX_VALUE) ? { op: 'value', name, after, was } : null
-    }
     const target = targetOf(read['target'])
     if (!target) {
         return null
@@ -359,20 +263,6 @@ export function opOf(value: unknown): Op | null {
             const was = stylesOf(read['was'])
             return set && was && Object.keys(set).length > 0 ? { op: 'style', target, set, was } : null
         }
-        case 'move': {
-            const { dx, dy } = read
-            return finite(dx) && finite(dy) ? { op: 'move', target, dx, dy } : null
-        }
-        case 'resize': {
-            const { width, height } = read
-            const was = record(read['was'])
-            const wide = width === null || (finite(width) && width >= 0)
-            const high = height === null || (finite(height) && height >= 0)
-            if (!wide || !high || !was || !finite(was['width']) || !finite(was['height'])) {
-                return null
-            }
-            return { op: 'resize', target, width, height, was: { width: was['width'], height: was['height'] } }
-        }
         case 'hide': {
             return { op: 'hide', target }
         }
@@ -380,20 +270,6 @@ export function opOf(value: unknown): Op | null {
             const { before } = read
             const sibling = before === null ? null : targetOf(before)
             return before === null || sibling ? { op: 'reorder', target, before: sibling } : null
-        }
-        case 'ask': {
-            const { count, note } = read
-            const [least, most] = ASK_COUNTS
-            const some = finite(count) && Number.isInteger(count) && count >= least && count <= most
-            return some && words(note, MAX_ASK_NOTE) ? { op: 'ask', target, count, note } : null
-        }
-        case 'pick': {
-            const { offer, choice, label } = read
-            const which = finite(choice) && Number.isInteger(choice) && choice >= 0
-            if (!words(offer, MAX_ID) || !offer || !which || !words(label, MAX_ID)) {
-                return null
-            }
-            return { op: 'pick', target, offer, choice, label }
         }
         default: {
             return null
