@@ -96,6 +96,11 @@ describe('edit mode', () => {
         expect(read({ type: 'edit-op', id: 'hide-1', op: { op: 'script', target } })).toBeNull()
         expect(read({ type: 'edit-op', id: 'x'.repeat(129), op })).toBeNull()
         expect(read({ type: 'edit-missed', id: '' })).toBeNull()
+        expect(read({ type: 'edit-found', id: 'hide-1', more: true })).toEqual({
+            channel: 'louvre:bridge/1',
+            type: 'edit-found',
+            id: 'hide-1',
+        })
         expect(read({ type: 'edit-key', key: 'undo' })).toMatchObject({ key: 'undo' })
         expect(read({ type: 'edit-key', key: 'c' })).toBeNull()
     })

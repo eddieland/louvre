@@ -43,8 +43,10 @@ describe('textHost', () => {
         expect(textHost(one('nav a'))).toBe(one('nav a'))
     })
 
-    it('is none for a drawing, a control, or an image', () => {
-        page('<svg><text>Friday</text></svg><textarea>words</textarea><img alt="A chart">')
+    it('is none for a drawing, a control, an image, or lines as they were written', () => {
+        page('<svg><text>Friday</text></svg><textarea>words</textarea><img alt="A chart"><pre>if x:\n  <b>y</b></pre>')
+        expect(textHost(one('pre'))).toBeNull()
+        expect(textHost(one('pre b'))).toBeNull()
         expect(textHost(one('svg'))).toBeNull()
         expect(textHost(one('textarea'))).toBeNull()
         expect(textHost(one('img'))).toBeNull()
@@ -61,9 +63,10 @@ describe('siblings', () => {
 })
 
 describe('names', () => {
-    it('names an element by its opening words, and which of its tag it was as the page was loaded', () => {
+    it('names an element by its opening words, and which of its tag it was as published', () => {
         page('<h1 id="top" class="title">Cache report</h1><p>The cache is slow.</p><p>Shard it.</p><img alt="A chart">')
         const names = namesOf(document)
+        names.take()
         const [first, second] = document.querySelectorAll('p')
         second?.after(first ?? '')
         expect(names.name(one('h1'), text())).toMatchObject({ tag: 'h1', index: 0, id: 'top', classes: ['title'] })

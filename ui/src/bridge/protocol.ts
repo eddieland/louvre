@@ -230,6 +230,8 @@ export type FromBridge =
     | { channel: typeof CHANNEL; type: 'edit-op'; id: string; op: Op | null; more?: boolean }
     /** What a change is on is not on the page. */
     | { channel: typeof CHANNEL; type: 'edit-missed'; id: string }
+    /** What a change is on is on the page again, though an edit-missed said it was not. */
+    | { channel: typeof CHANNEL; type: 'edit-found'; id: string }
     /** The reader pressed a key for the page in edit mode. */
     | { channel: typeof CHANNEL; type: 'edit-key'; key: EditKey }
 
@@ -346,9 +348,10 @@ export function fromBridge(data: unknown): FromBridge | null {
             }
             return { channel: CHANNEL, type: 'edit-op', id, op, ...(message['more'] === true && { more: true }) }
         }
-        case 'edit-missed': {
+        case 'edit-missed':
+        case 'edit-found': {
             const id = changeId(message['id'])
-            return id ? { channel: CHANNEL, type: 'edit-missed', id } : null
+            return id ? { channel: CHANNEL, type: message['type'], id } : null
         }
         case 'edit-key': {
             const key = EDIT_KEYS.find((k) => k === message['key'])

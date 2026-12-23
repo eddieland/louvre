@@ -8,7 +8,7 @@
 import { changesOn, LOADS, stylesNow } from './changes'
 import type { Change, Styles } from './changes'
 import { MAX_VALUE, STYLE_PROPERTIES } from './edits'
-import type { Action, EditColors, EditKey, Op, OpKind, Picked } from './edits'
+import type { Action, EditColors, EditKey, Op, OpKind, Picked, Target } from './edits'
 import { CONTROLS } from './elements'
 import { outlinesOn } from './outline'
 import type { Outlines } from './outline'
@@ -55,6 +55,8 @@ const REFUSED = new Set(['mousedown', 'click', 'auxclick', 'beforeinput', 'paste
 interface Session {
     id: string
     host: HTMLElement
+    /** What the element is named, to find it by when the page's scripts draw it again. */
+    target: Target
     typing: Typing
     /** The change to these words before this edit. */
     before: Change | null
@@ -85,9 +87,7 @@ export interface Editing {
     settle: () => void
     /** Draw the outlines where the elements are now, and tell Louvre's page of what is selected if it changed. */
     draw: () => void
-    /** Whether the reader is typing in the page now. */
-    typing: () => boolean
-    /** Where a passage of the page as published is now, or null with no changes on the page or when it is not known. */
+    /** Where a passage of the page as published is now, or null when it is not known, or when nothing is edited. */
     place: (anchor: Anchor) => Range | null
 }
 
@@ -96,9 +96,14 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
     const changes = changesOn(doc, moved)
     let mode: { off: AbortController; outlines: Outlines; sheet: HTMLElement; colors: EditColors } | null = null
     let selected: Element | null = null
+    // What the selected element was last named.
+    let aim: Target | null = null
     let hovered: Element | null = null
     let told = 'null'
     let session: Session | null = null
+    // Whether the page ended the reader's typing, not the reader: no key may then act on the page as if they had.
+    let held = false
+    let tabbed = false
     let touch = false
     let frame = 0
     // What Louvre's page set before the page was whole, to look for again once it is.
@@ -163,6 +168,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
     const typed = () => {
         if (session) {
             const now = session
+            now.typing.moved()
             changes.read(now.id, now.host)
             now.timer ??= setTimeout(() => flush(now), TELL_EVERY)
         }
@@ -209,12 +215,60 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         session = {
             id: before?.id ?? newId('text'),
             host,
+            target: changes.name(host),
             typing: typeIn(host, point, typed),
             before,
             told: JSON.stringify(before?.op ?? null),
             timer: undefined,
         }
         soon()
+    }
+
+    /** Put the changes back on what the page's scripts have drawn again, and go on with the edit in place there. */
+    const settle = () => {
+        const cut = session?.host.isConnected === false ? session : null
+        if (cut) {
+            session = null
+            clearTimeout(cut.timer)
+            cut.typing.stop()
+            changes.read(cut.id, cut.host)
+            // One the page copied whole is no element being typed in.
+            for (const copy of doc.querySelectorAll<HTMLElement>('[data-louvre-text]')) {
+                delete copy.dataset['louvreText']
+                copy.removeAttribute('contenteditable')
+            }
+        }
+        let host = cut && !changes.on(cut.host, 'text') ? changes.again(cut.host, cut.target) : null
+        const { gone, back } = changes.settle(session?.host ?? null, (from, to) => {
+            selected = selected === from ? to : selected
+            host = cut?.host === from ? to : host
+        })
+        for (const id of gone) {
+            send({ channel: CHANNEL, type: 'edit-missed', id })
+        }
+        for (const id of back) {
+            send({ channel: CHANNEL, type: 'edit-found', id })
+        }
+        if (cut && host instanceof HTMLElement && !gone.includes(cut.id)) {
+            const { before, typing } = cut
+            selected = selected === cut.host ? host : selected
+            changes.open(host)
+            session = {
+                ...cut,
+                host,
+                typing: typeIn(host, typing.left(), typed),
+                before: before && { ...before, element: host },
+                timer: undefined,
+            }
+            typed()
+        } else if (cut) {
+            changes.close(cut.host)
+            flush(cut)
+            held = true
+        }
+        if (selected && aim && !selected.isConnected) {
+            selected = changes.again(selected, aim)
+        }
     }
 
     // --- Selecting ---
@@ -368,6 +422,11 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             }
             return
         }
+        if (held && !mod && event.key !== 'Tab') {
+            held = event.key !== 'Escape' && event.key !== 'Enter'
+            event.preventDefault()
+            return
+        }
         if (session && inside) {
             if (event.key === 'Enter') {
                 event.preventDefault()
@@ -409,16 +468,31 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         if (!trusted(event) && event.type !== 'compositionend') {
             return
         }
+        if (event.type === 'keydown') {
+            tabbed = (event as KeyboardEvent).key === 'Tab'
+            if (session?.host.isConnected === false) {
+                // The page drew it again just now, and this key is still meant for its words.
+                settle()
+            }
+            if (session && doc.activeElement !== session.host) {
+                session.host.focus()
+            }
+        }
         const target = event.target instanceof Element ? event.target : null
         const now = session
-        const inside = now !== null && event.target instanceof Node && now.host.contains(event.target)
-        // The page's own scripts hear nothing of it, nor does the rest of the bridge.
+        const inside =
+            now !== null &&
+            ((event.target instanceof Node && now.host.contains(event.target)) ||
+                (event.type === 'keydown' && doc.activeElement === now.host))
+        // Neither the rest of the bridge nor the page's own scripts hear of it, but for one of the page's that listens
+        // on the window as it captures, which was there first.
         event.stopImmediatePropagation()
         if (event.type === 'click' || (!inside && REFUSED.has(event.type))) {
             event.preventDefault()
         }
         switch (event.type) {
             case 'pointerdown': {
+                held = false
                 touch = (event as PointerEvent).pointerType === 'touch'
                 break
             }
@@ -471,6 +545,10 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
                 }
                 break
             }
+            case 'selectionchange': {
+                now?.typing.moved()
+                break
+            }
             case 'compositionend': {
                 if (inside) {
                     typed()
@@ -502,6 +580,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
                     const { relatedTarget: to } = event as FocusEvent
                     if (to instanceof Node && !now.host.contains(to)) {
                         finish(true)
+                        held = !tabbed
                     } else {
                         refocus(now)
                     }
@@ -518,6 +597,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         if (mode) {
             mode.colors = colors
             if (!on) {
+                held = false
                 select(null)
                 hovered = null
                 draw()
@@ -557,6 +637,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
         }
         mode.outlines.draw(hovered && shown(hovered) ? hovered : null, selected, mode.colors)
         const now = selected && picked(selected)
+        aim = now?.target ?? null
         const said = JSON.stringify(now)
         if (said !== told) {
             told = said
@@ -587,6 +668,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
                 turn(message.on && !map, message.colors)
             } else if (message.type === 'edit-do') {
                 if (mode) {
+                    held = false
                     act(message.action)
                 }
             } else if (map) {
@@ -598,19 +680,8 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
             }
         },
         touched: () => changes.touched(),
-        settle() {
-            if (session && !session.host.isConnected) {
-                finish(true)
-            }
-            const gone = changes.settle(session?.host ?? null, (from, to) => {
-                selected = selected === from ? to : selected
-            })
-            for (const id of gone) {
-                send({ channel: CHANNEL, type: 'edit-missed', id })
-            }
-        },
+        settle,
         draw,
-        typing: () => session !== null,
         place: (anchor) => changes.place(anchor),
     }
 }

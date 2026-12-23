@@ -139,7 +139,6 @@ function start(): void {
     }
     seen.louvreReport = reportError
     const doc = document
-    // Before Louvre's own elements are on the page: it names the page's by where they were as it was loaded.
     const editing = editingOf({ doc, send, moved: () => refresh(false) })
     const sheet = doc.createElement('style')
     sheet.dataset['louvre'] = ''
@@ -149,7 +148,9 @@ function start(): void {
     numbers.style.cssText = 'position:absolute;top:0;left:0;width:0;height:0;pointer-events:none;z-index:2147483647'
     ;((doc.body as HTMLElement | null) ?? doc.documentElement).append(sheet, numbers)
 
-    let read: PageText = readText(doc.documentElement, own)
+    // The page's text as it is now: null once its nodes or words changed, until it is asked for.
+    let read: PageText | null = null
+    const text = () => (read ??= readText(doc.documentElement, own))
     let marks: Mark[] = []
     let active: string | null = null
     let hover: string | null = null
@@ -165,8 +166,8 @@ function start(): void {
     let picked = false
 
     const passage = (anchor: Anchor): Range | null => {
-        const at = locate(read.text, anchor)
-        return at === null ? null : read.range(at, at + anchor.exact.length)
+        const at = locate(text().text, anchor)
+        return at === null ? null : text().range(at, at + anchor.exact.length)
     }
 
     const locateAll = () => {
@@ -307,7 +308,10 @@ function start(): void {
     }
 
     const refresh = (again: boolean) => {
-        reread ||= again
+        if (again) {
+            reread = true
+            read = null
+        }
         if (pending !== 0) {
             return
         }
@@ -316,10 +320,9 @@ function start(): void {
             if (reread) {
                 reread = false
                 editing.settle()
-                // While the reader types, the marks follow the words as published, and nothing reads the page's anew.
-                if (!editing.typing()) {
-                    read = readText(doc.documentElement, own)
-                }
+                // Settling may have drawn on it. While the reader edits, the marks follow the words as published, and
+                // nothing reads the page's text anew for each key.
+                read = null
                 locateAll()
             }
             paint()
@@ -403,8 +406,8 @@ function start(): void {
             return
         }
         const words = question.trim().replaceAll(/\s+/gu, ' ')
-        const at = words ? locate(read.text, { exact: words, prefix: '', suffix: '' }) : null
-        const anchor = at === null ? null : quote(read.text, at, at + words.length)
+        const at = words ? locate(text().text, { exact: words, prefix: '', suffix: '' }) : null
+        const anchor = at === null ? null : quote(text().text, at, at + words.length)
         send({ channel: CHANNEL, type: 'answer', answer: { question: words, answer, anchor } })
     })
     Object.assign(globalThis, {
@@ -424,12 +427,12 @@ function start(): void {
             return null
         }
         const range = selection.getRangeAt(0)
-        const span = read.span(range)
+        const span = text().span(range)
         if (!span) {
             return null
         }
         const box = range.getBoundingClientRect()
-        const anchor = span.end - span.start > MAX_EXACT ? null : quote(read.text, span.start, span.end)
+        const anchor = span.end - span.start > MAX_EXACT ? null : quote(text().text, span.start, span.end)
         return {
             anchor,
             place: null,
@@ -458,11 +461,11 @@ function start(): void {
         if (words) {
             range.selectNodeContents(words)
         }
-        const span = words ? read.span(range) : null
+        const span = words ? text().span(range) : null
         const box = element.getBoundingClientRect()
         const at = { top: box.top + scrollY, bottom: box.bottom + scrollY, left: box.left, right: box.right }
         if (span && span.end > span.start && span.end - span.start <= MAX_EXACT) {
-            return { anchor: quote(read.text, span.start, span.end), place: null, ...at, label: null }
+            return { anchor: quote(text().text, span.start, span.end), place: null, ...at, label: null }
         }
         const label = labelOf(element)
         return label ? { anchor: null, place: null, ...at, label } : null

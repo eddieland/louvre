@@ -563,6 +563,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             case 'edit-selected':
             case 'edit-op':
             case 'edit-missed':
+            case 'edit-found':
             case 'edit-key': {
                 editing.hear(message)
                 break

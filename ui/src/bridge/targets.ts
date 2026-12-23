@@ -17,8 +17,8 @@ const NEVER =
 const TAG = /^[a-z][a-z0-9-]{0,31}$/u
 /** What words edited in place may hold: inline tags, and what sits in a line as a character does. */
 const BLOCKS = `:not(${[...INLINE].join(', ')}, br, wbr, img, svg, svg *)`
-/** What holds text that is not words on the page to edit. */
-const NOT_WORDS = 'svg, textarea, select, iframe, object, canvas, audio, video'
+/** What holds text that is not words on the page to edit; an op's words cannot tell of a line `pre` breaks. */
+const NOT_WORDS = 'pre, svg, textarea, select, iframe, object, canvas, audio, video'
 /** What means nothing out of its place among its siblings. */
 const FIXED = 'td, th, thead, tbody, tfoot, caption, summary, legend, figcaption'
 
@@ -83,23 +83,31 @@ export interface Names {
      * that no other element has will do.
      */
     find: (target: Target, text: PageText, later: boolean) => Element | null
+    /** Take the page as it is now as the one published, to name elements by which of its they were. */
+    take: () => void
 }
 
-/** Keep the page's elements as they are now, as the page was loaded, to name elements by which of them they were. */
+/** Name a page's elements, by which they are now until `take` says otherwise. */
 export function namesOf(doc: Document): Names {
-    const loaded = [...doc.querySelectorAll('*')]
+    let published: Element[] = []
     const tags = new Map<string, Element[]>()
-    const atLoad = (tag: string): Element[] => {
-        const found = tags.get(tag) ?? loaded.filter((element) => element.localName === tag)
+    // What one the page's scripts drew again is named, by the name it was found by: as it was, not as it is now.
+    let known = new WeakMap<Element, Target>()
+    const now = (tag: string) => [...doc.querySelectorAll(tag)].filter((element) => !element.closest(OWN))
+    const asPublished = (tag: string): Element[] => {
+        const found = tags.get(tag) ?? published.filter((element) => element.localName === tag)
         tags.set(tag, found)
         return found
     }
-    const now = (tag: string) => [...doc.querySelectorAll(tag)]
 
     // `anew` reads the page's text as it is now: one the page made since has its words there alone.
     const naming = (element: Element, text: PageText, anew: () => PageText): Target => {
+        const named = known.get(element)
+        if (named) {
+            return named
+        }
         const tag = element.localName
-        const at = atLoad(tag).indexOf(element)
+        const at = asPublished(tag).indexOf(element)
         const page = text.within(element) || !element.textContent.trim() ? text : anew()
         const span = page.within(element)
         const words = span ? quote(page.text, span.start, opening(page.text, span)) : null
@@ -118,38 +126,53 @@ export function namesOf(doc: Document): Names {
         return () => (page ??= readText(doc.documentElement, (element) => element.matches(OWN)))
     }
 
+    const find: Names['find'] = (target, text, later) => {
+        const { tag, index, id, classes, quote: words, label } = target
+        const all = now(tag).filter((element) => pickable(element))
+        const anew = reading()
+        const named = new Map(all.map((element) => [element, naming(element, text, anew)]))
+        const only = (among: Element[], same: (other: Target) => boolean) =>
+            among.filter((element) => {
+                const other = named.get(element)
+                return other !== undefined && same(other)
+            })
+        const alike = (other: Target) => other.id === id && other.classes.join(' ') === classes.join(' ')
+        let found = only(all, (other) => other.quote?.exact === words?.exact && other.label === label)
+        if (words) {
+            if (found.length > 1) {
+                const near = only(found, ({ quote: at }) => at?.prefix === words.prefix && at.suffix === words.suffix)
+                // What is beside one drawn again may have changed.
+                found = near.length > 0 || later ? near : found
+            }
+            if (found.length > 1 && later) {
+                found = only(found, alike)
+            }
+            if (found.length === 1) {
+                return found[0] ?? null
+            }
+        } else if (later) {
+            found = label || id ? only(found, alike) : []
+            return found.length === 1 ? (found[0] ?? null) : null
+        } else {
+            found = only(found, alike)
+        }
+        const at = [asPublished(tag)[index], now(tag)[index]].find((element) => element?.isConnected)
+        return !later && at && found.includes(at) ? at : null
+    }
+
     return {
         name: (element, text) => naming(element, text, reading()),
         find(target, text, later) {
-            const { tag, index, id, classes, quote: words, label } = target
-            const all = now(tag).filter((element) => pickable(element))
-            const anew = reading()
-            const named = new Map(all.map((element) => [element, naming(element, text, anew)]))
-            const only = (among: Element[], same: (other: Target) => boolean) =>
-                among.filter((element) => {
-                    const other = named.get(element)
-                    return other !== undefined && same(other)
-                })
-            const alike = (other: Target) => other.id === id && other.classes.join(' ') === classes.join(' ')
-            let found = only(all, (other) => other.quote?.exact === words?.exact && other.label === label)
-            if (words) {
-                if (found.length > 1) {
-                    found = only(found, ({ quote: at }) => at?.prefix === words.prefix && at.suffix === words.suffix)
-                }
-                if (found.length > 1 && later) {
-                    found = only(found, alike)
-                }
-                if (found.length === 1) {
-                    return found[0] ?? null
-                }
-            } else if (later) {
-                found = label || id ? only(found, alike) : []
-                return found.length === 1 ? (found[0] ?? null) : null
-            } else {
-                found = only(found, alike)
+            const found = find(target, text, later)
+            if (found && !later && !asPublished(target.tag).includes(found)) {
+                known.set(found, target)
             }
-            const at = [atLoad(tag)[index], now(tag)[index]].find((element) => element?.isConnected)
-            return !later && at && found.includes(at) ? at : null
+            return found
+        },
+        take() {
+            published = [...doc.querySelectorAll('*')].filter((element) => !element.closest(OWN))
+            tags.clear()
+            known = new WeakMap()
         },
     }
 }

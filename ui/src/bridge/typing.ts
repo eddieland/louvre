@@ -21,6 +21,10 @@ export interface Typing {
     before: (event: InputEvent) => boolean
     /** Put plain text in at the caret, as a paste does. */
     insert: (text: string) => void
+    /** Hear that the caret may have moved. */
+    moved: () => void
+    /** The words before the caret, as it last was in the element. */
+    left: () => string
     /** Undo or redo a step of this edit: false with none left. */
     step: (which: 'undo' | 'redo') => boolean
     /** End it, and leave the element as it was but for its words. */
@@ -67,28 +71,45 @@ export function keep(root: Node): () => void {
     }
 }
 
-/** Start editing an element's words, the caret at `point`, or at their end; `changed` hears of each change. */
-export function typeIn(host: HTMLElement, point: Point | null, changed: () => void): Typing {
+/**
+ * Start editing an element's words, or go on with it in the one the page's scripts drew in its place. The caret is at
+ * `at`: a point, just after some words, or for null their end. `changed` hears of each change.
+ */
+export function typeIn(host: HTMLElement, at: Point | string | null, changed: () => void): Typing {
     const doc = host.ownerDocument
     const was = host.getAttribute('contenteditable')
     const steps: Record<'undo' | 'redo', Step[]> = { undo: [], redo: [] }
     let last = 0
+    let left = ''
 
     host.setAttribute('contenteditable', 'plaintext-only')
     if (host.contentEditable !== 'plaintext-only') {
         host.setAttribute('contenteditable', 'true')
     }
     host.dataset['louvreText'] = ''
-    host.focus({ preventScroll: true })
+    // One gone on with does not take the focus back into the frame.
+    if (typeof at !== 'string' || doc.hasFocus()) {
+        host.focus({ preventScroll: true })
+    }
     const selection = doc.getSelection()
-    const at = point ? caretAt(doc, point) : null
-    if (at && host.contains(at[0])) {
-        selection?.collapse(...at)
+    const caret = typeof at === 'string' ? caretAfter(host, at) : at && caretAt(doc, at)
+    if (caret && host.contains(caret[0])) {
+        selection?.collapse(...caret)
     } else {
         selection?.selectAllChildren(host)
         selection?.collapseToEnd()
     }
 
+    const moved = () => {
+        const node = selection?.focusNode
+        if (node && host.contains(node)) {
+            const before = doc.createRange()
+            before.selectNodeContents(host)
+            before.setEnd(node, selection.focusOffset)
+            left = before.toString()
+        }
+    }
+    moved()
     const now = (): Step => {
         const node = selection?.focusNode
         return { restore: keep(host), caret: node && host.contains(node) ? [node, selection.focusOffset] : null }
@@ -133,6 +154,8 @@ export function typeIn(host: HTMLElement, point: Point | null, changed: () => vo
             }
             changed()
         },
+        moved,
+        left: () => left,
         step(which) {
             const step = steps[which].pop()
             if (!step) {
@@ -170,4 +193,29 @@ function caretAt(doc: Document, { x, y }: Point): [Node, number] | null {
     const older = doc as { caretRangeFromPoint?: (x: number, y: number) => Range | null }
     const range = older.caretRangeFromPoint?.(x, y)
     return range ? [range.startContainer, range.startOffset] : null
+}
+
+/** The place in an element just after some words, by how many characters they have but for spaces. */
+function caretAfter(host: Element, words: string): [Node, number] | null {
+    let most = words.replaceAll(/\s/gu, '').length
+    const texts = host.ownerDocument.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+        const text = texts.currentNode as Text
+        let at = 0
+        while (most > 0 && at < text.length) {
+            most -= /\s/u.test(text.data.charAt(at)) ? 0 : 1
+            at++
+        }
+        if (most === 0) {
+            if (/\s$/u.test(words)) {
+                // The space just typed is on no page drawn from the words.
+                if (!/\s/u.test(text.data.charAt(at))) {
+                    text.insertData(at, '\u{A0}')
+                }
+                at++
+            }
+            return [text, at]
+        }
+    }
+    return null
 }

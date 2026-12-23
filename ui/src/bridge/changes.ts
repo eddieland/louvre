@@ -6,18 +6,22 @@
 // is always read in the page's text as it was before the first change, so ops, and the threads' marks, name the words
 // as published however much has moved since.
 
+import { drawWords as drawn, wordsNow } from './draw'
+import type { Hidden } from './draw'
 import { MAX_VALUE, STYLE_PROPERTIES } from './edits'
 import type { Op, OpKind, StyleProperty, Target } from './edits'
 import { namesOf, pickable, textHost } from './targets'
 import { collapse, locate, quote, readText } from './text'
 import type { Anchor, PageText } from './text'
 import { keep } from './typing'
-import { changedRun, changedRuns } from './words'
+import { changedRun } from './words'
 import type { Run } from './words'
 
 /** How many times in a second a change is put back on what the page draws again, so the two never fight. */
 const MOST_TRIES = 5
 const TRIES_WITHIN = 1000
+/** A change just made, for what is kept of how it stands. */
+const FRESH = { tries: 0, since: 0, missed: false, spent: false }
 /** A value that may load something, or that hides what it says: no property here needs one. */
 export const LOADS = /url\(|\\/iu
 
@@ -46,6 +50,8 @@ export interface Change extends Place {
     since: number
     /** Whether its element is not on the page now, which Louvre's page was told. */
     missed: boolean
+    /** Whether the page's scripts took it off each time it was put back, so it is left off until it is set again. */
+    spent: boolean
 }
 
 /** The changes on a page. */
@@ -69,6 +75,11 @@ export interface Changes {
     set: (id: string, op: Op, later: boolean) => boolean
     /** The element whose words are edited in place for a reader editing this one, or null. */
     host: (element: Element) => Element | null
+    /**
+     * Find what the page's scripts drew in place of an element, by what that was named: the words of one being typed in
+     * stay where they were in the page as published. Null when it is not there.
+     */
+    again: (from: Element, target: Target) => Element | null
     /** Start on an element's words: they are kept as published until its change, if one is made, is drawn. */
     open: (host: Element) => void
     /** Read what the words of an element being typed in are now into the change `id`, and return its op, or null. */
@@ -76,22 +87,32 @@ export interface Changes {
     /** Draw an element's words again as its change says, whatever typing left there. */
     close: (host: Element) => void
     /**
-     * Put the changes back on what the page's scripts drew again, but for the words of `busy`, being typed in now.
-     * Returns the ids of those whose element is newly gone; `moved` hears of each element found again.
+     * Put the changes back on what the page's scripts drew again, but for the words of `busy`, being typed in now, and
+     * what the browser took out of it to type. Returns the ids of those whose element is newly gone, and of those said
+     * to be gone that are back; `moved` hears of each element found again.
      */
-    settle: (busy: Element | null, moved: (from: Element, to: Element) => void) => string[]
+    settle: (busy: Element | null, moved: (from: Element, to: Element) => void) => { gone: string[]; back: string[] }
     /** Hear that the page's nodes or words changed. */
     touched: () => void
-    /** Where a passage of the page as published is now, or null with no changes on the page or when it is not known. */
+    /**
+     * Where a passage of the page as published is now: as much of it as is in its first element, when a move parted the
+     * rest from it. Null with nothing changed on the page, nor being edited, or when it is not known.
+     */
     place: (anchor: Anchor) => Range | null
 }
 
 /** An element's words as published, for one whose words are edited. */
 interface Words {
     text: string
+    /** The same, with where they were on the page. */
+    page: PageText
     /** Where they start in the page's text as published, or null for words the page made since. */
     at: number | null
     restore: () => void
+    /** The elements inside it. */
+    inside: ReadonlySet<Element>
+    /** The words of those the reader hid, as they last were. */
+    hidden: Map<Element, string>
 }
 
 /** An element's style attribute as the page had it and as it was last left here, and its styles before any change. */
@@ -101,7 +122,7 @@ interface Look {
     computed: Styles
 }
 
-/** Keep a page's changes, none yet, and its elements as they are now to name them by. */
+/** Keep a page's changes, none yet. */
 export function changesOn(doc: Document, moved: () => void): Changes {
     const names = namesOf(doc)
     const changes = new Map<string, Change>()
@@ -110,9 +131,14 @@ export function changesOn(doc: Document, moved: () => void): Changes {
     const orders = new Map<Element, { was: ChildNode[]; moved: Set<Node> }>()
     let published: PageText | null = null
 
-    // The page's text as published: as it was before the first change that stands.
-    const base = (): PageText =>
-        (published ??= readText(doc.documentElement, (element) => element.matches('[data-louvre]')))
+    // The page's text as published, and its elements: as they were before the first change that stands.
+    const base = (): PageText => {
+        if (!published) {
+            names.take()
+            published = readText(doc.documentElement, (element) => element.matches('[data-louvre]'))
+        }
+        return published
+    }
     const on = (element: Element, kind: OpKind): Change | null =>
         [...changes.values()].find((change) => change.element === element && change.op.op === kind) ?? null
 
@@ -123,13 +149,39 @@ export function changesOn(doc: Document, moved: () => void): Changes {
     const wordsOf = (host: Element): Words => {
         let words = hosts.get(host)
         if (!words) {
-            const { text } = readText(host)
+            const page = readText(host)
+            const { text } = page
             const span = base().within(host)
             const at = span && base().text.slice(span.start, span.end) === text ? span.start : null
-            words = { text, at, restore: keep(host) }
+            const inside = new Set(host.querySelectorAll('*'))
+            words = { text, page, at, restore: keep(host), inside, hidden: new Map() }
             hosts.set(host, words)
         }
         return words
+    }
+
+    /** The outermost elements the reader hid inside one whose words are edited, but for any with no words. */
+    const hiddenIn = (host: Element, { page, text, inside, hidden }: Words): Hidden[] => {
+        const all = [...changes.values()].flatMap(({ op, element }) => {
+            const span = op.op === 'hide' && inside.has(element) ? page.within(element) : null
+            if (!span) {
+                return []
+            }
+            if (host.contains(element)) {
+                hidden.set(element, readText(element).text)
+            }
+            return [{ element, ...span, words: hidden.get(element) ?? text.slice(span.start, span.end) }]
+        })
+        return all.filter(({ element }) => !all.some((o) => o.element !== element && o.element.contains(element)))
+    }
+
+    /** Take what is known of an element's words to the one the page's scripts drew in its place. */
+    const carry = (from: Element, to: Element) => {
+        const last = hosts.get(from)
+        if (last && from !== to) {
+            hosts.delete(from)
+            wordsOf(to).at ??= last.at
+        }
     }
 
     /** Put an element's words back, then its change on them, if one stands: false when it could not be put on. */
@@ -144,22 +196,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
             hosts.delete(host)
             return true
         }
-        const page = readText(host)
-        const now = changed(words.text, run)
-        for (const { start, end, after } of changedRuns(words.text, now)) {
-            const range = start < end ? spanning(page, start, end) : insertion(page, start)
-            if (!range || !(range.startContainer instanceof Text)) {
-                return false
-            }
-            const { startContainer: node, startOffset: offset } = range
-            if (node === range.endContainer) {
-                node.replaceData(offset, range.endOffset - offset, after)
-            } else {
-                range.deleteContents()
-                node.insertData(offset, after)
-            }
-        }
-        return readText(host).text === now
+        return drawn(host, changed(words.text, run), hiddenIn(host, words))
     }
 
     const drawLook = (element: Element) => {
@@ -175,11 +212,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
         if (look.wrote !== null) {
             if (element.getAttribute('style') !== look.wrote) {
                 // The page's own scripts set its style since: only what was set here is taken off it.
-                for (const property of [...STYLE_PROPERTIES, 'transition', 'display']) {
-                    if (style.getPropertyPriority(property) === 'important') {
-                        style.removeProperty(property)
-                    }
-                }
+                unset(style, look.was ?? '')
                 look.was = element.getAttribute('style') || (look.was === null ? null : '')
             }
             if (look.was === null) {
@@ -267,7 +300,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 ? { op: 'reorder', target: names.name(one, base()), before: before && names.name(before, base()) }
                 : null
             if (op) {
-                changes.set(id, { id, op, element: one, run: null, before, tries: 0, since: 0, missed: false })
+                changes.set(id, { id, op, element: one, run: null, before, ...FRESH })
             } else {
                 changes.delete(id)
                 still.add(one)
@@ -297,6 +330,13 @@ export function changesOn(doc: Document, moved: () => void): Changes {
             case 'style':
             case 'hide': {
                 drawLook(element)
+                // Words put in beside an element go outside it while it is hidden, whichever change came first.
+                const around = [...hosts].filter(([, words]) => kind === 'hide' && words.inside.has(element))
+                for (const [host] of around) {
+                    if (!host.matches('[data-louvre-text]')) {
+                        drawWords(host)
+                    }
+                }
                 break
             }
             case 'reorder': {
@@ -348,7 +388,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
 
     const stand = (id: string, op: Op, place: Place): boolean => {
         const { element, run, before } = place
-        changes.set(id, { id, op, element, run, before, tries: 0, since: 0, missed: false })
+        changes.set(id, { id, op, element, run, before, ...FRESH })
         return draw(element, op.op)
     }
 
@@ -389,10 +429,17 @@ export function changesOn(doc: Document, moved: () => void): Changes {
             return false
         },
         host: hostOf,
-        open: (host) => void wordsOf(host),
+        again(from, target) {
+            const to = names.find(target, base(), false)
+            if (to) {
+                carry(from, to)
+            }
+            return to
+        },
+        open: (host) => void hiddenIn(host, wordsOf(host)),
         read(id, host) {
             const words = wordsOf(host)
-            const run = changedRun(words.text, readText(host).text)
+            const run = changedRun(words.text, wordsNow(host, words.page, hiddenIn(host, words)))
             if (!run) {
                 changes.delete(id)
                 return null
@@ -404,47 +451,62 @@ export function changesOn(doc: Document, moved: () => void): Changes {
                 quote: quote(page, from + run.start, from + run.end),
                 after: run.after,
             }
-            changes.set(id, { id, op, element: host, run, before: null, tries: 0, since: 0, missed: false })
+            changes.set(id, { id, op, element: host, run, before: null, ...FRESH })
             return op
         },
         close: (host) => void draw(host, 'text'),
         settle(busy, rebound) {
-            const gone: string[] = []
+            const [gone, back]: [string[], string[]] = [[], []]
+            const say = (change: Change, missed: boolean) => {
+                if (change.missed !== missed) {
+                    change.missed = missed
+                    ;(missed ? gone : back).push(change.id)
+                }
+            }
+            const inside = busy && hosts.get(busy)?.inside
+            const again: [Change, Place | null][] = []
+            // Each is found before any is drawn, since drawing one moves or changes what another is found by.
             for (const change of changes.values()) {
-                const { element, op, run, id } = change
-                const words = hosts.get(element)?.text ?? ''
+                const { element, op, run } = change
+                const words = hosts.get(element)
                 if (
                     element.isConnected &&
-                    (!run || element === busy || readText(element).text === changed(words, run))
+                    (!run || element === busy || readText(element).text === changed(words?.text ?? '', run))
                 ) {
-                    change.missed = false
+                    say(change, false)
                     continue
                 }
-                if (run) {
-                    hosts.delete(element)
+                if (change.spent || inside?.has(element)) {
+                    continue
                 }
                 const now = performance.now()
                 if (now - change.since > TRIES_WITHIN) {
                     change.tries = 0
                     change.since = now
                 }
-                change.tries++
-                const at = change.tries <= MOST_TRIES ? found(op, false) : null
+                change.spent = ++change.tries > MOST_TRIES
+                if (run) {
+                    hosts.delete(element)
+                }
+                const at = change.spent ? null : found(op, false)
                 if (at) {
-                    if (op.op === 'reorder' && at.element.parentElement) {
-                        orders.delete(at.element.parentElement)
+                    if (run && words) {
+                        wordsOf(at.element).at ??= words.at
                     }
-                    Object.assign(change, at)
                     rebound(element, at.element)
                 }
-                if (at && draw(at.element, op.op)) {
-                    change.missed = false
-                } else if (!change.missed) {
-                    change.missed = true
-                    gone.push(id)
-                }
+                again.push([change, at])
             }
-            return gone
+            for (const [change, at] of again) {
+                if (at?.element.parentElement && change.op.op === 'reorder') {
+                    orders.delete(at.element.parentElement)
+                }
+                Object.assign(change, at)
+            }
+            for (const [change, at] of again) {
+                say(change, !at || !draw(at.element, change.op.op))
+            }
+            return { gone, back }
         },
         touched() {
             if (changes.size === 0 && hosts.size === 0) {
@@ -452,7 +514,7 @@ export function changesOn(doc: Document, moved: () => void): Changes {
             }
         },
         place(anchor) {
-            if (changes.size === 0) {
+            if (changes.size === 0 && hosts.size === 0) {
                 return null
             }
             const page = base()
@@ -460,17 +522,47 @@ export function changesOn(doc: Document, moved: () => void): Changes {
             if (start === null) {
                 return null
             }
+            const end = start + anchor.exact.length
             const from = placed(page, hosts, start, false)
-            const to = placed(page, hosts, start + anchor.exact.length, true)
+            const to = placed(page, hosts, end, true)
             if (!from?.[0].isConnected || !to?.[0].isConnected) {
                 return null
             }
             const range = doc.createRange()
             range.setStart(...from)
-            range.setEnd(...to)
+            const first = parted(page, from[0], to[0], start, end)
+            if (first) {
+                range.setEnd(first, first.nodeValue?.length ?? first.childNodes.length)
+            } else {
+                range.setEnd(...to)
+            }
             return range
         },
     }
+}
+
+/**
+ * What holds the first words of a passage from `start` to `end`, between two nodes of the page, when a move parted it:
+ * its end now comes before, or other words of the page are in between. Null when it is whole.
+ */
+function parted(page: PageText, from: Node, to: Node, start: number, end: number): Node | null {
+    let first = from
+    while (first.parentNode && !first.parentNode.contains(to)) {
+        first = first.parentNode
+    }
+    if (first.contains(to)) {
+        return null
+    }
+    for (let next = first.nextSibling; next; next = next.nextSibling) {
+        if (next.contains(to)) {
+            return null
+        }
+        const words = next instanceof Element ? page.within(next) : null
+        if (words && (words.end <= start || words.start >= end)) {
+            break
+        }
+    }
+    return first
 }
 
 /** An element's values now of the properties a reader may set, but for one too long to tell. */
@@ -484,6 +576,18 @@ export function stylesNow(element: Element): Styles {
         }
     }
     return styles
+}
+
+/** Take what a change set off an element's style, back to what its style attribute `was`. */
+function unset(style: CSSStyleDeclaration, was: string): void {
+    const { style: had } = document.createElement('span')
+    had.cssText = was
+    for (const property of [...STYLE_PROPERTIES, 'transition', 'display']) {
+        if (style.getPropertyPriority(property) === 'important') {
+            style.removeProperty(property)
+            style.setProperty(property, had.getPropertyValue(property), had.getPropertyPriority(property))
+        }
+    }
 }
 
 /** An element's words with a run of them changed. */
@@ -506,40 +610,6 @@ function insert(parent: Element, { element, before }: Place): Node[] {
         last?.after(...nodes.toReversed())
     }
     return nodes
-}
-
-/** The Range of a run of a page's text, with all of the spaces that its first or its last stands for. */
-function spanning(page: PageText, start: number, end: number): Range | null {
-    const range = page.range(start, end)
-    const last = start > 0 && page.text.charAt(start) === ' ' ? page.range(start - 1, start) : null
-    const next = page.text.charAt(end - 1) === ' ' ? page.range(end, end + 1) : null
-    if (last) {
-        range?.setStart(last.endContainer, last.endOffset)
-    }
-    if (next) {
-        range?.setEnd(next.startContainer, next.startOffset)
-    }
-    return range
-}
-
-/**
- * Where to put words in before character `at` of a page's text: beside the word they touch, not in among the spaces;
- * between two characters of one word in two places, in the one in less markup.
- */
-function insertion(page: PageText, at: number): Range | null {
-    const before = at > 0 && page.text.charAt(at - 1) !== ' ' ? page.range(at - 1, at) : null
-    const after = before && page.text.charAt(at) === ' ' ? null : page.range(at, at + 1)
-    before?.collapse(false)
-    after?.collapse(true)
-    return before && (!after || depth(before.startContainer) <= depth(after.startContainer)) ? before : after
-}
-
-function depth(node: Node): number {
-    let count = 0
-    for (let up = node.parentNode; up; up = up.parentNode) {
-        count++
-    }
-    return count
 }
 
 /** Where a quote starts in an element's words as published, or null when it is not in them. */

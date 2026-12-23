@@ -72,6 +72,15 @@ const selected = () => {
     return said ?? null
 }
 
+const missed = () => sent.flatMap((message) => (message.type === 'edit-missed' ? [message.id] : []))
+/** Draw an element again as the page's scripts would, with the markup it was published with. */
+const redraw = (selector: string, html: string) => {
+    one(selector).outerHTML = html
+    editing?.touched()
+    editing?.settle()
+    return one(selector)
+}
+
 const list = () => one('ul').textContent
 /** The words now where a passage of the page as published was. */
 const place = (exact: string) => editing?.place({ exact, prefix: '', suffix: '' })?.toString()
@@ -262,6 +271,198 @@ describe('words', () => {
     })
 })
 
+const HIDES = '<p>We <b>really</b> should shard it <i>today</i></p>'
+const hide = (selector: string) => {
+    click(selector)
+    press('Delete')
+}
+/** What of the first passage shows. */
+const reads = () => {
+    const copy = one('p').cloneNode(true) as Element
+    for (const hidden of copy.querySelectorAll('[style*="display: none"]')) {
+        hidden.remove()
+    }
+    return copy.textContent.replaceAll(/\s+/gu, ' ').trim()
+}
+
+describe('words beside what the reader hid', () => {
+    it('show as typed, and are told without it', () => {
+        load(HIDES)
+        hide('b')
+        hide('i')
+        click('p')
+        press('Enter')
+        // The browser puts the words in beside the hidden element, or takes it off the page with those by it.
+        typeWords(one('p').childNodes[2] ?? null, 'must shard it soon')
+        one('b').remove()
+        press('Enter')
+        expect(reads()).toBe('We must shard it soon')
+        expect(last().op).toMatchObject({ quote: { exact: 'should shard it' }, after: 'must shard it soon' })
+        expect([one('b').textContent, one('i').textContent]).toEqual(['really', 'today'])
+        for (const { id } of ops().toReversed()) {
+            set(id, null)
+        }
+        expect(document.body.innerHTML).toBe(HIDES)
+    })
+
+    it('show at its either end, whichever change came first', () => {
+        const target = { index: 0, id: '', classes: [], label: null }
+        const words = 'Really we should shard it today'
+        const op = (exact: string, after: string): Op => ({
+            op: 'text',
+            target: { ...target, tag: 'p', quote: { exact: words, prefix: '', suffix: '' } },
+            quote: { exact, prefix: '', suffix: '' },
+            after,
+        })
+        const hides = ['b', 'i'].map((tag): [string, Op] => [
+            tag,
+            { op: 'hide', target: { ...target, tag, quote: null, label: null } },
+        ])
+        for (const [text, shows] of [
+            [op('today', 'today now'), 'we should shard it now'],
+            [op('Really', 'So Really'), 'So we should shard it'],
+            [op('Really', 'Really So'), 'So we should shard it'],
+            [op('Really we', 'They'), 'They should shard it'],
+        ] as const) {
+            for (const order of [
+                [...hides, ['text', text] as const],
+                [['text', text] as const, ...hides],
+            ]) {
+                load('<p><b>Really </b>we should shard it <i>today</i></p>')
+                for (const [id, change] of order) {
+                    // By the words the target has now, whichever was made first.
+                    const quote = { exact: id === 'b' ? 'Really' : 'today', prefix: '', suffix: '' }
+                    set(id, change.op === 'hide' ? { ...change, target: { ...change.target, quote } } : change)
+                }
+                expect(missed()).toEqual([])
+                expect(reads()).toBe(shows)
+            }
+        }
+    })
+})
+
+/** Draw a page's four images as its script would, each numbered. */
+const drawImages = () => {
+    one('main').innerHTML = [0, 1, 2, 3].map((n) => `<img data-n="${n}">`).join('')
+}
+const images = () => [...document.querySelectorAll('img')].map((img) => `${img.dataset['n']}${img.style.display}`)
+
+describe('what the page draws again', () => {
+    const shard = '<p id="shard">We should shard it.</p>'
+
+    it('is still typed in, the caret where it was', () => {
+        click('#shard')
+        press('Enter')
+        typeWords(one('#shard').firstChild, 'We should shard it now ')
+        document.getSelection()?.collapse(one('#shard').firstChild, 'We should shard it now '.length)
+        document.dispatchEvent(new Event('selectionchange'))
+        const again = redraw('#shard', shard)
+        expect(document.activeElement).toBe(again)
+        expect(again.textContent).toBe('We should shard it now\u{A0}')
+        expect(document.getSelection()?.focusOffset).toBe('We should shard it now '.length)
+        vi.advanceTimersByTime(100)
+        expect(last().op).toMatchObject({ after: 'it now' })
+        // Drawn once more, before the page says so: a key is for its words all the same.
+        one('#shard').outerHTML = shard
+        press('Backspace')
+        expect(ops().some(({ op }) => op?.op === 'hide')).toBe(false)
+        expect(document.activeElement).toBe(one('#shard'))
+        press('Enter')
+        expect(one('#shard').outerHTML).toBe('<p id="shard">We should shard it now</p>')
+        expect(last().op).toMatchObject({
+            target: { index: 1, quote: { exact: 'We should shard it.' } },
+            quote: { exact: 'it.', prefix: 'takes the lock. We should shard' },
+            after: 'it now',
+        })
+        set(last().id, null)
+        expect(document.body.innerHTML).toBe(PAGE)
+    })
+
+    it('takes no key as a command when what was typed in is gone, until the reader ends that', () => {
+        click('#shard')
+        press('Enter')
+        typeWords(one('#shard').firstChild, 'We must shard it.')
+        one('#shard').remove()
+        editing?.settle()
+        expect(missed()).toHaveLength(1)
+        click('h1')
+        one('h1').dispatchEvent(new Event('pointerdown', { bubbles: true }))
+        press('Enter')
+        one('h1').remove()
+        editing?.settle()
+        press('ArrowUp')
+        press('Backspace')
+        press('Backspace')
+        expect(ops().some(({ op }) => op?.op === 'hide')).toBe(false)
+        press('Escape')
+        press('ArrowDown')
+        press('Backspace')
+        expect(last().op).toMatchObject({ op: 'hide' })
+    })
+
+    it('stays selected', () => {
+        click('#shard')
+        expect(selected()?.target.id).toBe('shard')
+        redraw('#shard', shard)
+        expect(selected()?.target).toMatchObject({ id: 'shard', index: 1 })
+        press('Delete')
+        expect(one('#shard').style.display).toBe('none')
+    })
+
+    it('is said to be gone once, however often it is drawn, and found when it is back', () => {
+        click('#shard')
+        press('Enter')
+        typeWords(one('#shard').firstChild, 'We must shard it.')
+        press('Enter')
+        for (let i = 0; i < 100; i++) {
+            redraw('#shard', shard)
+            vi.advanceTimersByTime(50)
+        }
+        expect(missed()).toEqual([last().id])
+        click('h1')
+        act({ kind: 'style', set: { color: 'blue' } })
+        const heading = one('h1')
+        heading.remove()
+        editing?.settle()
+        document.querySelector('main')?.prepend(heading)
+        editing?.settle()
+        expect(missed()).toHaveLength(2)
+        expect(sent.filter((message) => message.type === 'edit-found')).toMatchObject([{ id: last().id }])
+    })
+
+    it('is not said to be gone while the browser has it out of the words being typed', () => {
+        click('em')
+        act({ kind: 'style', set: { color: 'blue' } })
+        press('Enter')
+        const p = one('p')
+        p.replaceChildren('The cache is slow under heavy load, because every miss takes the lock.')
+        p.dispatchEvent(new InputEvent('input', { bubbles: true }))
+        editing?.settle()
+        press('Enter')
+        editing?.settle()
+        expect(missed()).toEqual([])
+        expect(one('em').style.color).toBe('blue')
+        expect(p.textContent).toContain('slow under heavy load')
+    })
+
+    it('is told apart from like ones by where it was, though the page made them after it was loaded', () => {
+        load('<main></main>')
+        drawImages()
+        editing?.touched()
+        click('img')
+        press('ArrowDown', { altKey: true })
+        press('ArrowDown', { altKey: true })
+        click('[data-n="1"]')
+        press('Delete')
+        expect(last().op).toMatchObject({ target: { index: 1 } })
+        const made = ['1none', '2', '0', '3']
+        expect(images()).toEqual(made)
+        drawImages()
+        editing?.settle()
+        expect(images()).toEqual(made)
+    })
+})
+
 describe('style, hiding, and order', () => {
     it('are made at once, and taken back to the page exactly as it was', () => {
         click('p')
@@ -281,6 +482,18 @@ describe('style, hiding, and order', () => {
         expect(one('p').style.fontSize).toBe('20px')
         set(styled.id, null)
         expect(document.body.innerHTML).toBe(PAGE)
+    })
+
+    it("leave the page's own style, and what its scripts set since, when taken back", () => {
+        load('<p style="color: green !important; padding: 5px">Shard it.</p>')
+        click('p')
+        act({ kind: 'style', set: { color: 'blue', padding: '9px' } })
+        one('p').style.width = '300px'
+        set(last().id, null)
+        const { style } = one('p')
+        expect([style.color, style.getPropertyPriority('color')]).toEqual(['green', 'important'])
+        expect([style.padding, style.getPropertyPriority('padding')]).toEqual(['5px', ''])
+        expect([style.width, style.transition]).toEqual(['300px', ''])
     })
 
     it('restyle nothing the reader may not, and make no change of a value it had', () => {
@@ -418,6 +631,35 @@ describe('changes', () => {
         expect(place('The cache')).toBe('Our big cache')
         expect(place('We should shard it. One')).toContain('We should shard it.')
         expect(place('Our big')).toBeUndefined()
+    })
+
+    it('leave a passage a move parted marked in its first element alone', () => {
+        load('<p>One here.</p><p>Second one.</p><p>Third.</p><p>Last.</p>')
+        const both = 'here. Second one'
+        click('p')
+        press('ArrowDown', { altKey: true })
+        expect(place(both)).toBe('here.')
+        press('ArrowDown', { altKey: true })
+        expect(place(both)).toBe('here.')
+        press('ArrowUp', { altKey: true })
+        press('ArrowUp', { altKey: true })
+        click('p + p')
+        press('ArrowDown', { altKey: true })
+        expect(place(both)).toBe('here.')
+        // Whole again, beside what was moved.
+        press('ArrowUp', { altKey: true })
+        click('p:last-child')
+        press('ArrowUp', { altKey: true })
+        expect(place(both)).toBe('here.Second one')
+    })
+
+    it('know where a passage is once words are being typed in, before any changed', () => {
+        load('<p>We should\n        shard the cache today.</p>')
+        click('p')
+        press('Enter')
+        typeWords(one('p').firstChild, 'We should\n       shard the cache today.')
+        expect(ops()).toHaveLength(0)
+        expect(place('today.')).toBe('today.')
     })
 
     it("are never on a map's page", () => {
