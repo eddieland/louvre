@@ -20,6 +20,9 @@ from louvre.core.store import Row, Store, iso
 
 #: The most threads, and the most decisions, one answer holds: the newest. `more` says how many more wait.
 MOST: Final = 50
+#: The most seconds, by the clock, the answer puts into finding the places of a person's edits. What asks as a session
+#: starts gives up after a few (louvre.personal.pickup.TIMEOUT), and all this found would then read Seen by nobody.
+FINDING_WITHIN: Final = 1.0
 
 
 def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, object]:
@@ -30,7 +33,8 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
     Returns:
         `threads`, each with its artifact, its passage, and the people's comments no agent has read, oldest first;
         `decisions`, each open one with the answers no agent has read; both newest first, at most `MOST` each;
-        `edits`, the patches those threads carry, as `edits_read` gives them (louvre.core.patches);
+        `edits`, the patches those threads carry, as `edits_read` gives them (louvre.core.patches), with the places
+            found `FINDING_WITHIN` its time;
         `more`, how many of each were left out; and `since` and `decisions_since`, the feeds' cursors as they stand,
         to pass to `feedback_wait`.
 
@@ -60,7 +64,7 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
     found_threads = [_thread(t, comments) for t in threads]
     found_decisions = [_decision(d, answers) for d in decisions]
     # Before they are marked seen: were this to fail, they would read Seen and no agent have them.
-    edits = patches.carried(store, [str(t["thread_id"]) for t in threads])
+    edits = patches.carried(store, [str(t["thread_id"]) for t in threads], within=FINDING_WITHIN)
     # Seen up to what was read, not now: a comment or answer written since this read is still to find.
     receipts.saw(store, *_newest(threads, "thread_id", "person_at"))
     receipts.saw_answers(store, *_newest(decisions, "decision_id", "answered_at"))
