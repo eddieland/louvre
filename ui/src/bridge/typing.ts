@@ -21,6 +21,8 @@ export interface Typing {
     before: (event: InputEvent) => boolean
     /** Put plain text in at the caret, as a paste does. */
     insert: (text: string) => void
+    /** Give the words the focus again, the caret where it was in them though the page moved their element. */
+    focus: () => void
     /** Hear that the caret may have moved. */
     moved: () => void
     /** The words before the caret, as it last was in the element. */
@@ -162,6 +164,14 @@ export function typeIn(host: HTMLElement, at: Point | string | null, changed: ()
                 selection?.collapse(put, words.length)
             }
             changed()
+        },
+        focus() {
+            const node = selection?.focusNode
+            const back = node && host.contains(node) ? null : caretAfter(host, left)
+            host.focus({ preventScroll: true })
+            if (back) {
+                selection?.collapse(...back)
+            }
         },
         moved,
         left: () => left,

@@ -387,6 +387,20 @@ describe('what the page draws again', () => {
         expect(document.body.innerHTML).toBe(PAGE)
     })
 
+    it('is typed in where the caret was when the page moves it', () => {
+        click('li')
+        press('Enter')
+        typeOn(' by t')
+        const host = one('li')
+        one('ul').append(host)
+        document.getSelection()?.removeAllRanges()
+        host.blur()
+        press('e')
+        expect(document.activeElement).toBe(host)
+        expect(document.getSelection()?.focusNode).toBe(host.firstChild)
+        expect(document.getSelection()?.focusOffset).toBe('One by t'.length)
+    })
+
     it('takes no key as a command when what was typed in is gone, until the reader ends that', () => {
         click('#shard')
         press('Enter')

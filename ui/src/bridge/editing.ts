@@ -178,7 +178,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
     const refocus = (now: Session) => {
         requestAnimationFrame(() => {
             if (session === now && doc.hasFocus() && doc.activeElement !== now.host) {
-                now.host.focus()
+                now.typing.focus()
             }
         })
     }
@@ -206,7 +206,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
     const type = (from: Element, point: Point | null) => {
         const host = changes.host(from)
         if (!(host instanceof HTMLElement) || session?.host === host) {
-            session?.host.focus()
+            session?.typing.focus()
             return
         }
         select(host)
@@ -476,7 +476,7 @@ export function editingOf({ doc, send, moved, trusted = (event) => event.isTrust
                 settle()
             }
             if (session && doc.activeElement !== session.host) {
-                session.host.focus()
+                session.typing.focus()
             }
         }
         const target = event.target instanceof Element ? event.target : null
