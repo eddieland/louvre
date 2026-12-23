@@ -140,6 +140,33 @@ describe('the page while it is edited', () => {
 })
 
 describe('selecting', () => {
+    it('holds on a page that draws all of itself again before the next frame', () => {
+        click('#shard')
+        const again = () => {
+            one('main').outerHTML = PAGE
+            editing?.touched()
+        }
+        again()
+        expect(selected()?.target).toMatchObject({ tag: 'p', id: 'shard' })
+        again()
+        act({ kind: 'style', set: { color: 'blue' } })
+        expect(one('#shard').style.color).toBe('blue')
+        again()
+        press('Delete')
+        expect(last().op).toMatchObject({ op: 'hide', target: { tag: 'p', id: 'shard' } })
+    })
+
+    it('takes what is under the pointer when the page drew it again as it was pressed', () => {
+        // The browser then says the click was on what holds both.
+        const under = vi.fn<Document['elementFromPoint']>(() => one('#shard'))
+        Object.assign(document, { elementFromPoint: under })
+        const event = new MouseEvent('click', { bubbles: true, detail: 1, clientX: 30, clientY: 40 })
+        one('main').dispatchEvent(event)
+        Reflect.deleteProperty(document, 'elementFromPoint')
+        expect(under).toHaveBeenCalledWith(30, 40)
+        expect(selected()?.target.id).toBe('shard')
+    })
+
     it('tells the page what a click selected, by its words, and what may be done to it', () => {
         expect(click('#shard')).toBe(false)
         expect(selected()).toMatchObject({
@@ -618,6 +645,62 @@ describe('what the page draws again while a change stands', () => {
             target: { index: 1, quote: { prefix: 'ause every miss takes the lock.' } },
             before: { index: 0, quote: { suffix: 'We should shard it. One Two Thr' } },
         })
+    })
+
+    it('is let go of once drawn anew, and left as published should the page put it back', () => {
+        load('<main></main>')
+        const items = ['One', 'Two', 'Three', 'Four'].map((word) => `<li>${word}</li>`).join('')
+        const show = (drawn: Element) => {
+            one('main').replaceChildren(drawn)
+            editing?.touched()
+            editing?.settle()
+        }
+        const fresh = () => {
+            const drawn = document.createElement('ul')
+            drawn.innerHTML = items
+            return drawn
+        }
+        const first = fresh()
+        show(first)
+        click('li')
+        press('ArrowDown', { altKey: true })
+        click('li:last-child')
+        act({ kind: 'style', set: { color: 'blue' } })
+        const made = one('ul').innerHTML
+        // What reading the page takes, as it is drawn again and again.
+        const spied = vi.spyOn(Node.prototype, 'childNodes', 'get')
+        const costs = Array.from({ length: 40 }, () => {
+            const before = spied.mock.calls.length
+            vi.advanceTimersByTime(1000)
+            show(fresh())
+            expect(one('ul').innerHTML).toBe(made)
+            return spied.mock.calls.length - before
+        })
+        spied.mockRestore()
+        expect(costs.at(-1)).toBe(costs[1])
+        expect(first.innerHTML).toBe(items)
+        vi.advanceTimersByTime(1000)
+        show(first)
+        expect(first.innerHTML).toBe(made)
+        for (const id of new Set(ops().map((said) => said.id))) {
+            set(id, null)
+        }
+        expect(first.innerHTML).toBe(items)
+    })
+
+    it('goes back in its place though the page drew only a like one beside it anew', () => {
+        const items = ['One', 'Two', 'Three', 'Four'].map((word) => `<li id="${word}">${word}</li>`).join('')
+        load(`<main><ul>${items}</ul></main>`)
+        click('#One')
+        press('ArrowDown', { altKey: true })
+        const first = last().id
+        click('#Four')
+        press('ArrowUp', { altKey: true })
+        expect(list()).toBe('TwoOneFourThree')
+        redraw('#Four', '<li id="Four">Four</li>')
+        expect(list()).toBe('TwoOneFourThree')
+        set(first, null)
+        expect(list()).toBe('OneTwoFourThree')
     })
 
     it('is not read again for each time the page draws what the reader left alone', () => {
