@@ -25,14 +25,16 @@ The web UI in `ui/` has its own rules: read `ui/AGENTS.md` before touching it. `
   `.github/pull_request_template.md` briefly: what changed, how you checked it, and what you could not check. A reviewer
   takes it in at a glance; the detail stays in the diff.
 - Open it as a draft. A fresh reviewer (an agent that did not write it) reads the diff, and its findings are settled,
-  before it merges. Leave merging to Eddie unless he says otherwise. Once a pull request is ready, opening it and each
-  push start a review that spends the operator's Claude usage, so keep it a draft while you push fixes.
+  before it merges. Leave merging to Eddie (the operator) unless he says otherwise.
+- Marking a pull request ready, and each push to a ready one, starts a review that spends the operator's Claude usage:
+  keep it a draft while you push fixes.
 - Record in the repository what a future session needs (a decision, a trap, a measurement): nothing else is kept.
 - Work one milestone at a time. Do not start milestone N+1 until milestone N meets its acceptance criteria. A change
   the operator asks for directly goes ahead without one. Keep the milestone's `Status:` line current, and its line in
   `docs/roadmap/README.md` with it.
-- Stdlib first. Add a dependency judiciously: when it clearly beats the code we would write instead, and its PR says
-  why. A comment where it is configured says what it is for.
+- Stdlib first. Add a third-party dependency only when the stdlib makes the code materially worse and it clearly beats
+  the code we would write instead; its PR says why. A dev-only tool (a linter, a checker, a test plugin) gets a comment
+  where it is configured saying what it is for.
 - Most PRs add no decision entry. `docs/DECISIONS.md` holds only what every future agent must know, whatever part of
   the code it works on. The test: could an agent working on an unrelated part of louvre break it, or reopen it, without
   knowing? If not, it is not a decision entry. Why a line of code is so goes in a comment there; the story of a change
@@ -78,8 +80,8 @@ make hooks                                      # optional: the formatters and l
 
 **Maximum line length is 120 characters. For every file type, not just Python.**
 
-- `.editorconfig` is the source of truth for whitespace. ruff (`pyproject.toml`), rumdl (`pyproject.toml`), and `ec` each
-  hold their files to 120: keep the three in sync, and do not introduce any other line-length target.
+- `.editorconfig` is the source of truth for whitespace. ruff and rumdl (both in `pyproject.toml`) and `ec` each hold
+  their files to 120: keep the three in sync, and do not introduce any other line-length target.
 - Do not reflow existing text just to fill 120 columns; wrap new or edited prose at 120. The only exceptions are lines
   that cannot be broken: long URLs, Markdown tables and code blocks, and generated files such as `uv.lock`.
 
@@ -101,8 +103,8 @@ hold others. What you decide by hand:
   `louvre.web`.
 - Modules are small and named for what they own. No global mutable state: pass what a function needs.
 - Every module is in newspaper order, so it reads top-down from what to how: the docstring, then the public names other
-  modules use, most important first, then the private helper functions, each below the first function that calls it. What
-  Python needs at import time comes first regardless: constants, type aliases, and anything used as a base class,
+  modules use, most important first, then the private helper functions, each below the first function that calls it.
+  What Python needs at import time comes first regardless: constants, type aliases, and anything used as a base class,
   decorator, or default value.
 - A comment that says what a name is (a constant, a type alias, a class attribute, a field, an enum member) is a Sphinx
   doc comment: lines starting `#:` directly above the name. A note on why the code is so stays a plain `#`. A class's
@@ -128,8 +130,8 @@ hold others. What you decide by hand:
   test module.
 - Every test directory has an `__init__.py`, `tests/` included (D005): without the root one, `tests/louvre/` is imported
   as a package named `louvre` and shadows `src/louvre`.
-- A test module sits parallel to the package it tests: `tests/louvre/cli/` holds the tests of `louvre.cli`. Only tests of
-  louvre as a whole sit in `tests/louvre/` itself.
+- A test module sits parallel to the package it tests: `tests/louvre/cli/` holds the tests of `louvre.cli`. Only tests
+  of louvre as a whole sit in `tests/louvre/` itself.
 - What louvre renders whole is held by a snapshot test, with syrupy's `snapshot` fixture. `make snapshots` records the
   ones that differ, and the diff is reviewed with the change.
 - A warning fails the test that raised it, a ResourceWarning for a connection, file, or pipe left open included.
