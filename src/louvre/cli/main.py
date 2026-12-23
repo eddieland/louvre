@@ -22,11 +22,10 @@ def cli() -> None:
 def serve(host: str, port: int) -> None:
     """Serve the web app, as the preview deployment does."""
     # Imported here: only this command needs the web app and its server.
-    import uvicorn  # noqa: PLC0415
-
+    from louvre.web import serving  # noqa: PLC0415
     from louvre.web.app import create  # noqa: PLC0415
 
-    uvicorn.run(create(), host=host, port=port)
+    serving.run(create(), host=host, port=port)
 
 
 @cli.command()

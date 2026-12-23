@@ -17,6 +17,8 @@ from louvre.web.site import Site
 
 #: Where Louvre's source is, which the pages that list things link to unless the deployment turns the link off.
 SOURCE: Final = "https://github.com/eddieland/louvre"
+#: How many pages may wait at once, where the server runs on: each holds a socket and little else.
+MOST_WATCHES: Final = 200
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,9 @@ class Settings:
     secure_cookies: bool
     #: The TileJSON of the street tiles Louvre passes on to a map (louvre.core.maps.streets); empty for none.
     streets: str = streets.OPENFREEMAP
+    #: How many open pages may wait at once to hear that their artifact changed (louvre.web.api.watch); the rest, and
+    #: every one when it is 0, learn of it when they next poll.
+    watches: int = MOST_WATCHES
     #: The one person a personal instance is for (louvre.personal), or None: every request to it at this machine's own
     #: address is theirs, with no sign-in.
     owner: Account | None = None
@@ -74,6 +79,8 @@ class Settings:
             # Vercel serves only HTTPS; a local run is plain HTTP.
             secure_cookies=bool(env.get("VERCEL")) or _flag(env, "LOUVRE_SECURE_COOKIES"),
             streets=env.get("LOUVRE_STREETS", streets.OPENFREEMAP).strip(),
+            # On Vercel a page waiting would hold a function open, and most writes would come through another.
+            watches=0 if env.get("VERCEL") else MOST_WATCHES,
             owner=_owner(env),
             listen=frozenset(a.strip().lower() for a in env.get("LOUVRE_LISTEN", "").split(",") if a.strip()),
             site=Site.from_environ(env),

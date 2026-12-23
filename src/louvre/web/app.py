@@ -351,7 +351,7 @@ class _Mcp:
     def __init__(self, found: Database) -> None:
         """Serve the MCP server over `found`, the app's database."""
         self.found = found
-        self.app = server.http(server.server(self._open_store))
+        self.app = server.http(server.server(self._open_store, found.wake))
 
     async def __call__(self, scope: asgi.Scope, receive: asgi.Receive, send: asgi.Send) -> None:
         """Answer one request."""
@@ -375,7 +375,12 @@ class _Mcp:
         request = ctx.request
         assert isinstance(request, Request)  # noqa: S101  (the HTTP transport passes its request)
         with self.found.opened() as conn:
-            yield Store(conn, request.state.token_scope, base_url=request.state.base_url)
+            yield Store(
+                conn,
+                request.state.token_scope,
+                base_url=request.state.base_url,
+                wake=self.found.wake,
+            )
 
 
 def _token_scope(found: Database, secret: str) -> Scope | None:

@@ -17,6 +17,7 @@ import uvicorn
 
 from louvre.personal import postgres
 from louvre.personal.home import Config, Home, PersonalError
+from louvre.web import serving
 from louvre.web.app import create
 from louvre.web.settings import Settings
 
@@ -48,7 +49,7 @@ def run(home: Home) -> None:
         home.pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
         url = config.database_url or (database.url if database is not None else "")
         # No line a request: the log is for what goes wrong, and nothing rotates it.
-        server = uvicorn.Server(uvicorn.Config(create(settings(config, url)), port=config.port, access_log=False))
+        server = serving.Server(uvicorn.Config(create(settings(config, url)), port=config.port, access_log=False))
         server.run(sockets=[_bound("127.0.0.1", config.port), *_away(config)])
     finally:
         home.pid_file.unlink(missing_ok=True)
