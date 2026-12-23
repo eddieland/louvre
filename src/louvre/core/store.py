@@ -46,6 +46,7 @@ from louvre.core.files import File, FilesError, new_key
 from louvre.core.files import check as check_files
 from louvre.core.files import insert as insert_files
 from louvre.core.render import ContentType
+from louvre.core.wake import Wake
 
 #: The most origin pairs a catalogue offers as filters (`Store.origins`).
 MOST_ORIGINS: Final = 8
@@ -117,9 +118,13 @@ type Row = dict[str, object]
 class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on the store share with it)
     """The store, through one connection, every call held to one scope."""
 
-    def __init__(self, conn: Connection, scope: Scope, *, base_url: str = "") -> None:
-        """Serve `conn`'s database, held to `scope`; `base_url` is where Louvre's pages are, for a version's url."""
+    def __init__(self, conn: Connection, scope: Scope, *, base_url: str = "", wake: Wake | None = None) -> None:
+        """Serve `conn`'s database, held to `scope`; `base_url` is where Louvre's pages are, for a version's url.
+
+        Each write tells `wake`, when given one, once it has committed.
+        """
         self._conn = conn
+        self._wake = wake
         self.scope = scope
         #: Where Louvre's pages are, for the links it gives.
         self.base_url = base_url.rstrip("/")
@@ -746,9 +751,14 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         Yields:
             Inside the transaction, which commits when the block ends and rolls back when it raises.
         """
+        outer = self._conn.info.transaction_status != TransactionStatus.IDLE
         with self._conn.transaction():
             limited(self._conn)
             yield
+        # Only once it has committed, so whoever it wakes reads it; a write inside another commits with that one.
+        if self._wake is not None and not outer:
+            # A write that found no artifact by its id, such as the threads a feed's read marks seen, wakes them all.
+            self._wake.notify(self.named)
 
     def in_order(self) -> str:
         """Record the scope's author, then take the `seq` lock until the write commits, just before taking a `seq`.

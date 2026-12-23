@@ -17,6 +17,7 @@ from fastapi import Depends, HTTPException, Request
 from louvre.core import accounts, db, demo
 from louvre.core.accounts import Account
 from louvre.core.store import Store
+from louvre.core.wake import Wake
 from louvre.web.settings import Settings
 
 #: The cookie a session's secret is kept in.
@@ -28,11 +29,13 @@ NOT_CONFIGURED: Final = "No database is configured: set DATABASE_URL (docs/DEPLO
 
 
 class Database:
-    """The app's database: where it is, and whether this process has migrated it yet."""
+    """The app's database: where it is, whether this process has migrated it yet, and what its writes wake."""
 
     def __init__(self, settings: Settings) -> None:
         """Serve the database `settings` names, with the demo when they turn it on."""
         self.settings = settings
+        #: What each write through this app tells, for the requests waiting for one.
+        self.wake = Wake()
         self._ready = False
         self._lock = threading.Lock()
 
@@ -159,9 +162,9 @@ def reader(request: Request, conn: Conn, account: Viewer, found: Annotated[Datab
     settings = found.settings
     base_url = settings.base_url or str(request.base_url).rstrip("/")
     if account is not None:
-        return Store(conn, accounts.person_scope(account), base_url=base_url)
+        return Store(conn, accounts.person_scope(account), base_url=base_url, wake=found.wake)
     if settings.demo:
-        return Store(conn, accounts.reader_scope({demo.NAMESPACE}), base_url=base_url)
+        return Store(conn, accounts.reader_scope({demo.NAMESPACE}), base_url=base_url, wake=found.wake)
     raise HTTPException(status_code=401, detail={"code": "unauthenticated", "message": "Sign in to read artifacts."})
 
 

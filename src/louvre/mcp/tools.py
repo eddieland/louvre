@@ -36,6 +36,31 @@ from louvre.core.style import chart, check
 
 
 @dataclass(frozen=True)
+class Waits:
+    """The call of a tool that waits for people: look after look at the store, each opened for it, until one answers."""
+
+    #: Validate the arguments, and start the wait.
+    begin: Callable[[Mapping[str, object]], wait.Wait]
+
+    @staticmethod
+    def look(waiting: wait.Wait, store: Store, *, last: bool) -> str | None:
+        """Look once, and note what the agent was given to read: the threads, the decisions, and the pages' errors.
+
+        Returns:
+            What the tool returns, as text, or None while the wait goes on, as it never does past the `last` look.
+        """
+        found = waiting.look(store, last=last)
+        if found is None:
+            return None
+        _seen(store, found, found["comments"], "thread_id")
+        _answers_seen(store, found, found["decisions"], "decision_id")
+        errors = found["errors"]
+        if isinstance(errors, list):
+            page_errors.told(store, (int(str(e["n"])) for e in errors if isinstance(e, dict)))
+        return contract.as_text(found)
+
+
+@dataclass(frozen=True)
 class Tool:
     """One tool: its name, what it does, its request, and the call."""
 
@@ -44,8 +69,8 @@ class Tool:
     description: str
     #: Its request, whose schema is the tool's input schema.
     request: type[BaseModel]
-    #: Validate the arguments, and do the call in the store: what the tool returns, as text.
-    call: Callable[[Mapping[str, object], Store], str]
+    #: Validate the arguments, and do the call in the store: what the tool returns, as text. Or how the tool waits.
+    call: Callable[[Mapping[str, object], Store], str] | Waits
     #: What it does to the world, for a client.
     hints: canopy_mcp.Hints
     #: Whether a call keeps its agent present on the artifacts it names (louvre.core.presence).
@@ -408,6 +433,21 @@ class FeedbackWait(Request):
         ),
     ] = int(wait.WAIT_FOR.total_seconds())
 
+    def begun(self) -> wait.Wait:
+        """Start the wait asked for.
+
+        Returns:
+            It.
+        """
+        return wait.Wait(
+            artifact_id=self.artifact_id,
+            origin=self.origin,
+            since=self.since,
+            decisions_since=self.decisions_since,
+            errors_since=self.errors_since,
+            lasting=timedelta(seconds=self.seconds),
+        )
+
 
 class PageErrors(Request):
     """Read what a version's page threw, or was refused, as it ran in a reader's browser."""
@@ -623,7 +663,7 @@ TOOLS: Final = (
         # What it says is the presence; noting the call as well would bring back an agent that said it was done.
         noted=False,
     ),
-    tool(
+    Tool(
         "feedback_wait",
         "Wait for people's feedback on an artifact, in one call rather than paging the feeds: it returns as soon as a "
         "person comments, replies, resolves or reopens a thread, or answers a decision there, or the page throws an "
@@ -634,8 +674,7 @@ TOOLS: Final = (
         "reading the artifact see you waiting for them meanwhile. Use it after publishing a version or answering, "
         "while a person is reviewing with you.",
         FeedbackWait,
-        # A lambda, since _waited is defined below, with the module's other helpers.
-        lambda store, r: _waited(store, r),  # noqa: PLW0108
+        Waits(lambda arguments: FeedbackWait.model_validate(arguments).begun()),
         canopy_mcp.READS,
         completes=presence.Activity.WAITING,
     ),
@@ -674,28 +713,6 @@ def _seen[R](store: Store, read: R, listed: object, key: str) -> R:
     if isinstance(listed, list):
         receipts.saw(store, (str(x[key]) for x in listed if isinstance(x, dict) and x.get(key)))
     return read
-
-
-def _waited(store: Store, request: FeedbackWait) -> dict[str, object]:
-    """Wait as `feedback_wait` asks, and note what the agent read: the threads, the decisions, and the pages' errors.
-
-    Returns:
-        What the wait returned.
-    """
-    found = wait.Waiting(store).wait(
-        artifact_id=request.artifact_id,
-        origin=request.origin,
-        since=request.since,
-        decisions_since=request.decisions_since,
-        errors_since=request.errors_since,
-        lasting=timedelta(seconds=request.seconds),
-    )
-    _seen(store, found, found["comments"], "thread_id")
-    _answers_seen(store, found, found["decisions"], "decision_id")
-    errors = found["errors"]
-    if isinstance(errors, list):
-        page_errors.told(store, (int(str(e["n"])) for e in errors if isinstance(e, dict)))
-    return found
 
 
 def _answers_seen[R: Mapping[str, object] | Sequence[object]](

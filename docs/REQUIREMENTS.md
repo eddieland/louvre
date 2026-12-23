@@ -158,11 +158,11 @@ for the person's next word with `feedback_wait`, a tool of Louvre's (D011), rath
 returns as soon as a person comments, replies, resolves or reopens a thread, or answers a decision on the artifact,
 with those changes as `comment_feed` and `decision_feed` give them and the cursors to pass again, or with nothing at its
 timeout, at most five minutes, after which it waits again. Its own changes, and other agents', never end it. While it
-waits, the page shows it present (U14), waiting for comments, so the person knows their next one reaches it. The wait
-reads the feeds once a second, each read its own transaction, so it holds nothing between reads and runs on any
-instance (D010); and it is the agent's call to Louvre, so C1 holds. It still holds a worker thread and a database
-connection for as long as it waits, so an instance serves as many waits at once as it has of either, about forty
-threads by default: room enough for a personal instance and a team's agents, and a cap to add if many more wait.
+waits, the page shows it present (U14), waiting for comments, so the person knows their next one reaches it. A person's
+write ends the wait at once (U23); the wait also reads the feeds once a second, for a write that came through another
+instance (D010). It is the agent's call to Louvre, so C1 holds. Each read opens a connection of its own and lets it go,
+and between them the wait holds neither a connection nor a thread, so many agents may wait at once; one whose client has
+gone stops, and reads nothing in its name.
 
 Most comments come after the agent's session is gone, so a new one holds no cursor (M15). `feedback_pending`, a tool
 of Louvre's, lists what waits from what Louvre already keeps: each thread whose newest word is a person's that no agent
@@ -226,6 +226,14 @@ records each on the version once, with its message and where, at most twenty a v
 the page's word about itself, as its own scripts could say it, and taken for no more (D008). An agent reads them with
 `page_errors`, a tool of Louvre's (D011), `artifact_read` unchanged, and `feedback_wait` returns with one as it does
 with a comment; the page says over its margin what the page threw, and whether its agent has read it.
+
+### U23. What one side of a review does reaches the other at once
+
+Built (2026-12-23), at the operator's word, outside the milestones: a review is a conversation, and a second's wait at
+every turn is felt. A person's comment, reply, or answer ends an agent's `feedback_wait` (U15) as soon as it is
+committed, not at the wait's next read. A committed write wakes whoever waits for it in the same process
+(`louvre.core.wake`), after which they read as ever; the reads on a clock stay, for what came through another instance.
+Nothing is held while waiting (D013), and a server told to stop answers its waits and stops, rather than wait them out.
 
 ## The contract
 
