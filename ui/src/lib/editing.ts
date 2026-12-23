@@ -401,12 +401,17 @@ export function useEditing(given: EditingGiven): Editing {
                 arrived(known, last.changes)
                 return
             }
-            arrived(await post.mutateAsync(patch), changes)
+            doubt.current = { patch, changes }
+            const threadId = await post.mutateAsync(patch).catch((error: unknown) => {
+                if (error instanceof ApiError && error.status < 500) {
+                    // Refused, it did not arrive.
+                    doubt.current = null
+                }
+                throw error
+            })
+            arrived(threadId, changes)
         } catch (error) {
             const unsure = !(error instanceof ApiError)
-            if (unsure) {
-                doubt.current = { patch, changes }
-            }
             setSending({ version, now: { state: 'failed', why: whyOf(error), unsure } })
         }
     }

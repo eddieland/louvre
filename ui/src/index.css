@@ -1610,6 +1610,9 @@
             min-width: 2.75rem;
             min-height: 2.75rem;
         }
+        body.editing .sheet-head .action:last-child {
+            text-align: right;
+        }
         .edits {
             & .action,
             & .pill,
