@@ -338,8 +338,10 @@ def test_a_page_is_edited_in_its_frame_as_louvres_page_asks_and_goes_back_as_it_
     page.keyboard.type(" Today.")
     page.keyboard.press("Enter")
     assert said(page, "text", after="it. Today.")["quote"]["exact"] == "it."
-    marked = "[...CSS.highlights.get('louvre-rest')].map(String)"
-    assert frame.locator("main").evaluate(f"() => {marked}") == ["We should shard it. Today."]
+    # Marked again as the frame next draws, after it has told the words.
+    next(f for f in page.frames if "/content/" in f.url).wait_for_function(
+        "() => [...CSS.highlights.get('louvre-rest')].map(String).join('|') === 'We should shard it. Today.'",
+    )
 
     page.keyboard.press("Alt+ArrowDown")
     assert said(page, "reorder")["before"] is None
