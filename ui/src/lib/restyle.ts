@@ -53,8 +53,11 @@ const PADDING_STEP = 4
 /** The least weight that reads as bold. */
 const BOLD = 600
 const PIXELS = /^(\d+(?:\.\d+)?)px$/u
-/** A color's channels and, when it has one, its alpha, as a page computes them. */
-const RGB = /^rgba?\(([^)]*)\)$/u
+/**
+ * A color's channels and, when it has one, its alpha, just as a browser writes them and nothing more: a page tells
+ * these, and one that is named as six digits in the tray is sent as it stands.
+ */
+const RGB = /^rgba?\((\d{1,3}), (\d{1,3}), (\d{1,3})(?:, (0|1|0?\.\d{1,8}))?\)$/u
 const HEX = /^#(?:[\da-f]{3}|[\da-f]{6})$/iu
 
 /** Name a property as the tray does, such as "Size". */
@@ -80,20 +83,15 @@ export function differing(a: Styles, b: Styles): StyleProperty[] {
 
 /** A color as six hex digits, as a color input takes it, its alpha left out; null for one CSS writes another way. */
 export function hexOf(value: string): string | null {
-    const color = value.trim().toLowerCase()
-    if (HEX.test(color)) {
-        const digits = color.slice(1)
-        return digits.length === 3 ? `#${digits.replaceAll(/./gu, '$&$&')}` : color
+    if (HEX.test(value)) {
+        const digits = value.slice(1).toLowerCase()
+        return `#${digits.length === 3 ? digits.replaceAll(/./gu, '$&$&') : digits}`
     }
-    const channels = RGB.exec(color)?.[1]
-        ?.split(/[\s,/]+/u)
-        .filter(Boolean)
-        .slice(0, 3)
-        .map(Number)
-    if (channels?.length !== 3 || channels.some((channel) => !(channel >= 0 && channel <= 255))) {
+    const channels = RGB.exec(value)?.slice(1, 4).map(Number)
+    if (!channels || channels.some((channel) => channel > 255)) {
         return null
     }
-    return `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`
+    return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
 }
 
 /** Whether a color is no color at all: wholly transparent, as an element with no background of its own has. */
@@ -103,7 +101,7 @@ export function isClear(value: string): boolean {
 
 /** Whether six hex digits say the whole of a color: one they can write, that nothing behind it shows through. */
 export function isSolid(value: string): boolean {
-    return hexOf(value) !== null && alphaOf(value) === 1
+    return alphaOf(value) === 1
 }
 
 /** The text's size a step bigger (1) or smaller (-1): a tenth of it, a whole pixel at least; null at either end. */
@@ -155,9 +153,9 @@ function own<Value>(table: Record<string, Value>, key: string): Value | undefine
     return Object.hasOwn(table, key) ? table[key] : undefined
 }
 
-function alphaOf(value: string): number {
-    const channels = RGB.exec(value.trim().toLowerCase())?.[1]?.split(/[\s,/]+/u)
-    return channels?.length === 4 ? Number.parseFloat(channels[3] ?? '') : 1
+/** How solid a color is, from 0 to 1, or null for one CSS writes another way. */
+function alphaOf(value: string): number | null {
+    return hexOf(value) === null ? null : Number(RGB.exec(value)?.[4] ?? 1)
 }
 
 function pixels(value: string | undefined): number | null {
