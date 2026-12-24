@@ -182,6 +182,12 @@ def test_a_read_never_moves_back_or_past_what_the_artifact_has(conn: Connection,
     assert inbox.last_read(conn, "dev:raj", artifact) is None
 
 
+def test_what_is_kept_of_a_read_is_what_was_read_and_not_when(conn: Connection) -> None:
+    columns = conn.execute("SELECT * FROM reads").description or []
+
+    assert [column.name for column in columns] == ["account_id", "artifact_id", "version", "seq"]
+
+
 def test_reading_everything_empties_the_inbox_and_a_deleted_artifact_leaves_it(
     conn: Connection,
     agent: MakeAgent,
