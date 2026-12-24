@@ -145,7 +145,9 @@ from its own calls, so one written against canopy's contract alone shows where i
 or a thread or a decision on it, keeps it present for two minutes. One that says more calls `presence_set`, a tool of
 Louvre's (D011), for as long as it names, up to fifteen minutes; the call that does what it said, publishing the version
 or the reply, ends it, as does saying it is done. Nothing is shown past its expiry, so a page never says an agent is
-working after it stopped: a stale "working" is worse than none. The page reads presence as it changes (U23), and every
+working after it stopped: a stale "working" is worse than none. An agent that said it is at work and has made no call
+for ninety seconds is shown with the time it was last heard from, not as working, and one whose wait ends because its
+client left is shown no longer. The page reads presence as it changes (U23), and every
 ten seconds while it is shown, for an expiry, which nothing writes, and for what came through another instance (D010); a
 presence is the moment's, in no feed and no inbox. People's own presence, who else is reading, is not built: nobody has
 asked for it.
@@ -195,10 +197,13 @@ unchanged: `artifact_publish` takes no note, and a version published without one
 Built (2026-12-18), at the operator's word, outside the milestones (issue #105, after
 [lavish-axi](https://github.com/kunchenguid/lavish-axi)'s delivery receipts). While a thread's newest comment is a
 person's, it shows three steps, each lit when an agent reached it: **Seen**, once an agent's `thread_list`,
-`comment_feed`, or `feedback_wait` read it; **Working**, once a version was published after it, or an agent is replying
-in the thread (U14); **Done**, once an agent resolved the thread. An agent's reply ends the receipt, as the reply says
-the rest. Every step is what Louvre observes, and nothing is asked of the agent. Only when an agent last read the
-thread is kept; the rest is read from the thread, the versions, and presence, and a receipt is in no feed (D011).
+`comment_feed`, or `feedback_wait` read it; **Working**, once a version was published after it, or an agent is at work
+on it; **Done**, once an agent resolved the thread. An agent is at work on a thread it says it is replying in, or
+revising for, and, when it says only that it is revising (U14), on each open one whose newest comment is a person's that
+it had read by then; not once it has gone quiet. The thread then says who, and the agent's note, and its passage is
+marked on the page. An agent's reply ends the receipt, as the reply says the rest. Every step is what Louvre observes,
+and nothing is asked of the agent. Only when an agent last read the thread, and which, is kept; the rest is read from
+the thread, the versions, and presence, and a receipt is in no feed (D011).
 
 ### U19. An artifact's own controls answer from the page
 

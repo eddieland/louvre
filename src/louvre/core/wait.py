@@ -32,6 +32,8 @@ MOST_WAIT: Final = timedelta(minutes=5)
 POLL_EVERY: Final = timedelta(seconds=1)
 #: How long the agent stays present waiting past the wait's end, so the page does not blink between two waits.
 GRACE: Final = timedelta(seconds=15)
+#: How many seconds a client that has left may take to wait again before its agent is no longer shown waiting.
+AGAIN_WITHIN: Final = 1.0
 
 
 class Wait:
@@ -62,6 +64,8 @@ class Wait:
         self._clock = clock
         self._deadline = clock() + lasting.total_seconds()
         self._looked = False
+        #: Until when the agent is shown waiting on the artifact, once it is.
+        self._shown_until: str | None = None
 
     @property
     def pause(self) -> float:
@@ -87,7 +91,7 @@ class Wait:
         if artifact_id is not None and not self._looked:
             with store.reading():
                 store.artifact_row(artifact_id)
-            _say_waiting(store, artifact_id, self._lasting)
+            self._shown_until = _say_waiting(store, artifact_id, self._lasting)
         self._looked = True
         # Read before the feeds, so a wait whose time runs out while it reads them looks once more.
         done = last or self._clock() >= self._deadline
@@ -118,12 +122,23 @@ class Wait:
             "timed_out": not (comments or decisions or errors),
         }
 
+    def leave(self, store: Store) -> None:
+        """Stop showing the agent waiting, its client having gone: nobody is there for a person's next comment."""
+        if self.artifact_id is not None and self._shown_until is not None:
+            Presence(store).waited(self.artifact_id, self._shown_until)
 
-def _say_waiting(store: Store, artifact_id: str, lasting: timedelta) -> None:
-    """Show the scope's agent waiting on the artifact for the wait and a little past it; a person shows nothing."""
+
+def _say_waiting(store: Store, artifact_id: str, lasting: timedelta) -> str | None:
+    """Show the scope's agent waiting on the artifact for the wait and a little past it; a person shows nothing.
+
+    Returns:
+        Until when it is shown, or None for a person.
+    """
     author = store.scope.author
     if author.kind == "agent" and author.on_behalf_of is not None:
-        Presence(store).say(artifact_id, Activity.WAITING, lasting=max(LEAST_FOR, lasting + GRACE))
+        said = Presence(store).say(artifact_id, Activity.WAITING, lasting=max(LEAST_FOR, lasting + GRACE))
+        return str(said["expires_at"])
+    return None
 
 
 def _people(page: Sequence[object], artifact_id: str | None) -> tuple[list[dict[str, object]], int]:

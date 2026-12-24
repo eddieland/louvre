@@ -93,6 +93,8 @@ export interface Mark {
     state: 'open' | 'resolved' | 'draft' | 'passage' | 'change' | 'removed'
     /** Its number in the margin, shown after its last word, or null for none. */
     n: number | null
+    /** Whether an agent is at work on it now, which underlines it and sets a disc beside it; absent for no. */
+    working?: boolean
 }
 
 /** The colors the bridge marks passages in: the page's tokens, so the marks follow Louvre's theme. */

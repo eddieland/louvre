@@ -79,6 +79,14 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **Receipts.** While a thread's newest comment is a person's, a line under it in Instrument Sans at 11 and `muted`
   says what became of it: Seen, Working, Done (REQUIREMENTS U18). A step an agent reached is in `ink`, after a check in
   `accent`; one not reached stays `muted`. Each says when on hover and to a screen reader. An agent's reply ends it.
+- **At work.** Under the receipt of a thread an agent is at work on, revising the page for it or replying in it, a line
+  in Instrument Sans at 12 and `muted`, three lines of it at most: the presence disc, the agent's name in `ink`, what it
+  is doing, and its note after a colon. Working is lit from then. The passage gets a 2 px `accent` underline, and a
+  still 7 px disc in `accent` in the text's own margin, level with its first line: a shape as well as a color, so it is
+  not taken for a selection. The mark lies over the page and moves none of its words. Both go when the version or the
+  reply lands. An agent at work on more than three threads is shown at the newest three. Louvre says it of a comment
+  the agent read before it said it was revising, or of the thread it named, and of no other: it never guesses
+  (REQUIREMENTS U18).
 - **Actions** are text links in Instrument Sans: Reply (the primary, in `accent`), Cancel, Resolve. The reply field is
   a single line that grows, with a `faint` underline that turns `accent` on focus. Ctrl or Cmd Enter sends.
 - **Resolving** takes a thread out of the margin, with Undo in a toast for five seconds; "All" brings resolved threads
@@ -272,18 +280,24 @@ toast.
 
 Which agents are at work on the artifact now, and at what (REQUIREMENTS U14). It is what is live on the page, so it is
 in `accent`, and only as a disc: the words stay Louvre's quiet voice. It never says an agent is working once it has
-stopped, so it shows nothing it cannot vouch for: no "last seen", and no agent whose presence has expired.
+stopped, so it shows nothing it cannot vouch for: no agent whose presence has expired, nor one waiting whose client has
+gone, and one that has made no call for a minute and a half is quiet, below.
 
 - **The line** sits under the toolbar, at the page's width, in Instrument Sans at 13 and `muted`: a line for each agent,
   the longest at its activity first. A disc in `accent`, then the agent's name in small caps and `ink`, then "(Agent,
   for *person*)" in `muted` italics, as its comments are marked ("(Agent)" on a phone), then what it is doing: "is
-  here", "is reading", "is revising this page", or "is replying in thread 2", and its note after a colon, in `ink`.
+  here", "is reading", "is revising this page for thread 2", or "is replying in thread 2", and its note after a colon,
+  in `ink`.
   Three agents at most are named; the rest are counted, "And 2 more agents at work". With nobody, it takes no room.
 - **The disc** pulses twice as an agent arrives, then holds still; under reduced motion, never.
-- **In the margin**, a thread an agent is replying in says so at its foot, in Instrument Sans italics and `muted`:
-  "reviewer is replying…".
+- **Quiet.** An agent that said it is reading, revising, or replying, and has made no call since for a minute and a
+  half, may be writing a long page or may have died, and Louvre cannot tell which. So its disc is hollow, and it "was
+  revising this page, last heard from at 14:32": a time that stands still, and the only "last seen" there is. Its mark
+  leaves the passage, and Working is no longer lit. Its next call makes it at work again.
+- **At its thread**, what an agent is doing is said at the comment too ("Threads", "At work").
 - **Heard.** The line is a polite live region (`output`), so a screen reader hears an agent arrive, leave, or change
-  what it does, and nothing on each poll that changes nothing.
+  what it does, and nothing on each poll that changes nothing. What a thread says of it is no live region, so it is
+  heard once; the line names the thread.
 - **Live.** The page reads presence again as it changes ("Following"), and every ten seconds besides, while it is shown,
   and not while its tab is hidden.
 

@@ -31,7 +31,7 @@ from starlette.requests import Request
 from starlette.types import Receive, Scope, Send
 
 import louvre
-from louvre.core import db, presence
+from louvre.core import db, presence, wait
 from louvre.core.store import Store
 from louvre.core.wake import Wake
 from louvre.mcp import style
@@ -203,6 +203,10 @@ async def _wait(  # noqa: PLR0917  (a call, and what it runs with)
             if answer is not None:
                 return answer
             await listener.wait(waiting.pause)
+    # A client that cuts its calls short waits again at once, and its agent is shown waiting all along.
+    if not wake.closed:
+        await anyio.sleep(wait.AGAIN_WITHIN)
+    await anyio.to_thread.run_sync(_leave, waiting, ctx, open_store)
     raise MCPError(types.INTERNAL_ERROR, "the client left before anyone said anything")
 
 
@@ -232,6 +236,15 @@ def _call(
     except db.BUSY:
         # Not a tool error: the contract's codes are canopy's (D011), and busy is no answer about the call's arguments.
         raise MCPError(types.INTERNAL_ERROR, db.BUSY_MESSAGE) from None
+
+
+def _leave(waiting: wait.Wait, ctx: ServerRequestContext[Any, Any], open_store: OpenStore) -> None:
+    """Stop showing an agent waiting whose client has gone, unless the database is too busy or it may not."""
+    try:
+        with open_store(ctx) as store:
+            waiting.leave(store)
+    except (Refused, *db.BUSY):
+        _log.warning("an agent that left a wait is still shown waiting, until it would have ended")
 
 
 def _note(store: Store, found: Tool) -> None:

@@ -12,7 +12,7 @@ import json
 from enum import StrEnum
 from typing import Final
 
-from louvre.core.presence import Activity
+from louvre.core.presence import at_work
 from louvre.core.store import Store
 
 #: The most characters of a token, with room to spare.
@@ -63,13 +63,13 @@ def token(store: Store, artifact_id: str) -> str:
             " WHERE artifact_id = %s AND expires_at > now() ORDER BY author_id",
             (artifact_id,),
         ).fetchall()
-    # A thread's receipt says a version came after its comment, and that an agent is replying in it (receipts).
-    replying = [(p["thread_id"], p["since"]) for p in present if p["activity"] == Activity.REPLYING]
+        # A thread's receipt says a version came after its comment, and that an agent is at work on it (receipts).
+        working = [tuple(w.values()) for w in at_work(store, artifact_id)]
     return ".".join(
         (
             _digest(latest, artifact["title"], found["note"]),
-            _digest(found["changed"], found["seen"], latest, replying),
-            _digest(*(tuple(p.values()) for p in present)),
+            _digest(found["changed"], found["seen"], latest, working),
+            _digest(working, *(tuple(p.values()) for p in present)),
             _digest(found["decided"]),
         ),
     )

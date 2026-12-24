@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Activity, Present } from './api'
-import { doing, named, replyingIn } from './presence'
+import { doing, named, workingOn } from './presence'
 
 function present(name: string, activity: Activity, threadId: string | null = null): Present {
     return {
@@ -9,6 +9,8 @@ function present(name: string, activity: Activity, threadId: string | null = nul
         activity,
         note: '',
         thread_id: threadId,
+        threads: threadId === null ? [] : [threadId],
+        quiet: false,
         since: '2026-10-30T12:00:00Z',
         seen_at: '2026-10-30T12:00:00Z',
         expires_at: '2026-10-30T12:05:00Z',
@@ -33,10 +35,25 @@ describe('presence', () => {
         expect(doing(present('worker', 'replying', 't9'), numberOf)).toBe('is replying')
     })
 
-    it('finds the agents replying in a thread', () => {
+    it('names the thread an agent revises the page for, and counts more than one', () => {
+        expect(doing(present('worker', 'revising', 't1'), numberOf)).toBe('is revising this page for thread 2')
+        expect(doing(present('worker', 'revising', 't9'), numberOf)).toBe('is revising this page')
+        const both = { ...present('worker', 'revising'), threads: ['t1', 't2'] }
+        expect(doing(both, (id) => (id === 't1' ? 1 : 2))).toBe('is revising this page for 2 threads')
+    })
+
+    it('says when an agent gone quiet was last heard from, and never that it is at work', () => {
+        const quiet = { ...present('worker', 'revising'), quiet: true }
+        expect(doing(quiet, numberOf)).toMatch(/^was revising this page, last heard from at \d\d:\d\d$/u)
+        expect(doing({ ...quiet, activity: 'replying', thread_id: 't1' }, numberOf)).toMatch(/^was replying, /u)
+    })
+
+    it('finds the agents at work on a thread', () => {
         const all = [present('a', 'replying', 't1'), present('b', 'replying', 't2'), present('c', 'reading')]
-        expect(replyingIn(all, 't1')).toEqual(['a'])
-        expect(replyingIn(all, 't3')).toEqual([])
+        expect(workingOn(all, 't1').map((p) => p.author.display_name)).toEqual(['a'])
+        expect(workingOn(all, 't3')).toEqual([])
+        const many = [{ ...present('d', 'revising'), threads: ['t1', 't2', 't3', 't4'] }]
+        expect(['t1', 't2', 't3', 't4'].filter((t) => workingOn(many, t).length > 0)).toEqual(['t2', 't3', 't4'])
     })
 
     it('names three agents at most, and counts the rest', () => {

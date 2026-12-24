@@ -1,10 +1,12 @@
 import { useState } from 'react'
 
 import { Composer } from '@/components/composer'
+import { PresenceDot } from '@/components/presence'
 import { SignInLink } from '@/components/sign-in'
 import type { MapPlace } from '@/bridge/protocol'
-import type { Account, Comment, Thread } from '@/lib/api'
+import type { Account, Comment, Present, Thread } from '@/lib/api'
 import { ago, roman } from '@/lib/format'
+import { doing } from '@/lib/presence'
 import { steps } from '@/lib/receipts'
 
 /** A thread as the margin shows it, and what the reader can do with it. */
@@ -19,8 +21,8 @@ export interface ThreadNoteProps {
     hovered: boolean
     /** Whether it has news for the reader on this visit. */
     fresh?: boolean
-    /** The names of the agents replying in it now. */
-    replying?: readonly string[]
+    /** The agents at work on it now. */
+    working?: readonly Present[]
     /** Whether its passage is gone from the version shown. */
     gone: boolean
     /** The version shown. */
@@ -101,7 +103,7 @@ export function ThreadNote(props: ThreadNoteProps) {
 }
 
 function Body(props: ThreadNoteProps) {
-    const { thread, active, gone, version, account, writable, fresh, replying = [] } = props
+    const { thread, active, gone, version, account, writable, fresh, working = [] } = props
     if (thread.state === 'draft') {
         return <DraftBody {...props} />
     }
@@ -142,11 +144,13 @@ function Body(props: ThreadNoteProps) {
                     ))}
                 </span>
             ) : null}
-            {replying.length > 0 ? (
-                <span className="replying">
-                    {replying.join(' and ')} {replying.length === 1 ? 'is' : 'are'} replying…
+            {working.map((agent) => (
+                <span key={agent.author.id} className="working">
+                    <PresenceDot quiet={agent.quiet} />
+                    <span className="who">{agent.author.display_name}</span> {doing(agent, () => null)}
+                    {agent.note ? <span className="presence-note">: {agent.note}</span> : null}
                 </span>
-            ) : null}
+            ))}
             {thread.state === 'resolved' ? <span className="resolved-note">Resolved</span> : null}
             {active ? <Actions {...props} thread={thread} writable={writable} /> : null}
         </>

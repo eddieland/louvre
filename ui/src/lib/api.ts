@@ -68,7 +68,7 @@ export interface Thread {
 export interface Receipt {
     /** When an agent read the thread since the comment. */
     seen_at: string | null
-    /** When a version came since it, or an agent began replying. */
+    /** When a version came since it, or an agent that read it began to revise or to reply. */
     working_at: string | null
     /** When an agent resolved the thread since it. */
     done_at: string | null
@@ -699,8 +699,12 @@ export interface Present {
     activity: Activity
     /** What it said of it, in a line; empty for nothing. */
     note: string
-    /** The thread it is replying in, or null. */
+    /** The thread it is replying in, or says it is revising for; null for none. */
     thread_id: string | null
+    /** The threads it is at work on: that one, or those it read and then said it is revising (louvre.core.presence). */
+    threads: string[]
+    /** Whether nothing has been heard from it for a while, so what it said it is doing is no longer news. */
+    quiet: boolean
     /** Since when it has been at it, as ISO 8601. */
     since: string
     /** When it last called, as ISO 8601. */

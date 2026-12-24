@@ -43,7 +43,7 @@ import { follow, REVISING_POLL, revising } from '@/lib/follow'
 import { ago, count, provenancePair, roman, whereSaid } from '@/lib/format'
 import { clearSelection, showPlace } from '@/lib/frame'
 import { GAP, place } from '@/lib/layout'
-import { replyingIn } from '@/lib/presence'
+import { workingOn } from '@/lib/presence'
 import { useTheme } from '@/lib/theme'
 import { usePageTitle } from '@/lib/title'
 import { useWatch } from '@/lib/watch'
@@ -339,11 +339,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     }
     const freshIds = threads.filter((t) => fresh.has(t.id)).map((t) => t.id)
 
-    const threadMarks = threads.flatMap((t): Mark[] =>
-        t.anchor && !isGone(t)
-            ? [{ id: t.id, anchor: t.anchor, place: mapPlace(t.place), state: t.state, n: numbers.get(t.id) ?? null }]
-            : [],
-    )
+    const threadMarks: Mark[] = []
+    for (const t of threads) {
+        if (t.anchor && !isGone(t)) {
+            const { id, anchor, state } = t
+            // The page says where an agent is at work only while it has reason to: not once it is quiet.
+            const working = workingOn(present, id).some((p) => !p.quiet)
+            threadMarks.push({ id, anchor, place: mapPlace(t.place), state, n: numbers.get(id) ?? null, working })
+        }
+    }
     // Beside a comparison, a thread's passage is lit only while its note is hovered, so the changes to its words show.
     const besideMarks = threadMarks
         .filter((m) => m.id === beside?.id)
@@ -981,7 +985,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 active={active === id}
                 hovered={hover === id}
                 fresh={fresh.has(id)}
-                replying={thread.state === 'draft' ? [] : replyingIn(present, id)}
+                working={thread.state === 'draft' ? [] : workingOn(present, id)}
                 gone={thread.state !== 'draft' && isGone(thread)}
                 version={version}
                 account={account}

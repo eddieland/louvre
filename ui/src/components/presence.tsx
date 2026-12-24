@@ -21,7 +21,7 @@ export function PresenceLine({ present, numberOf }: PresenceLineProps) {
         <output className="presence">
             {shown.map((p) => (
                 <span key={p.author.id} className="presence-agent">
-                    <span className="presence-dot" aria-hidden="true" />
+                    <PresenceDot quiet={p.quiet} />
                     <span className="who">{p.author.display_name}</span>{' '}
                     <em className="agent-badge">
                         (Agent
@@ -37,4 +37,15 @@ export function PresenceLine({ present, numberOf }: PresenceLineProps) {
             {more > 0 ? <span className="presence-agent">And {count(more, 'more agent')} at work</span> : null}
         </output>
     )
+}
+
+/** What the disc of an agent at work is told. */
+export interface PresenceDotProps {
+    /** Whether nothing has been heard from it for a while: then it is hollow. */
+    quiet: boolean
+}
+
+/** The disc that marks an agent at work, in `accent`, as what is live is. */
+export function PresenceDot({ quiet }: PresenceDotProps) {
+    return <span className="presence-dot" data-quiet={quiet ? '' : undefined} aria-hidden="true" />
 }

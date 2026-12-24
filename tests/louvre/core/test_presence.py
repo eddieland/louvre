@@ -8,9 +8,9 @@ import pytest
 from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor
 
-from louvre.core import accounts
+from louvre.core import accounts, receipts
 from louvre.core.db import Connection
-from louvre.core.presence import MAX_NOTE, MOST_FOR, NOTED_EVERY, Activity, Presence, noted
+from louvre.core.presence import MAX_NOTE, MOST_FOR, NOTED_EVERY, QUIET_AFTER, Activity, Presence, noted
 from louvre.core.store import Store
 from tests.conftest import BASE_URL, MakeAgent, person
 
@@ -297,3 +297,107 @@ def reader_store(conn: Connection) -> Store:
         It.
     """
     return Store(conn, accounts.person_scope(person(conn, "ana", "Ana Lima")), base_url=BASE_URL)
+
+
+def asked(conn: Connection, artifact: str, body: str = "Measured?") -> str:
+    """Comment as Ana on the page's passage.
+
+    Returns:
+        The thread's id.
+    """
+    ana = Store(conn, accounts.person_scope(person(conn, "ana", "Ana Lima")), base_url=BASE_URL)
+    return str(ana.comment(artifact, Anchor.of("Batch the tax quote."), body)["thread_id"])
+
+
+def test_an_agent_revising_is_at_work_on_the_comments_it_read_first(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    read = asked(conn, artifact)
+    receipts.saw(agent(), [read])
+    unread = asked(conn, artifact, "And this?")
+
+    Presence(agent()).say(artifact, Activity.REVISING, note="Adding the measurement")
+
+    assert [p["threads"] for p in reader(conn).present(artifact)] == [[read]]
+    # Read since, it is not what the agent set out to do.
+    receipts.saw(agent(), [unread])
+    assert [p["threads"] for p in reader(conn).present(artifact)] == [[read]]
+    # Until it says so again, though it has been revising all along.
+    Presence(agent()).say(artifact, Activity.REVISING, note="And the second")
+    assert [p["threads"] for p in reader(conn).present(artifact)] == [[read, unread]]
+
+
+def test_a_comment_another_agent_read_or_one_already_answered_is_not_what_it_is_at_work_on(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    others, answered = asked(conn, artifact), asked(conn, artifact, "And this?")
+    _, secret = accounts.mint(conn, person(conn, "sam", "Sam Okafor"), "checker", "canopy/sam", {"read"})
+    checker = accounts.token_scope(conn, secret)
+    assert checker is not None
+    receipts.saw(Store(conn, checker, base_url=BASE_URL), [others])
+    receipts.saw(agent(), [others, answered])
+    agent().reply(answered, "Yes.")
+
+    Presence(agent()).say(artifact, Activity.REVISING)
+
+    assert [p["threads"] for p in reader(conn).present(artifact)] == [[]]
+
+
+def test_an_agent_that_names_a_thread_as_it_revises_is_at_work_on_that_one(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    first, second = asked(conn, artifact), asked(conn, artifact, "And this?")
+    receipts.saw(agent(), [first, second])
+
+    Presence(agent()).say(artifact, Activity.REVISING, thread_id=second)
+
+    assert [p["threads"] for p in reader(conn).present(artifact)] == [[second]]
+    refused(Code.INVALID, lambda: Presence(agent()).say(artifact, Activity.READING, thread_id=second))
+
+
+def test_an_agent_not_heard_from_for_a_while_is_quiet_until_it_calls(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    Presence(agent()).say(artifact, Activity.REVISING)
+    assert [p["quiet"] for p in reader(conn).present(artifact)] == [False]
+
+    aged(conn, QUIET_AFTER)
+    assert [p["quiet"] for p in reader(conn).present(artifact)] == [True]
+
+    call(agent(), lambda s: s.read(artifact))
+    assert [(p["activity"], p["quiet"]) for p in reader(conn).present(artifact)] == [("revising", False)]
+
+
+def test_an_agent_waiting_is_never_quiet_as_its_call_is_open(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    Presence(agent()).say(artifact, Activity.WAITING)
+
+    aged(conn, QUIET_AFTER)
+
+    assert [p["quiet"] for p in reader(conn).present(artifact)] == [False]
+
+
+def test_a_wait_that_is_over_ends_its_own_waiting_and_no_other(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    old = str(Presence(agent()).say(artifact, Activity.WAITING)["expires_at"])
+    new = str(Presence(agent()).say(artifact, Activity.WAITING, lasting=MOST_FOR)["expires_at"])
+
+    Presence(agent()).waited(artifact, old)
+    assert [p["activity"] for p in reader(conn).present(artifact)] == ["waiting"]
+
+    Presence(agent()).waited(artifact, new)
+    assert reader(conn).present(artifact) == []

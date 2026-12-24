@@ -6,7 +6,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import timedelta
 from typing import Any, Final
 from unittest import mock
@@ -261,6 +261,51 @@ def finding_places() -> Iterator[tuple[threading.Event, threading.Event]]:
             yield begun, go_on
         finally:
             go_on.set()
+
+
+def test_an_agent_whose_client_leaves_its_wait_is_no_longer_shown_waiting(
+    app: FastAPI,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
+
+    with running(app) as url, httpx2.Client(base_url=url) as client:
+        with pytest.raises(httpx2.ReadTimeout):
+            feedback_wait(client, secret, artifact, timeout=0.5)
+
+        until(lambda: ana.present(artifact) == [], "an agent that has gone is still shown waiting")
+
+
+def test_an_agent_whose_client_cuts_its_wait_and_waits_again_is_shown_waiting_still(
+    app: FastAPI,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
+    left = threading.Event()
+    leave = wait.Wait.leave
+
+    def leaving(waiting: wait.Wait, store: Store) -> None:
+        leave(waiting, store)
+        left.set()
+
+    with (
+        mock.patch.object(wait.Wait, "leave", autospec=True, side_effect=leaving),
+        running(app) as url,
+        httpx2.Client(base_url=url) as client,
+        ThreadPoolExecutor(1) as pool,
+    ):
+        with pytest.raises(httpx2.ReadTimeout):
+            feedback_wait(client, secret, artifact, timeout=0.5)
+        again = pool.submit(feedback_wait, client, secret, artifact, timeout=4)
+
+        assert left.wait(DEADLINE), "the wait that was left was never cleared up"
+        assert [p["activity"] for p in ana.present(artifact)] == ["waiting"]
+        with suppress(httpx2.ReadTimeout):
+            again.result()
 
 
 def test_edits_whose_agent_leaves_as_their_places_are_found_are_still_to_read(

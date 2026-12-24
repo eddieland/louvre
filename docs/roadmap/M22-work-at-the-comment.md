@@ -23,5 +23,6 @@ to do within half a second of the agent saying it, its passage is marked, and th
 agent killed there is no longer shown as working (M21). The cost on the server is measured and written in the pull
 request.
 
-Status: proposed 2026-12-24; not started. A draft pull request will try it ahead of M21, at the operator's word, for
-them to judge by eye.
+Status: in progress: tried 2026-12-24 in a draft pull request, for the operator to judge by eye. It goes ahead of M21
+at the operator's word, and brings two parts of M21 with it: an agent gone quiet is not shown as working, nor one
+waiting whose client has left.

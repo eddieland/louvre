@@ -5,19 +5,21 @@ has a receipt of three steps, each the time it happened or None, every one obser
 
 - **seen**: an agent's call read the thread since that comment, through `thread_list`, `comment_feed`,
   `feedback_wait`, or `edits_read` (`saw`);
-- **working**: a version was published since it, or an agent is replying in the thread now;
+- **working**: a version was published since it, or an agent is at work on it now (louvre.core.presence.at_work): it
+  is replying in the thread, or it read the comment and then said it is revising the page, and has not gone quiet;
 - **done**: an agent wrote in the thread since it, or resolved it.
 
 A later step implies the earlier, so a step reached is never shown unreached before it. A receipt is the moment's view,
-derived on reading; it is in no feed (D011), and only when a thread was last seen is kept, on the thread. A decision
-keeps when an agent last read its answers the same way (`saw_answers`), so the next session finds those none has read
-(louvre.core.pending).
+derived on reading; it is in no feed (D011), and only when a thread was last seen, and by which agent, is kept, on the
+thread. A decision keeps when an agent last read its answers the same way (`saw_answers`), so the next session finds
+those none has read (louvre.core.pending).
 """
 
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import LiteralString
 
+from louvre.core.presence import at_work
 from louvre.core.store import Row, Store, Via, iso
 
 
@@ -33,7 +35,8 @@ def saw(store: Store, thread_ids: Iterable[str], through: Mapping[str, datetime]
         store,
         thread_ids,
         through,
-        "UPDATE threads t SET seen_at = coalesce(r.at, now()) FROM unnest(%s::text[], %s::timestamptz[]) AS r(id, at)"
+        "UPDATE threads t SET seen_at = coalesce(r.at, now()), seen_by = %(by)s"
+        " FROM unnest(%(ids)s::text[], %(at)s::timestamptz[]) AS r(id, at)"
         " WHERE t.id = r.id AND (t.seen_at IS NULL OR t.seen_at < coalesce(r.at, now()) AND t.seen_at < ("
         " SELECT max(c.created_at) FROM comments c JOIN authors w ON w.id = c.author_id"
         " WHERE c.thread_id = t.id AND w.kind = 'person'))",
@@ -52,7 +55,7 @@ def saw_answers(store: Store, decision_ids: Iterable[str], through: Mapping[str,
         decision_ids,
         through,
         "UPDATE decisions d SET seen_at = coalesce(r.at, now())"
-        " FROM unnest(%s::text[], %s::timestamptz[]) AS r(id, at)"
+        " FROM unnest(%(ids)s::text[], %(at)s::timestamptz[]) AS r(id, at)"
         " WHERE d.id = r.id AND (d.seen_at IS NULL OR d.seen_at < coalesce(r.at, now()) AND d.seen_at < ("
         " SELECT max(x.answered_at) FROM answers x WHERE x.decision_id = d.id))",
     )
@@ -120,13 +123,9 @@ def of(store: Store, artifact_id: str) -> dict[str, dict[str, str | None]]:
             " WHERE t.artifact_id = %(a)s AND w.kind = 'agent' AND ch.kind = 'thread_resolved'",
             {"a": artifact_id},
         ).fetchall()
-        replying = conn.execute(
-            "SELECT thread_id, since FROM presence WHERE artifact_id = %s AND activity = 'replying'"
-            " AND expires_at > now()",
-            (artifact_id,),
-        ).fetchall()
+        working = at_work(store, artifact_id)
     return {
-        str(t["id"]): _receipt(t, versions, agents, replying)
+        str(t["id"]): _receipt(t, versions, agents, working)
         for t in threads
         if t["person_at"] is not None and t["person_at"] == t["newest_at"]
     }
@@ -136,14 +135,14 @@ def _receipt(
     thread: Row,
     versions: Iterable[datetime],
     agents: Iterable[Row],
-    replying: Iterable[Row],
+    at_work: Iterable[Row],
 ) -> dict[str, str | None]:
     after = _time(thread["person_at"])
     done = _first(at for r in agents if r["thread_id"] == thread["id"] and (at := _time(r["at"])) > after)
     working = _first(
         [
             *(at for at in versions if at > after),
-            *(_time(r["since"]) for r in replying if r["thread_id"] == thread["id"]),
+            *(_time(r["since"]) for r in at_work if r["thread_id"] == thread["id"] and not r["quiet"]),
         ],
     )
     seen_at = thread["seen_at"]
@@ -176,4 +175,7 @@ def _mark(store: Store, ids: Iterable[str], through: Mapping[str, datetime] | No
         return
     times = through or {}
     with store.writing():
-        store.connection.execute(update, (found, [times.get(i) for i in found]))
+        store.connection.execute(
+            update,
+            {"by": store.scope.author.id, "ids": found, "at": [times.get(i) for i in found]},
+        )
