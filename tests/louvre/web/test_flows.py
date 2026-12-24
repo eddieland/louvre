@@ -2355,6 +2355,37 @@ def test_a_reader_compares_two_versions_of_a_map_and_finds_the_feature_that_move
     expect(moved).to_have_class(re.compile(r"\bis-active\b"))
 
 
+def test_a_question_that_comes_with_a_version_is_answered_beside_its_changes(context: BrowserContext) -> None:
+    secret = mint(context)
+    made = {"title": "Banner", "content_type": "text/html"}
+    first = call(context, secret, "artifact_publish", content="<h1>Banner</h1><p>Sale today.</p>", **made)
+    artifact = json.loads(first)["artifact_id"]
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    frame = page.frame_locator("iframe.exhibit")
+    expect(frame.get_by_text("Sale today.")).to_be_visible()
+
+    second = "<h1>Banner</h1><p>Sale today, until noon.</p>"
+    call(context, secret, "artifact_publish", content=second, artifact_id=artifact, **made)
+    page.wait_for_url(re.compile(r"changes=1$"))
+    noon = {"label": "Noon", "anchor": {"exact": "until noon"}}
+    asks = {"question": "Until when?", "options": [noon, {"label": "Midnight"}], "asked": ["ana"]}
+    call(context, secret, "decision_create", artifact_id=artifact, **asks)
+
+    card = page.locator(".decision")
+    expect(card).to_contain_text("Until when?")
+    expect(page.locator(".rail > .change")).to_have_count(1)
+    card.locator(".option", has_text="Noon").hover()
+    next(f for f in page.frames if "/content/" in f.url).wait_for_function(
+        "() => CSS.highlights.get('louvre-strong')?.size === 1",
+    )
+    card.get_by_role("radio", name="Noon").check()
+    card.get_by_role("button", name="Answer", exact=True).click()
+    expect(card.locator(".answers")).to_contain_text("Ana Ruiz chose Noon")
+    # Still beside what changed.
+    expect(page).to_have_url(re.compile(r"changes=1$"))
+
+
 def test_a_decisions_options_light_their_places_and_show_them_on_the_map(context: BrowserContext) -> None:
     secret = mint(context)
     made = json.loads(
