@@ -144,10 +144,6 @@ What still hurts, the worst first:
 - **A button on a page takes no comment, and nothing says so.** Clicking it runs the page's own script, as it should.
   Proposal: after a click on a control, the margin offers a comment that names it by its label, as it does for an image
   without a caption.
-- **The first five minutes.** The README's line leaves an instance running and the agent connected, and the terminal
-  says what to do next. The empty catalogue does not: it says to mint a token, which a personal instance's agents do not
-  need, and the first page an agent publishes shows only once the tab is looked at again. Proposal: say there what
-  `louvre up` says, and let the catalogue read itself again while it is empty.
 - **A download of Postgres that fails once** ends the install with advice about `--database-url`. A 404 from Maven
   Central did, and was gone on the next run. Proposal: try again, then say first to run the line again.
 - **Two versions seconds apart** (M23) are each compared with the one before, so the first one's marks go before they

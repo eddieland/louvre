@@ -1,11 +1,12 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 
 import { Notice } from '@/components/notice'
 import { OriginFilters } from '@/components/origins'
 import { FoundLines, Marked, SearchField } from '@/components/search'
-import { ApiError, boardsQuery, inboxQuery, listArtifacts, originsQuery, sessionQuery } from '@/lib/api'
+import { ApiError, boardsQuery, inboxQuery, isRefusal, listArtifacts, originsQuery, sessionQuery } from '@/lib/api'
 import type { Listed, ListedBoard } from '@/lib/api'
 import { ago, count, provenance } from '@/lib/format'
 
@@ -41,9 +42,21 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
         getNextPageParam: (last) => last.next_cursor,
         // The first page appears by itself, for whoever has just asked their agent for it.
         refetchInterval: ({ state }) =>
-            whole && state.data?.pages.every((page) => page.artifacts.length === 0) ? FIRST_POLL : false,
+            whole && !isRefusal(state.error) && state.data?.pages.every((page) => page.artifacts.length === 0)
+                ? FIRST_POLL
+                : false,
     })
     const artifacts = list.data?.pages.flatMap((page) => page.artifacts) ?? []
+    const nothing = whole && list.isSuccess && artifacts.length === 0
+    const client = useQueryClient()
+    useEffect(() => {
+        const refresh = () => {
+            // The boards and filters that came with the first page are not in what was read before it.
+            void client.invalidateQueries({ queryKey: ['boards'] })
+            void client.invalidateQueries({ queryKey: ['origins'] })
+        }
+        return nothing ? refresh : undefined
+    }, [nothing, client])
     const listedBoards = useQuery({ ...boardsQuery(namespace), enabled: whole }).data?.boards ?? []
     // A query turned off still answers with what it fetched before, as the whole list did before a search.
     const boards = whole ? listedBoards : []
@@ -92,7 +105,7 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
             </Notice>
         )
     }
-    if (whole && artifacts.length === 0 && boards.length === 0) {
+    if (nothing && boards.length === 0) {
         return empty
     }
     return (

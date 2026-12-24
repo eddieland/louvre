@@ -42,7 +42,10 @@ def test_the_empty_catalogue_says_what_to_do_and_shows_the_first_page_by_itself(
     expect(page.get_by_role("heading", name="Nothing published yet")).to_be_visible()
     expect(page.locator("main")).to_contain_text("ask it to publish a page to Louvre")
 
-    agent().publish(title="Findings", content_type="text/markdown", content="# Findings")
+    origin = {"repo": "acme/shop"}
+    agent().publish(title="Findings", content_type="text/markdown", content="# Findings", origin=origin)
 
     expect(page.get_by_role("link", name="Findings")).to_be_visible()
+    # With the filter by its origin, which there was none of before.
+    expect(page.get_by_role("link", name="acme/shop")).to_be_visible()
     page.close()
