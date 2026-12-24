@@ -5,7 +5,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { SANDBOX } from '@/components/frame'
 import { Header } from '@/components/header'
 import { bounds, fit, live, panBy, wheelFactor, ZOOM_STEP, zoomAt } from '@/lib/canvas'
-import type { Point, View } from '@/lib/canvas'
+import type { Box, Point, View } from '@/lib/canvas'
 import { count } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
 import type { Theme } from '@/lib/theme'
@@ -42,8 +42,9 @@ export interface CanvasFrame {
     src: string
     /** How many threads are open on it. */
     openThreads: number
-    /** Where opening it goes: an artifact's page, with the way back to its board, or a page of the server's own. */
-    opens: { artifactId: string; boardId: string } | { href: string }
+    /** Where opening it goes: an artifact's page, with the way back to its board, or a page of the server's own. An
+     *  artifact with a version new to the reader opens with its changes marked `since` the one they last saw. */
+    opens: { artifactId: string; boardId: string; since: number | null } | { href: string }
 }
 
 /** What a board's page shows. */
@@ -86,12 +87,12 @@ export function BoardCanvas({ title, namespace, hint, frames }: BoardCanvasProps
     const zooming = view !== null && settled?.scale !== view.scale
     const shown = new Set(settled && screen ? live(frames, settled, screen.width, screen.height).map((f) => f.id) : [])
 
-    const fitView = () => {
+    const fitView = (shape: Box = world) => {
         const viewport = viewportRef.current
         if (viewport) {
             fitted.current = true
             pending.current = null
-            setView(fit(world, viewport.clientWidth, viewport.clientHeight, PADDING))
+            setView(fit(shape, viewport.clientWidth, viewport.clientHeight, PADDING))
         }
     }
 
@@ -142,6 +143,15 @@ export function BoardCanvas({ title, namespace, hint, frames }: BoardCanvasProps
         return () => observer.disconnect()
     }, [])
 
+    // A frame added or moved changes the board's size: one still fitted is fitted again.
+    const { x, y, width, height } = world
+    const onReshape = useEffectEvent((shape: Box) => {
+        if (fitted.current) {
+            fitView(shape)
+        }
+    })
+    useEffect(() => onReshape({ x, y, width, height }), [x, y, width, height])
+
     // The wheel zooms about the cursor. It is listened to by hand, not as a prop, so it can keep the page still.
     const onWheel = useEffectEvent((event: WheelEvent) => {
         event.preventDefault()
@@ -168,7 +178,7 @@ export function BoardCanvas({ title, namespace, hint, frames }: BoardCanvasProps
             '+': () => zoomBy(ZOOM_STEP),
             '=': () => zoomBy(ZOOM_STEP),
             '-': () => zoomBy(1 / ZOOM_STEP),
-            '0': fitView,
+            '0': () => fitView(),
             ArrowLeft: () => change((was) => panBy(was, PAN_STEP, 0)),
             ArrowRight: () => change((was) => panBy(was, -PAN_STEP, 0)),
             ArrowUp: () => change((was) => panBy(was, 0, PAN_STEP)),
@@ -262,7 +272,7 @@ export function BoardCanvas({ title, namespace, hint, frames }: BoardCanvasProps
                     <button type="button" className="pill" aria-label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)}>
                         +
                     </button>
-                    <button type="button" className="pill" onClick={fitView} aria-label="Fit to screen">
+                    <button type="button" className="pill" onClick={() => fitView()} aria-label="Fit to screen">
                         Fit
                     </button>
                 </fieldset>
@@ -303,8 +313,14 @@ export function BoardCanvas({ title, namespace, hint, frames }: BoardCanvasProps
  */
 function FrameOnBoard({ frame, theme, running }: { frame: CanvasFrame; theme: Theme; running: boolean }) {
     const name = `${frame.title}, ${frame.label}`
-    const label = <span className="sr-only">Open {name}</span>
     const { opens } = frame
+    const since = 'since' in opens ? opens.since : null
+    const label = (
+        <span className="sr-only">
+            Open {name}
+            {since === null ? '' : ', new version'}
+        </span>
+    )
     return (
         <figure
             className="board-frame"
@@ -312,13 +328,16 @@ function FrameOnBoard({ frame, theme, running }: { frame: CanvasFrame; theme: Th
             style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
         >
             <figcaption className="board-label">
+                {since === null ? null : <span className="text-accent">New</span>}
                 <span className="text-ink">{frame.title}</span>
                 <span>{frame.label}</span>
                 {frame.openThreads > 0 ? <span className="text-accent">{String(frame.openThreads)} open</span> : null}
             </figcaption>
             {/* Inert: the board takes every pointer and key, so a frame is read by opening it. */}
             {running ? (
+                // Another version is another frame: a frame sent to another page adds a step to the way back.
                 <iframe
+                    key={frame.src}
                     src={frame.src}
                     title={name}
                     sandbox={SANDBOX}
@@ -335,7 +354,11 @@ function FrameOnBoard({ frame, theme, running }: { frame: CanvasFrame; theme: Th
                 <Link
                     to="/a/$artifactId"
                     params={{ artifactId: opens.artifactId }}
-                    search={{ board: opens.boardId, frame: frame.id }}
+                    search={{
+                        board: opens.boardId,
+                        frame: frame.id,
+                        ...(since === null ? {} : { changes: since }),
+                    }}
                     className="board-open"
                     draggable={false}
                 >

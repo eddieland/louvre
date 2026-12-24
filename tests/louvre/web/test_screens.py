@@ -450,10 +450,10 @@ def test_a_page_fits_the_screen(
         who = {"login": scene.login, "name": NAMES[scene.login]}
         signed = context.request.post(f"{app}/auth/dev", data=who, headers=WRITES)
         assert signed.status == 204
-    # An artifact's page keeps a request open to hear of changes, so its network is never idle, which is how a page is
-    # known to have loaded here. It gets the answer a page past the server's cap does, and falls back to its polls;
-    # tests/louvre/web/test_flows.py holds the watch itself.
-    context.route("**/api/artifacts/*/watch?*", _unwatched)
+    # An artifact's or a board's page keeps a request open to hear of changes, so its network is never idle, which is
+    # how a page is known to have loaded here. It gets the answer a page past the server's cap does, and falls back to
+    # its polls; tests/louvre/web/test_flows.py holds the watch itself.
+    context.route("**/api/*/*/watch?*", _unwatched)
     errors: list[str] = []
     page = context.new_page()
     page.on("pageerror", lambda error: errors.append(str(error)))

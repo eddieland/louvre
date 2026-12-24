@@ -154,9 +154,6 @@ is not among them: the README's line took 7 seconds for a new user of the machin
 
 What still hurts, the worst first:
 
-- **A board does not follow its pages while it is open.** It neither shows a frame's new version nor says one is there,
-  so a person comparing directions reloads it. Proposal: a board asks one watch for all its frames, as an artifact's
-  page does (U23), and a frame the person is not in moves to its new version.
 - **Two versions seconds apart** (M23) are each compared with the one before, so the first one's marks go before they
   are read. Proposal: compare with the version the reader last acted on, until they act again.
 - **Many versions on a phone** push Changes, Edit, and Comment off the toolbar's edge, which scrolls sideways and does

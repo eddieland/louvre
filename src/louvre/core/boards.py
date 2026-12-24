@@ -143,6 +143,8 @@ class Boards:
                 )
             else:
                 self._row(board_id, locked=True)
+                # Who has it open hears of it, whatever frames it had.
+                store.named.add(board_id)
                 self._conn.execute(
                     "UPDATE boards SET title = %s, frames = %s, updated_at = %s WHERE id = %s",
                     (title, listed, now, board_id),

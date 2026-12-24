@@ -23,6 +23,7 @@ async function watched(...answers: (Watched | Late | Error)[]) {
     const left = [...answers]
     let time = 0
     await watch({
+        what: 'artifact',
         since: 't0',
         signal: stop.signal,
         ask: (since) => {
@@ -97,7 +98,7 @@ function Wrapper({ children }: { children: ReactNode }) {
 
 /** An artifact's page, which had `token` from its first read. */
 function page(id: string, token: string | null) {
-    return renderHook((given: { id: string; token: string | null }) => useWatch(given.id, given.token), {
+    return renderHook((given: { id: string; token: string | null }) => useWatch('artifact', given.id, given.token), {
         wrapper: Wrapper,
         initialProps: { id, token },
     })
@@ -137,7 +138,15 @@ describe('watch', () => {
             return Promise.resolve(threads('t1'))
         })
         const pause = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve())
-        const done = watch({ since: 't0', signal: stop.signal, ask, onChange: () => reading, pause, now: () => 0 })
+        const done = watch({
+            what: 'artifact',
+            since: 't0',
+            signal: stop.signal,
+            ask,
+            onChange: () => reading,
+            pause,
+            now: () => 0,
+        })
 
         await vi.waitFor(() => expect(pause).toHaveBeenCalled())
         expect(ask).toHaveBeenCalledTimes(1)
@@ -184,6 +193,7 @@ describe('watch', () => {
         const onChange = vi.fn<(changed: readonly Part[]) => Promise<void>>(() => Promise.resolve())
 
         await watch({
+            what: 'artifact',
             since: 't0',
             signal: stop.signal,
             ask: () => {
@@ -224,6 +234,20 @@ describe('useWatch', () => {
         expect([...open]).toEqual(['/api/artifacts/a_2/watch?since=t5'])
         shown.unmount()
         expect(open.size).toBe(0)
+    })
+
+    it('watches a board as it does an artifact, and reads it again when it is refused', async () => {
+        const { open } = server()
+        renderHook(() => useWatch('board', 'b_1', 't0'), { wrapper: Wrapper })
+        expect([...open]).toEqual(['/api/boards/b_1/watch?since=t0'])
+
+        cleanup()
+        const read = vi.spyOn(client, 'invalidateQueries')
+        vi.stubGlobal('fetch', () =>
+            Promise.resolve(Response.json({ code: 'not_found', message: '' }, { status: 404 })),
+        )
+        renderHook(() => useWatch('board', 'b_1', 't0'), { wrapper: Wrapper })
+        await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ queryKey: ['board', 'b_1'] }))
     })
 
     it('holds none where the server lets no page wait, nor while the artifact is refused', async () => {

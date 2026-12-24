@@ -48,7 +48,7 @@ example (2026-10-23): a design study, three directions each at a phone's and a l
 size, is the kind of thing Louvre should serve. An agent composes a board from artifacts it published, each a frame at
 a size and place on one canvas, and the reader pans and zooms across it, by touch and by pointer, opens a frame to read
 it whole, and comments on a frame's passages as on any artifact's. A board's frames run sandboxed, each on its own
-(L7).
+(L7). An open board follows its frames' artifacts (U23), and says which have a version the reader has not seen.
 
 ### U6. Louvre's style, for agents that want it
 
@@ -262,7 +262,8 @@ Built (2026-12-23), at the operator's word, outside the milestones: a review is 
 every turn is felt. A person's comment, reply, or answer ends an agent's `feedback_wait` (U15) as soon as it is
 committed, not at the wait's next read. An agent's version, reply, presence, or decision reaches the open page as soon:
 while its tab is shown the page asks `GET /api/artifacts/{id}/watch`, which answers once one of them has changed since
-the token it names, held to what the reader may read at every look. A committed write wakes whoever waits for it in the
+the token it names, held to what the reader may read at every look. An open board asks once for all its frames, at
+`GET /api/boards/{id}/watch`, answered in the same way. A committed write wakes whoever waits for it in the
 same process (`louvre.core.wake`), after which they read as ever; the reads on a clock stay, for what came through
 another instance.
 Nothing is held while waiting (D013), and a server told to stop answers its waits and stops, rather than wait them out.

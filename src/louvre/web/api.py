@@ -6,7 +6,7 @@ needs the header `X-Louvre: 1`, which a form or a link from another site cannot 
 """
 
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Annotated, Final, Literal
 
 from canopy_artifacts.contract.limits import CONTEXT, MAX_BODY, MAX_EXACT
@@ -35,6 +35,7 @@ from louvre.core.db import Connection
 from louvre.core.decisions import MAX_OPTIONS, Decisions
 from louvre.core.edits import MAX_NOTE, Ops, Text
 from louvre.core.store import Store, iso
+from louvre.core.wake import Listener
 from louvre.web.caller import (
     SESSION_COOKIE,
     Conn,
@@ -274,19 +275,13 @@ async def watch(
     read, as the artifact's own route is; between them the page waits holding no thread and no connection.
     """
     found = database(request)
-    deadline = time.monotonic() + MOST_WATCH
-    async with found.wake.listening(artifact_id, request.receive) as listener:
-        with found.page_waiting() as held:
-            while True:
-                # Before the look, so a write that commits once it has read ends the wait after it.
-                listener.clear()
-                token = await run_in_threadpool(_token, request, found, artifact_id)
-                changed = watched.changed(since, token)
-                waits = held and not found.wake.closed
-                left = deadline - time.monotonic()
-                if changed or not waits or left <= 0 or listener.gone:
-                    return {"token": token, "changed": changed, "held": waits}
-                await listener.wait(left)
+
+    def look(_listener: Listener) -> tuple[str, Sequence[str]]:
+        with found.opened() as conn:
+            token = watched.token(reader(request, conn, viewer(request, conn, found), found), artifact_id)
+        return token, watched.changed(since, token)
+
+    return await _watching(request, found, artifact_id, look)
 
 
 @router.get("/artifacts/{artifact_id}/threads")
@@ -397,9 +392,33 @@ def board_list(
 
 @router.get("/boards/{board_id}")
 def board(store: Reader, found: Annotated[Database, Depends(database)], board_id: str) -> dict[str, object]:
-    """A board, the demo's or one an agent published, and each of its frames the request reaches, with its artifact."""
-    published = boards.Boards(store).find(board_id)
-    return boards.shown(store, _boards(found) if published is None else (published,), board_id)
+    """A board, the demo's or one an agent published, and each of its frames the request reaches, with its artifact.
+
+    With the token to `watch` it from, or None where no page may.
+    """
+    shown = _board(store, found, board_id)
+    return {**shown, "watch": watched.board_token(shown) if found.settings.watches else None}
+
+
+@router.get("/boards/{board_id}/watch")
+async def watch_board(
+    request: Request,
+    board_id: str,
+    since: Annotated[str, Query(max_length=watched.MAX_TOKEN)],
+) -> dict[str, object]:
+    """Whether a board has changed since a token, its frames' artifacts included: answered as an artifact's watch is."""
+    found = database(request)
+
+    def look(listener: Listener) -> tuple[str, Sequence[str]]:
+        with found.opened() as conn:
+            shown = _board(reader(request, conn, viewer(request, conn, found), found), found, board_id)
+        # From here on only of the board and its frames' artifacts: a look reads each of them, and writes are many.
+        artifacts = _dicts([f["artifact"] for f in _dicts(shown["frames"])])
+        listener.listens = frozenset({board_id, *(str(a["id"]) for a in artifacts)})
+        token = watched.board_token(shown)
+        return token, [] if token == since else [watched.BOARD]
+
+    return await _watching(request, found, None, look)
 
 
 @router.get("/directions/board")
@@ -543,14 +562,34 @@ def _threads(
     return {**found, "through": through}
 
 
-def _token(request: Request, found: Database, artifact_id: str) -> str:
-    """Look at an artifact as whoever asked may read it now, on a connection of the look's own.
+async def _watching(
+    request: Request,
+    found: Database,
+    artifact_id: str | None,
+    look: Callable[[Listener], tuple[str, Sequence[str]]],
+) -> dict[str, object]:
+    """Look again and again, as writes to an artifact commit, or to any for None, until something has changed.
 
-    Returns:
-        Its token.
+    Each `look` is made as whoever asked may read now, on a connection of its own, and gives the token and what has
+    changed. It may narrow what the listener hears of.
     """
-    with found.opened() as conn:
-        return watched.token(reader(request, conn, viewer(request, conn, found), found), artifact_id)
+    deadline = time.monotonic() + MOST_WATCH
+    async with found.wake.listening(artifact_id, request.receive) as listener:
+        with found.page_waiting() as held:
+            while True:
+                # Before the look, so a write that commits once it has read ends the wait after it.
+                listener.clear()
+                token, changed = await run_in_threadpool(look, listener)
+                waits = held and not found.wake.closed
+                left = deadline - time.monotonic()
+                if changed or not waits or left <= 0 or listener.gone:
+                    return {"token": token, "changed": changed, "held": waits}
+                await listener.wait(left)
+
+
+def _board(store: Store, found: Database, board_id: str) -> dict[str, object]:
+    published = boards.Boards(store).find(board_id)
+    return boards.shown(store, _boards(found) if published is None else (published,), board_id)
 
 
 def _boards(found: Database) -> tuple[boards.Board, ...]:

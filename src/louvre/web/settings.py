@@ -43,8 +43,8 @@ class Settings:
     secure_cookies: bool
     #: The TileJSON of the street tiles Louvre passes on to a map (louvre.core.maps.streets); empty for none.
     streets: str = streets.OPENFREEMAP
-    #: How many open pages may wait at once to hear that their artifact changed (louvre.web.api.watch); the rest, and
-    #: every one when it is 0, learn of it when they next poll.
+    #: How many open pages may wait at once to hear of a change to their artifact or board (louvre.web.api.watch); the
+    #: rest, and every one when it is 0, learn of it when they next poll.
     watches: int = MOST_WATCHES
     #: The one person a personal instance is for (louvre.personal), or None: every request to it at this machine's own
     #: address is theirs, with no sign-in.

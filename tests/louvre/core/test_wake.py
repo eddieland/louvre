@@ -76,6 +76,19 @@ def test_a_write_wakes_who_listens_to_its_artifact(listened: str | None, written
     assert asyncio.run(told()) is wakes
 
 
+def test_a_listener_hears_from_then_on_only_of_what_it_narrows_to() -> None:
+    wake = Wake()
+
+    async def told(written: str) -> bool:
+        async with wake.listening(None) as listener:
+            listener.listens = frozenset({"b_1", "a_1"})
+            with mock.patch.object(listener, "wake", autospec=True) as woken:
+                wake.notify({written})
+            return woken.called
+
+    assert [asyncio.run(told(i)) for i in ("b_1", "a_1", "a_2")] == [True, True, False]
+
+
 def test_nobody_is_told_once_they_stop_listening() -> None:
     wake = Wake()
 
