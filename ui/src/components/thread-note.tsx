@@ -34,7 +34,7 @@ export interface ThreadNoteProps {
     /** The pointer came onto it, or left it. */
     onHover: (on: boolean) => void
     /** The reply the reader is writing in it: kept by the page, as the note may move in the margin under them. */
-    reply?: string
+    reply?: string | undefined
     /** Hear the reply as it is typed. */
     onType?: (reply: string) => void
     /** Close it, or drop the draft. */
@@ -174,7 +174,7 @@ function DraftBody({ thread, onReply, onClose }: ThreadNoteProps) {
 }
 
 function Actions(props: ThreadNoteProps & { thread: Thread }) {
-    const { thread, account, writable, reply = '', onType, onReply, onResolve, onClose } = props
+    const { thread, account, writable, reply, onType, onReply, onResolve, onClose } = props
     if (!account) {
         return (
             <div className="actions">
@@ -185,8 +185,8 @@ function Actions(props: ThreadNoteProps & { thread: Thread }) {
     const resolved = thread.state === 'resolved'
     return (
         <>
-            {/* An agent may resolve it while the reader is writing, which is theirs to send still. */}
-            {writable && (!resolved || reply) ? (
+            {/* An agent may resolve it while the reader is writing, whose field is theirs still. */}
+            {writable && (!resolved || reply !== undefined) ? (
                 <Composer
                     placeholder="Reply"
                     submitLabel="Reply"

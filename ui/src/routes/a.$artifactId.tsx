@@ -224,8 +224,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [hover, setHover] = useState<string | null>(null)
     const [showResolved, setShowResolved] = useState(false)
     const [draft, setDraft] = useState<Draft | null>(null)
-    // The replies the reader is writing, by thread.
-    const [replies, setReplies] = useState<Readonly<Record<string, string>>>({})
+    // The replies the reader is writing, by thread, until they cancel: empty once one is sent or its words taken out.
+    const [replies, setReplies] = useState<Readonly<Record<string, string | undefined>>>({})
     const [places, setPlaces] = useState<Record<string, Place>>({})
     // How tall the version last laid out was: its room is kept until another has said how tall it is, so the page
     // never shrinks under the reader and loses where they were.
@@ -489,7 +489,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         setDraft(null)
         setActive(null)
         if (active) {
-            setReplies((all) => ({ ...all, [active]: '' }))
+            setReplies((all) => ({ ...all, [active]: undefined }))
         }
         if (active === null || active === beside?.id) {
             setBeside(null)
@@ -1281,7 +1281,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             src={`/content/${encodeURIComponent(artifact.id)}/${version}`}
                             title={artifact.title}
                             marks={marks}
-                            active={active === besideThread?.id ? null : markOf(active)}
+                            active={comparing !== null && active === besideThread?.id ? null : markOf(active)}
                             hover={markOf(hover)}
                             theme={theme}
                             frameRef={frameRef}

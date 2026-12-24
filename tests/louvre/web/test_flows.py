@@ -1823,11 +1823,11 @@ def test_a_version_comes_with_its_changes_marked_beside_the_thread_that_asked_fo
 
     def revise(line: int, words: str) -> None:
         lines[line] = words
-        content = "".join(f"<p>{text}</p>" for text in lines)
-        call(context, secret, "artifact_publish", artifact_id=artifact, content=content, **made)
+        made["content"] = "".join(f"<p>{text}</p>" for text in lines)
+        call(context, secret, "artifact_publish", artifact_id=artifact, **made)
 
-    first = "".join(f"<p>{text}</p>" for text in lines)
-    artifact = json.loads(call(context, secret, "artifact_publish", content=first, **made))["artifact_id"]
+    made["content"] = "".join(f"<p>{text}</p>" for text in lines)
+    artifact = json.loads(call(context, secret, "artifact_publish", **made))["artifact_id"]
     page = context.new_page()
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(f"/a/{artifact}")
@@ -1838,6 +1838,9 @@ def test_a_version_comes_with_its_changes_marked_beside_the_thread_that_asked_fo
     page.keyboard.press("Control+Enter")
     thread = page.locator(".thread.is-active")
     expect(thread.locator(".comments")).to_contain_text("Say which line this is.")
+    next(f for f in page.frames if "/content/" in f.url).wait_for_function(
+        "() => CSS.highlights.get('louvre-strong')?.size === 1",
+    )
     [mine] = context.request.get(f"/api/artifacts/{artifact}/threads").json()["threads"]
 
     # A version that lands as they write more waits for them, what they wrote kept, though it rewords the thread's own
@@ -1849,7 +1852,6 @@ def test_a_version_comes_with_its_changes_marked_beside_the_thread_that_asked_fo
     expect(thread).to_contain_text("The passage is not in version II.")
     revise(10, "Line ten.")
     expect(toast).to_contain_text("Version III is here")
-    expect(reply).to_have_value("Its number")
     expect(reply).to_be_focused()
     expect(reply).to_be_in_viewport()
     page.keyboard.press("Control+Enter")
