@@ -2,7 +2,7 @@
 
 Each agent gets the server with a token of its own, Louvre's skill, and, where it runs one as a session starts, an
 adapter that runs `louvre pending` (louvre.personal.pickup), so a new session is told on its own what people said that
-no agent has read. Nothing in an adapter is the agent's own logic: it runs the command, and the command calls
+waits for an agent. Nothing in an adapter is the agent's own logic: it runs the command, and the command calls
 `feedback_pending`. Where an agent runs nothing at a session's start, the skill and the server's instructions say to
 call `feedback_pending` first.
 
@@ -67,7 +67,7 @@ git. The `louvre-artifacts` skill says how to build and publish a page.
 #: every request after, so the prompt's cached prefix holds. `__COMMAND__` is the command's argv, as JSON.
 OPENCODE_PLUGIN: Final = """\
 // Louvre's plugin for OpenCode 2, written by `louvre up`, which writes it again on each run: edits here are lost.
-// At a session's first request it runs `louvre pending`, and puts what people said that no agent has read in the
+// At a session's first request it runs `louvre pending`, and puts what people said that waits for an agent in the
 // session's context. When nothing waits, or Louvre does not answer, it adds nothing.
 import { execFile } from "node:child_process";
 

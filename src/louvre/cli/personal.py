@@ -58,7 +58,7 @@ def up(  # noqa: PLR0917  (click passes a command's options by name)
     """Run a personal instance of Louvre on this machine, and connect your agents to it.
 
     Starts Louvre as a service of yours, with a Postgres of its own that needs no install, and gives OpenCode, Copilot,
-    and Claude Code its MCP server, its skills, and a check at each session's start for comments no agent has read.
+    and Claude Code its MCP server, its skills, and a check at each session's start for comments that wait.
     Run it again to upgrade, or to connect an agent installed since.
     """
     # Imported here: only these commands need the web app, the database, and the rest a personal instance runs.
@@ -179,11 +179,12 @@ def open_() -> None:
     help="Run as an agent's start-of-session hook: Louvre not answering is no failure, and copilot prints JSON.",
 )
 def pending(agent: str | None, pairs: tuple[str, ...], hook: str | None) -> None:
-    """Say what people said that no agent has read: comments and answers left while no agent was there.
+    """Say what people said that waits for an agent: comments and answers left while none was there, or left by one.
 
     Prints nothing when nothing waits, so an agent can run it as a session starts. It asks as one of your agents, so
-    what it finds is seen once it is read: the comments' receipts read Seen, and a second run does not print them
-    again, even when the first one's output was lost. LOUVRE_URL and LOUVRE_TOKEN name another instance.
+    what it finds is seen once it is read: the comments' receipts read Seen, and a second run says only that a session
+    has them, until they are left unanswered for a while, and then prints them again. LOUVRE_URL and LOUVRE_TOKEN name
+    another instance.
     """
     from louvre.personal import pickup  # noqa: PLC0415  (as in `up`)
 

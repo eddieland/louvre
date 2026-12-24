@@ -43,7 +43,7 @@ curl -LsSf https://raw.githubusercontent.com/eddieland/louvre/main/install.sh | 
 
 It installs `louvre` with uv, for you alone, starts it as a service at <http://127.0.0.1:8437>, and connects OpenCode,
 GitHub Copilot, and Claude Code, where installed, to its MCP server, with the [louvre-artifacts](skills/README.md)
-skill and a check at each session's start for comments no agent has read. Then restart your agent and ask it to
+skill and a check at each session's start for comments that wait. Then restart your agent and ask it to
 publish a page to Louvre.
 
 It installs [`eddieland-louvre`](https://pypi.org/project/eddieland-louvre/) from PyPI; by hand, that is

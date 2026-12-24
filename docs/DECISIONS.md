@@ -116,6 +116,8 @@ the log reads as what is true now; the old text is in git history. Numbers are n
   definitions as they are, imported from its released package (`canopy_artifacts.contract`), never copied, so both
   stores serve one contract, and answers each call from the store. Stateless, answered in JSON, with no stream: any
   instance answers any request, as on Vercel.
+- So two sessions of one agent cannot be told apart: they share a token, and MCP itself has had no session since its
+  version of 2026-07-28. Nothing may rest on which of them called (louvre.core.holds says how it does without).
 - Tests reach it through the SDK's own client, in process and over HTTP, as agents' runtimes do.
 - Rejected: hand-rolled JSON-RPC (every protocol version, and resources and prompts, by hand); the SDK's `MCPServer`
   (schemas from function signatures, not canopy's).

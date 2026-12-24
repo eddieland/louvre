@@ -15,7 +15,7 @@ REQUIREMENTS U14, U4. However many agents work on a page, reading it stays as qu
   reduced motion; today several do not.
 
 Accept: with five agents arriving, working, and leaving at a laptop's and a phone's size, the page moves 0 pixels at any
-scroll position. Two sessions of one agent are shown as two, once M21 tells them apart. A screen reader hears each
-arrival once. With reduced motion set, nothing Louvre draws scrolls smoothly or animates.
+scroll position. Two sessions of one agent are shown as one, as they cannot be told apart (D010). A screen reader hears
+each arrival once. With reduced motion set, nothing Louvre draws scrolls smoothly or animates.
 
 Status: proposed 2026-12-24; not started.

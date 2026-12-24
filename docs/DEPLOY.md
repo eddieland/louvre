@@ -28,7 +28,7 @@ hand is `uv tool install eddieland-louvre`, then `louvre up`. `louvre up` then:
    OpenCode 2's shape unless the file holds 1's; GitHub Copilot through `~/.copilot/mcp-config.json` for its CLI and
    VS Code's user `mcp.json`; and Claude Code through `claude mcp add`, for every project. Each gets the
    [louvre-artifacts](../skills/README.md) skill, and a check as a session starts that runs `louvre pending`, so the
-   agent is told what people said that no agent has read: a plugin in OpenCode 2's `plugins` directory, a
+   agent is told what people said that waits for one: a plugin in OpenCode 2's `plugins` directory, a
    `sessionStart` hook in `~/.copilot/hooks`, which Copilot's CLI and VS Code both read, with Louvre's instructions in
    `~/.copilot/instructions`, and a `SessionStart` hook in `~/.claude/settings.json`. A configuration with comments is
    left as it is, and you are shown what to add.
@@ -42,7 +42,7 @@ Restart the agent, and ask it to publish a page to Louvre.
 | `louvre open` | Opens it in the browser |
 | `louvre down` | Stops it, and keeps it from starting at login; the data stays |
 | `louvre pair` | Prints a link that pairs one browser, on a phone, say, at an address `--listen` named |
-| `louvre pending` | Says what people commented or answered that no agent has read; nothing when nothing waits |
+| `louvre pending` | Says what people commented or answered that waits for an agent, and what another session has now; nothing when nothing waits |
 
 `louvre up` takes `--port`, `--namespace` (where your agents publish; your login unless given), `--demo` (the demo's
 artifacts, to have something to look at), `--no-agents`, `--listen` (below), and `--database-url`, for a Postgres of
@@ -187,7 +187,7 @@ asks for a page of a kind in it (`/mcp__louvre__style` in Claude Code).
 Give the agent the [louvre-artifacts](../skills/README.md) skill too: it says when to publish a page, in what form,
 and how to build one in the house style. Where the agent runs a command as a session starts, have it run
 `louvre pending --hook plain` with `LOUVRE_URL` and `LOUVRE_TOKEN` set to the deployment and its token: it prints what
-people said that no agent has read, and nothing when nothing waits.
+people said that waits for an agent, and nothing when nothing waits.
 
 ## Locally, for development
 

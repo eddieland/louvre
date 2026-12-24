@@ -1,6 +1,7 @@
 """`louvre pending`'s half: which instance and token it asks with, the call over MCP, and the lines it says."""
 
 import dataclasses
+import re
 from typing import Final
 
 import pytest
@@ -72,7 +73,7 @@ def test_what_waits_is_a_line_each_and_where_to_read_it_whole() -> None:
     }
 
     assert pickup.said(found).splitlines() == [
-        "Louvre: people left 1 comment and 1 answer that no agent has read.",
+        "Louvre: people left 1 comment and 1 answer that wait for an agent.",
         '- "Checkout" (a_1, thread t_1): Ana Lima on "Batch the tax quote.": Measured? Against what?',
         '- "Checkout" (a_1, decision d_1): Ana Lima answered "Ship it?": Wait. After the audit.',
         (
@@ -90,6 +91,28 @@ def test_edits_waiting_say_which_tool_reads_them() -> None:
     }
 
     assert "- some are edits to the page itself, to make in its source: edits_read on a_1." in pickup.said(found)
+
+
+def test_one_an_agent_left_says_who_and_what_came_since_and_one_held_when_to_ask() -> None:
+    left = {
+        "thread_id": "t_1",
+        "artifact_id": "a_1",
+        "artifact_title": "Checkout",
+        "comments": [{"name": "Ana Lima", "body": "Measured?"}],
+        "read_by": [{"name": "canopy worker", "at": "2026-12-24T14:31:00.000Z"}],
+        "versions": [2, 3],
+    }
+
+    lines = pickup.said({"threads": [left], "held": [{"thread_id": "t_2", "seconds": 1}]}).splitlines()
+
+    assert lines[1] == (
+        '- "Checkout" (a_1, thread t_1): Ana Lima: Measured? (canopy worker read this at 2026-12-24T14:31:00.000Z and '
+        "did not answer; version 3 came since and may answer it)"
+    )
+    assert lines[2] == (
+        "- 1 comment is with a session that was given it before. Unless that was you, leave it, and call "
+        "feedback_pending again in 1 second for what is still unanswered."
+    )
 
 
 def test_a_long_comment_is_cut_to_a_line() -> None:
@@ -137,6 +160,11 @@ def test_two_comments_left_while_no_agent_ran_are_found_and_seen(database_url: s
         again = pickup.ask(Reach(url, secret), {})
 
     assert [t["thread_id"] for t in found["threads"]] == threads[::-1]  # type: ignore[union-attr]
-    assert pickup.said(found).startswith("Louvre: people left 2 comments and 1 answer that no agent has read.")
+    assert pickup.said(found).startswith("Louvre: people left 2 comments and 1 answer that wait for an agent.")
     assert all(receipts.of(ana, a)[t]["seen_at"] for a, t in zip(artifacts, threads, strict=True))
-    assert pickup.said(again) == ""
+    # The next session is told that this one has them, and when to ask again.
+    assert re.fullmatch(
+        r"Louvre: 2 comments are with a session that was given them before\. Unless that was you, leave them, and call"
+        r" feedback_pending again in 1[12]\d seconds for what is still unanswered\.",
+        pickup.said(again),
+    )

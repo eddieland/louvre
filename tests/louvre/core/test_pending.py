@@ -1,4 +1,4 @@
-"""Pending feedback: a new session finds what people said that no agent has read, and reading it is seeing it."""
+"""Pending feedback: a new session finds what people said that waits, and is given it alone."""
 
 from collections.abc import Mapping
 from typing import Any, Final
@@ -70,7 +70,7 @@ def test_comments_left_while_no_agent_ran_are_found_newest_first_and_then_seen(c
     assert listed(pending(sam), "threads") == []
 
 
-def test_only_a_persons_words_since_an_agent_read_or_wrote_wait(conn: Connection, sam: Store) -> None:
+def test_only_a_persons_words_since_an_agent_wrote_wait(conn: Connection, sam: Store) -> None:
     artifact = publish(sam)
     thread = str(ana(conn).comment(artifact, PASSAGE, "Measured?")["thread_id"])
     sam.reply(thread, "Yes: 40 ms.")
@@ -101,7 +101,8 @@ def test_what_was_read_is_seen_up_to_its_newest_and_what_came_after_still_waits(
 
     found = pending(sam)
     [waiting] = listed(found, "threads")
-    assert [c["body"] for c in waiting["comments"]] == ["Against what?"]
+    # With the one read, as no agent answered it.
+    assert [c["body"] for c in waiting["comments"]] == ["Measured?", "Against what?"]
     [answered] = listed(found, "decisions")
     assert [a["note"] for a in answered["answers"]] == ["After the audit."]
 
@@ -161,6 +162,6 @@ def test_past_the_most_it_says_how_many_more_wait(conn: Connection, sam: Store) 
     found = pending(sam)
 
     assert len(listed(found, "threads")) == MOST
-    assert found["more"] == {"threads": 2, "decisions": 0}
+    assert found["more"] == {"threads": 2, "decisions": 0, "held": 0}
     # The two left out were not read, so they wait still.
     assert len(listed(pending(sam), "threads")) == 2

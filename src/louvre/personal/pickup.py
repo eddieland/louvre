@@ -1,4 +1,4 @@
-"""What `louvre pending` says: what people said that no agent has read, asked of an instance as one of its agents.
+"""What `louvre pending` says: what people said that waits for an agent, asked of an instance as one of its agents.
 
 It is `feedback_pending` (louvre.core.pending), called over MCP with an agent's token, and said in a few lines short
 enough for an agent's start-of-session hook to put in its context, and nothing at all when nothing waits. The call is
@@ -101,7 +101,7 @@ def said(found: Mapping[str, object]) -> str:
 
     Returns:
         A line saying how much waits, a line for each thread and decision, and a line on reading them whole and
-        waiting after; empty when nothing waits.
+        waiting after; and where a session has some already, a line saying when to ask again. Empty when nothing waits.
     """
     threads = _dicts(found.get("threads"))
     decisions = _dicts(found.get("decisions"))
@@ -109,16 +109,18 @@ def said(found: Mapping[str, object]) -> str:
     left = more if isinstance(more, dict) else {}
     comments = sum(len(_dicts(t.get("comments"))) for t in threads)
     answers = sum(len(_dicts(d.get("answers"))) for d in decisions)
+    held = _dicts(found.get("held"))
     if not comments and not answers:
-        return ""
+        return f"Louvre: {_held(held, left)}" if held else ""
     counts = " and ".join(n for n in (_count(comments, "comment"), _count(answers, "answer")) if not n.startswith("0 "))
-    lines = [f"Louvre: people left {counts} that no agent has read."]
+    lines = [f"Louvre: people left {counts} that {'waits' if comments + answers == 1 else 'wait'} for an agent."]
     for thread in threads:
         on = f'"{thread.get("artifact_title")}" ({thread.get("artifact_id")}, thread {thread.get("thread_id")})'
         passage = thread.get("passage")
         where = f' on "{_quoted(str(passage))}"' if passage else ""
         lines.extend(
-            f"- {on}: {c.get('name')}{where}: {_quoted(str(c.get('body')))}" for c in _dicts(thread.get("comments"))
+            f"- {on}: {c.get('name')}{where}: {_quoted(str(c.get('body')))}{_left(thread)}"
+            for c in _dicts(thread.get("comments"))
         )
     for decision in decisions:
         title, artifact, decided = (decision.get(k) for k in ("artifact_title", "artifact_id", "decision_id"))
@@ -129,9 +131,11 @@ def said(found: Mapping[str, object]) -> str:
             lines.append(
                 f'- {on}: {answer.get("name")} answered "{_quoted(str(decision.get("question")))}": {choices}{note}',
             )
-    unlisted = sum(int(str(n)) for n in left.values())
+    unlisted = sum(int(str(left.get(k, 0))) for k in ("threads", "decisions"))
     if unlisted:
         lines.append(f"- and {unlisted} more: call feedback_pending again for them.")
+    if held:
+        lines.append(f"- {_held(held, left)}")
     edited = [str(e.get("artifact_id")) for e in _dicts(found.get("edits"))]
     if edited:
         lines.append(f"- some are edits to the page itself, to make in its source: edits_read on {_listed(edited)}.")
@@ -140,6 +144,35 @@ def said(found: Mapping[str, object]) -> str:
         f"feedback_wait with since={found.get('since')} and decisions_since={found.get('decisions_since')}.",
     )
     return "\n".join(lines)
+
+
+def _left(thread: Mapping[str, object]) -> str:
+    """Say who read a thread before and left it, and what was published since, which may answer it.
+
+    Returns:
+        It, to end the thread's line with; empty for one nobody read.
+    """
+    readers = _dicts(thread.get("read_by"))
+    if not readers:
+        return ""
+    versions = [str(n) for n in _list(thread.get("versions"))]
+    since = f"; version {versions[-1]} came since and may answer it" if versions else ""
+    return f" ({readers[0].get('name')} read this at {readers[0].get('at')} and did not answer{since})"
+
+
+def _held(held: Sequence[Mapping[str, object]], more: Mapping[str, object]) -> str:
+    """Say how many comments a session was given before and has still, and when to ask for them.
+
+    Returns:
+        A sentence or two.
+    """
+    seconds = max(int(str(h.get("seconds"))) for h in held)
+    count = len(held) + int(str(more.get("held", 0)))
+    what, them = ("1 comment is", "it") if count == 1 else (f"{count} comments are", "them")
+    return (
+        f"{what} with a session that was given {them} before. Unless that was you, leave {them}, and call"
+        f" feedback_pending again in {_count(seconds, 'second')} for what is still unanswered."
+    )
 
 
 def _result(answer: object) -> dict[str, object]:

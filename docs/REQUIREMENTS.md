@@ -167,11 +167,23 @@ instance (D010). It is the agent's call to Louvre, so C1 holds. Each read opens 
 and between them the wait holds neither a connection nor a thread, so many agents may wait at once; one whose client has
 gone stops, and reads nothing in its name.
 
-Most comments come after the agent's session is gone, so a new one holds no cursor (M15). `feedback_pending`, a tool
-of Louvre's, lists what waits from what Louvre already keeps: each thread whose newest word is a person's that no agent
-has read (U18), and each open decision with answers no agent has read, the newest first, on the artifacts of an origin
-or the whole namespace, with the feeds' cursors to pass to `feedback_wait` after. `louvre pending` says the same in a
-few lines, and nothing when nothing waits, for whatever an agent runs as a session starts. Reading them is seeing them.
+Most comments come after the agent's session is gone, so a new one holds no cursor (M15). `feedback_pending`, a tool of
+Louvre's, lists what waits from what Louvre already keeps: each thread whose newest word is a person's that no agent has
+read (U18), or that was read and left, and each open decision with answers no agent has read, the newest first, on the
+artifacts of an origin or the whole namespace, with the feeds' cursors to pass to `feedback_wait` after. `louvre
+pending` says the same in a few lines, and nothing when nothing waits, for whatever an agent runs as a session starts.
+Reading them is seeing them.
+
+A comment never waits on an agent that is no longer there (M21, 2026-12-24). An agent given a thread, by whichever call
+reads it, holds it for two minutes. Until then `feedback_pending` gives it to no other, unless a person writes more in
+it, and says who holds it and until when; after, while it is open and unanswered, it gives it to the next session that
+asks, alone, with who read it before and what was published since. Two sessions of one agent cannot be told apart
+(D010), so what only reads or waits, which the next session does too, keeps nothing. What an agent does keeps it: saying
+with `presence_set` that it revises or replies, for as long as it names, and publishing or commenting on the artifact,
+for two minutes more; never past fifteen minutes from when it was given. Saying it is done lets go. An agent silent for
+longer may be alive, and then two have the comment, which is better than none. A thread read before holds were kept is
+given to nobody until a person writes in it again, so an upgrade brings no flood. `feedback_wait` and the feeds still
+give every reader everything (L3).
 
 ### U16. The open page follows the agent's new versions
 
@@ -200,7 +212,8 @@ person's, it shows three steps, each lit when an agent reached it: **Seen**, onc
 `comment_feed`, or `feedback_wait` read it; **Working**, once a version was published after it, or an agent is replying
 in the thread (U14); **Done**, once an agent resolved the thread. An agent's reply ends the receipt, as the reply says
 the rest. Every step is what Louvre observes, and nothing is asked of the agent. Only when an agent last read the
-thread is kept; the rest is read from the thread, the versions, and presence, and a receipt is in no feed (D011).
+thread, and which agents were given it, until when (U15), are kept; the rest is read from the thread, the versions, and
+presence, and a receipt is in no feed (D011).
 
 ### U19. An artifact's own controls answer from the page
 
