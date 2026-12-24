@@ -23,4 +23,4 @@ to do within half a second of the agent saying it, its passage is marked, and th
 agent killed there is no longer shown as working (M21). The cost on the server is measured and written in the pull
 request.
 
-Status: in progress: Louvre knows which comments an agent is at work on; the page does not show it at the comment yet.
+Status: built 2026-12-24, for the operator to accept.

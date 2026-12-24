@@ -1,10 +1,13 @@
 import type { Present } from '@/lib/api'
-import { clock } from '@/lib/format'
+import { clock, count } from '@/lib/format'
 
 /** The most agents the presence line names; the rest it counts. */
 export const MOST_NAMED = 3
 
-/** What each activity is said as, after the agent's name; replying names its thread where it can. */
+/** The most threads an agent is shown at: at more, it would mark the whole page. */
+const MOST_MARKED = 3
+
+/** What each activity is said as, after the agent's name; one at work on a thread names it where it can. */
 const DOING: Record<Present['activity'], string> = {
     here: 'is here',
     reading: 'is reading',
@@ -14,20 +17,25 @@ const DOING: Record<Present['activity'], string> = {
 }
 
 /**
- * Say what an agent present on an artifact is doing, after its name: `is revising this page`, or once it has gone
- * quiet, `was revising this page, last seen here at 14:32`.
+ * Say what an agent present on an artifact is doing, after its name: `is revising this page for thread 2`, or once it
+ * has gone quiet, `was revising this page, last seen here at 14:32`.
  */
 export function doing(present: Present, numberOf: (threadId: string) => number | null): string {
-    const n = present.activity === 'replying' && present.thread_id !== null ? numberOf(present.thread_id) : null
-    const said = n === null ? DOING[present.activity] : `is replying in thread ${String(n)}`
+    const numbers = present.threads.map(numberOf).filter((n) => n !== null)
+    const which = numbers.length === 1 ? `thread ${String(numbers[0])}` : count(numbers.length, 'thread')
+    const said =
+        numbers.length === 0
+            ? DOING[present.activity]
+            : `${DOING[present.activity]} ${present.activity === 'replying' ? 'in' : 'for'} ${which}`
     return present.quiet ? `${said.replace(/^is /u, 'was ')}, last seen here at ${clock(present.seen_at)}` : said
 }
 
-/** The names of the agents replying in a thread, as its note in the margin says they are: none that has gone quiet. */
-export function replyingIn(present: readonly Present[], threadId: string): string[] {
-    return present
-        .filter((p) => p.activity === 'replying' && p.thread_id === threadId && !p.quiet)
-        .map((p) => p.author.display_name)
+/**
+ * The agents to show at a thread, as at work on it: one at work on many, at those a person wrote in last alone. The
+ * line under the toolbar counts them all.
+ */
+export function workingOn(present: readonly Present[], threadId: string): Present[] {
+    return present.filter((p) => p.threads.slice(-MOST_MARKED).includes(threadId))
 }
 
 /** Split the agents present into those the line names, any gone quiet last, and how many more it counts. */

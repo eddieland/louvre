@@ -82,8 +82,8 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M19. Louvre's tools, settled with canopy](M19-contract-settled.md): proposed; not started.
 - [M20. Reaching people away from Louvre](M20-reach.md): proposed; not started. After M6.
 - [M21. No comment stranded](M21-no-comment-stranded.md): built 2026-12-24, for the operator to accept.
-- [M22. An agent's work shows at your comment](M22-work-at-the-comment.md): in progress: Louvre knows which comments an
-  agent is at work on; the page does not show it at the comment yet.
+- [M22. An agent's work shows at your comment](M22-work-at-the-comment.md): built 2026-12-24, for the operator to
+  accept.
 - [M23. What changed since you were here](M23-since-you-were-here.md): proposed 2026-12-24; not started.
 - [M24. Several agents, one calm line](M24-several-agents-calm.md): proposed 2026-12-24; not started.
 
@@ -91,17 +91,17 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 
 What an excellent page is, as five moments one can see and measure. Measured 2026-12-24 on `main` as of #143, in
 Chromium at 1440 by 900 and 390 by 844, with a scripted agent, and a real one over MCP where a row says so. The rows
-that name M21 were measured again once it was built, the same day.
+that name M21 or M22 were measured again once each was built, the same day.
 
 | Moment | Measure | Laptop today | Phone today | Wanted |
 |---|---|---|---|---|
 | An agent arrives: who it is, what it is about to do | From its word to the page | 0.07 to 0.23 s | 0.07 to 0.12 s | under 0.5 s |
 | | The page moves as five arrive, read from the top | 91 px | 150 px | 0 px (M24) |
-| Where it works | Shown on the page | no | no | on your comment's passage (M22) |
+| Where it works | Shown on the page | on your comment's passage | the same | on your comment's passage (M22) |
 | Your comment is picked up, and answered | Seen, with a real agent | 0.3 s | 0.4 s | under 0.5 s |
-| | Said there what it will do, while it revises | never | never | 0.5 s after it says so (M22) |
+| | Said there what it will do, while it revises | 0.1 s after it says so | 0.1 s | 0.5 s after it says so (M22) |
 | | From the comment to the version, a real agent | 23 s | 24 s | the agent's own time |
-| | Of that, the agent at work and only Seen shown | 19 s | 20 s | under 0.5 s (M22) |
+| | Of that, the agent at work and only Seen shown | 1.5 s, until the agent says so | 1.3 s | under 0.5 s (M22) |
 | | Read by an agent that then died, a real one | the next one's after 2 minutes | the same | given to the next one (M21) |
 | The page changes before your eyes | From the version to its changes marked | 0.16 to 0.23 s | 0.15 to 0.21 s | under 0.5 s |
 | | The reader's place moves | 0 px | 0 px | 0 px |

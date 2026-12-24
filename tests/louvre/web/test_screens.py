@@ -244,7 +244,7 @@ def _agents_at_work(page: Page) -> None:
     # The plan is short: its frame is drawn once the bridge has marked its passage.
     page.frame_locator("iframe.exhibit").locator("[data-louvre] span").first.wait_for()
     page.wait_for_selector(".presence .presence-agent >> nth=1", state="visible")
-    page.wait_for_selector(".thread .replying", state="attached")
+    page.wait_for_selector(".thread .working", state="attached")
 
 
 def _minted(lee: APIRequestContext, origin: str, name: str) -> str:

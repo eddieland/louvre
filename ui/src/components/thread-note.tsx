@@ -1,10 +1,12 @@
 import { useState } from 'react'
 
 import { Composer } from '@/components/composer'
+import { PresenceDot } from '@/components/presence'
 import { SignInLink } from '@/components/sign-in'
 import type { MapPlace } from '@/bridge/protocol'
-import type { Account, Comment, Thread } from '@/lib/api'
+import type { Account, Comment, Present, Thread } from '@/lib/api'
 import { ago, roman } from '@/lib/format'
+import { doing } from '@/lib/presence'
 import { leftSaid, steps } from '@/lib/receipts'
 
 /** A thread as the margin shows it, and what the reader can do with it. */
@@ -19,8 +21,10 @@ export interface ThreadNoteProps {
     hovered: boolean
     /** Whether it has news for the reader on this visit. */
     fresh?: boolean
-    /** The names of the agents replying in it now. */
-    replying?: readonly string[]
+    /** The agents at work on it, any that has gone quiet among them. */
+    working?: readonly Present[]
+    /** Whether it is in the sheet of a narrow screen, which grows upward, and not the margin, which grows down. */
+    sheet: boolean
     /** Whether its passage is gone from the version shown. */
     gone: boolean
     /** The version shown. */
@@ -101,10 +105,29 @@ export function ThreadNote(props: ThreadNoteProps) {
 }
 
 function Body(props: ThreadNoteProps) {
-    const { thread, active, gone, version, account, writable, fresh, replying = [] } = props
+    const { thread, active, gone, version, account, writable, fresh, working = [], reply, sheet } = props
+    // Agents who come to work on it as the reader writes a reply are shown past the reply and stay there: above it they
+    // would push the field from under the reader's hands. In the sheet they would not.
+    const atWork = working.length > 0
+    const [was, setWas] = useState(atWork)
+    const [below, setBelow] = useState(false)
+    if (was !== atWork) {
+        setWas(atWork)
+        setBelow(atWork && !sheet && active && Boolean(reply))
+    }
     if (thread.state === 'draft') {
         return <DraftBody {...props} />
     }
+    // Work under way comes first, whichever of the two the page read last; but what comes of a comment that was left
+    // says more than that its agent has gone quiet.
+    const left = working.some((p) => !p.quiet) ? null : thread.receipt?.left
+    const lines = (left ? [] : working).map((agent) => (
+        <span key={agent.author.id} className="working">
+            <PresenceDot quiet={agent.quiet} />
+            <span className="who">{agent.author.display_name}</span> {doing(agent, () => null)}
+            {agent.note && !agent.quiet ? <span className="presence-note">: {agent.note}</span> : null}
+        </span>
+    ))
     return (
         <>
             {fresh ? <span className="thread-new">New</span> : null}
@@ -128,8 +151,8 @@ function Body(props: ThreadNoteProps) {
                     />
                 ))}
             </span>
-            {thread.receipt?.left && replying.length === 0 ? (
-                <span className="left-note">{leftSaid(thread.receipt.left)}</span>
+            {left ? (
+                <span className="left-note">{leftSaid(left)}</span>
             ) : thread.receipt && thread.state === 'open' ? (
                 <span
                     className="receipt"
@@ -144,13 +167,10 @@ function Body(props: ThreadNoteProps) {
                     ))}
                 </span>
             ) : null}
-            {replying.length > 0 ? (
-                <span className="replying">
-                    {replying.join(' and ')} {replying.length === 1 ? 'is' : 'are'} replying…
-                </span>
-            ) : null}
+            {below ? null : lines}
             {thread.state === 'resolved' ? <span className="resolved-note">Resolved</span> : null}
             {active ? <Actions {...props} thread={thread} writable={writable} /> : null}
+            {below ? lines : null}
         </>
     )
 }

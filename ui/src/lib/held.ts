@@ -2,7 +2,7 @@
 // from the receipt of the thread that carries them, and from who is at work on the artifact now.
 
 import type { Present, Receipt, Thread } from '@/lib/api'
-import { replyingIn } from '@/lib/presence'
+import { workingOn } from '@/lib/presence'
 import { leftSaid, steps } from '@/lib/receipts'
 import type { Step } from '@/lib/receipts'
 
@@ -22,9 +22,9 @@ export function heldBy(thread: Thread | undefined, present: readonly Present[], 
     const done = receipt.done_at !== null
     const waiting = present.filter((p) => p.activity === 'waiting').map((p) => p.author.display_name)
     const answered = answering(thread)?.author.display_name
-    const has = answered ?? atWork(present) ?? 'An agent'
-    const replying = thread !== undefined && replyingIn(present, thread.id).length > 0
-    const left = done || replying || answered !== undefined ? null : receipt.left
+    const working = thread ? workingOn(present, thread.id).filter((p) => !p.quiet) : []
+    const has = answered ?? lately(working) ?? lately(present) ?? 'An agent'
+    const left = done || working.length > 0 || answered !== undefined ? null : receipt.left
     const said = answered !== undefined && !done ? `${answered} answered.` : sentence(receipt, has, waiting)
     if (left) {
         return { steps: [], said: leftSaid(left, 'them', now), done }
@@ -61,8 +61,8 @@ function answering(thread: Thread | undefined) {
     return last?.author.kind === 'agent' ? last : undefined
 }
 
-/** The agent at work now that has most lately called, which is the one that read what waited; none that went quiet. */
-function atWork(present: readonly Present[]): string | undefined {
+/** The agent that has most lately called, which is the one that read what waited; none that went quiet. */
+function lately(present: readonly Present[]): string | undefined {
     return present.filter((p) => !p.quiet).toSorted((a, b) => b.seen_at.localeCompare(a.seen_at))[0]?.author
         .display_name
 }

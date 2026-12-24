@@ -2745,3 +2745,78 @@ def test_on_a_phone_a_reader_comments_where_they_stand(browser: Browser, live_ap
         rendered(page, frame, ["reach-area"], 1)
     finally:
         context.close()
+
+
+def test_an_agents_work_shows_at_the_comment_it_read_and_goes_as_its_version_lands(context: BrowserContext) -> None:
+    artifact = publish(context)
+    worker = mint(context)
+    page = context.new_page()
+    asked = context.request.post(
+        f"/api/artifacts/{artifact}/threads",
+        data={"anchor": {"exact": "Then measure again."}, "body": "Measure what, exactly?"},
+        headers=WRITES,
+    ).json()["thread_id"]
+    page.goto(f"/a/{artifact}?t={asked}")
+    shown(page)
+    note = page.locator(f'.thread[data-id="{asked}"]')
+    frame = next(f for f in page.frames if "/content/" in f.url)
+    words = page.frame_locator("iframe.exhibit").get_by_text("Then measure again.")
+    before = words.bounding_box()
+
+    # It says it is revising before it has read the comment: nothing says it is at work on it.
+    call(context, worker, "presence_set", artifact_id=artifact, activity="revising", note="Checking the links")
+    expect(page.locator(".presence")).to_contain_text("is revising this page: Checking the links")
+    expect(note.locator(".working")).to_have_count(0)
+
+    call(context, worker, "thread_list", artifact_id=artifact)
+    call(context, worker, "presence_set", artifact_id=artifact, activity="revising", note="Naming the metric")
+    expect(note.locator(".working")).to_have_text("canopy worker is revising this page: Naming the metric")
+    expect(note.locator(".receipt")).to_have_attribute("aria-label", re.compile(r"Seen.*; Working"))
+    expect(page.locator(".presence")).to_contain_text("is revising this page for thread 2: Naming the metric")
+    frame.wait_for_function("() => CSS.highlights.get('louvre-working')?.size === 1")
+    # Only the line under the toolbar is announced, and the mark neither moves the words nor animates.
+    expect(page.locator("output .working, [aria-live] .working")).to_have_count(0)
+    after = words.bounding_box()
+    assert before is not None
+    assert after is not None
+    assert (after["x"], after["width"]) == (before["x"], before["width"])
+    assert frame.evaluate("document.getAnimations().length") == 0
+    assert note.locator(".working .presence-dot").evaluate("(e) => getComputedStyle(e).animationName") == "none"
+
+    call(
+        context,
+        worker,
+        "artifact_publish",
+        artifact_id=artifact,
+        title="Cache report",
+        content_type="text/html",
+        content=PAGE.replace("We should shard it.", "We should shard it by key."),
+    )
+    expect(note.locator(".working")).to_have_count(0)
+    expect(page.locator(".toast")).to_contain_text("Version II is here")
+
+
+def test_an_agent_that_comes_as_the_reader_writes_a_reply_leaves_their_field_where_it_is(
+    context: BrowserContext,
+) -> None:
+    artifact = publish(context)
+    worker = mint(context)
+    page = context.new_page()
+    asked = context.request.post(
+        f"/api/artifacts/{artifact}/threads",
+        data={"anchor": {"exact": "Then measure again."}, "body": "Measure what, exactly?"},
+        headers=WRITES,
+    ).json()["thread_id"]
+    page.goto(f"/a/{artifact}?t={asked}")
+    shown(page)
+    note = page.locator(f'.thread[data-id="{asked}"]')
+    field = note.get_by_placeholder("Reply")
+    field.fill("And how often?")
+    top = "(e) => e.getBoundingClientRect().top - e.closest('.thread').getBoundingClientRect().top"
+    before = field.evaluate(top)
+
+    call(context, worker, "thread_list", artifact_id=artifact)
+    call(context, worker, "presence_set", artifact_id=artifact, activity="revising", note="Naming the metric")
+
+    expect(note.locator(".working")).to_be_visible()
+    assert field.evaluate(top) == before
