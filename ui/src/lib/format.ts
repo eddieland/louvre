@@ -28,6 +28,14 @@ export function clock(iso: string): string {
     return CLOCK.format(new Date(iso))
 }
 
+const DAY = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long' })
+
+/** Say when an ISO 8601 time was, to be read later too: "at 14:32", or "on December 23 at 14:32" on another day. */
+export function moment(iso: string, now: number = Date.now()): string {
+    const [then, today] = [new Date(iso), new Date(now)]
+    return then.toDateString() === today.toDateString() ? `at ${clock(iso)}` : `on ${DAY.format(then)} at ${clock(iso)}`
+}
+
 const NUMERALS: [number, string][] = [
     [1000, 'M'],
     [900, 'CM'],

@@ -214,6 +214,9 @@ in the thread (U14); **Done**, once an agent resolved the thread. An agent's rep
 the rest. Every step is what Louvre observes, and nothing is asked of the agent. Only when an agent last read the
 thread, and which agents were given it, until when (U15), are kept; the rest is read from the thread, the versions, and
 presence, and a receipt is in no feed (D011).
+Once every agent that read the comment has had its time and left it unanswered (U15), no step would move: the thread
+says instead who read it last, and when, the version since that may answer it, and that the next agent to ask what waits
+is given it (M21).
 
 ### U19. An artifact's own controls answer from the page
 

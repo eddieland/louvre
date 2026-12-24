@@ -72,6 +72,18 @@ export interface Receipt {
     working_at: string | null
     /** When an agent resolved the thread since it. */
     done_at: string | null
+    /** Who read it last, once each agent that did has had its time and left it unanswered; else null. */
+    left: Left | null
+}
+
+/** An agent that read a person's comment and left it, which the next to ask what waits is given (louvre.core.holds). */
+export interface Left {
+    /** Its name. */
+    name: string
+    /** When it read it. */
+    read_at: string
+    /** The newest version since the comment, which may answer it, or null. */
+    version: number | null
 }
 
 /** A thread's place on a map, as the server keeps it: a feature by its layer and id, a point, or a box. */

@@ -83,6 +83,11 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **Receipts.** While a thread's newest comment is a person's, a line under it in Instrument Sans at 11 and `muted`
   says what became of it: Seen, Working, Done (REQUIREMENTS U18). A step an agent reached is in `ink`, after a check in
   `accent`; one not reached stays `muted`. Each says when on hover and to a screen reader. An agent's reply ends it.
+  Once every agent that read the comment has had its time and left it, a sentence takes the line's place, for then no
+  step would move: "canopy worker read this at 14:31 and has not answered. The next agent to ask what waits is given
+  it." With a version since: "canopy worker read this at 14:31. Version III came since and may answer it. While this is
+  open, the next agent to ask what waits is given it." It is `muted`, as all of Louvre's voice is, and never an alarm;
+  its time stands still, with the date on another day; and it gives way to the receipt once an agent has the comment.
 - **Actions** are text links in Instrument Sans: Reply (the primary, in `accent`), Cancel, Resolve. The reply field is
   a single line that grows, with a `faint` underline that turns `accent` on focus. Ctrl or Cmd Enter sends.
 - **Resolving** takes a thread out of the margin, with Undo in a toast for five seconds; "All" brings resolved threads
@@ -227,8 +232,8 @@ page's own scripts could say it was pressed. It is refused while a comment or a 
   that it is safe to send again, for each send has a key, kept with the tray through a reload, under which it is taken
   once. What was changed meanwhile is sent apart, once the first has been sent again as it was. What was sent is the
   agent's: put back on the page, the tray says to take it back in a reply. Sent, the changes stay on the page, and a
-  line says where they stand, as a comment's receipt does: Seen, Working, Done, then who has them. Out of edit mode the
-  line is under the toolbar, and opens the thread.
+  line says where they stand, as a comment's receipt does: Seen, Working, Done, then who has them, or that the agent
+  that read them left them. Out of edit mode the line is under the toolbar, and opens the thread.
 - **A version that comes** after a send takes the place of the edits, its changes marked ("Following"). With changes not
   sent, the page stays at the version they are on, and a toast and the line under the toolbar offer to take them to the
   new one, where each is found by its element's words. One that is not found stays in the tray and says so. One made

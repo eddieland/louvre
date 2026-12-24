@@ -57,6 +57,9 @@ def token(store: Store, artifact_id: str) -> str:
             " AS changed,"
             # Over every thread, not the latest: one can be marked as of a time before another's (receipts.saw).
             " (SELECT sum(extract(epoch FROM t.seen_at)) FROM threads t WHERE t.artifact_id = %(a)s) AS seen,"
+            # A receipt says too that those given a thread left it, and no longer once another has it.
+            " (SELECT concat(sum(extract(epoch FROM h.given_at)), ' ', count(*) FILTER (WHERE h.until <= now()))"
+            " FROM holds h JOIN threads t ON t.id = h.thread_id WHERE t.artifact_id = %(a)s) AS held,"
             " (SELECT max(e.seq) FROM decision_events e JOIN decisions d ON d.id = e.decision_id"
             " WHERE d.artifact_id = %(a)s) AS decided",
             {"a": artifact_id, "latest": latest},
@@ -73,7 +76,7 @@ def token(store: Store, artifact_id: str) -> str:
     return ".".join(
         (
             _digest(latest, artifact["title"], found["note"]),
-            _digest(found["changed"], found["seen"], latest, replying),
+            _digest(found["changed"], found["seen"], found["held"], latest, replying),
             _digest(*(tuple(p.values()) for p in present)),
             _digest(found["decided"]),
         ),
