@@ -1,5 +1,7 @@
 """Play the rounds on this checkout, and say what they cost: `make rounds`, over a built `ui/`.
 
+`uv run python -m scripts.rounds --kind board --steps` plays one kind, and says what each round was made of.
+
 Each kind of page at each size is played on a personal instance of its own, on a new database beside the one
 LOUVRE_TEST_DATABASE_URL names, dropped after. PLAYWRIGHT_CHROMIUM_EXECUTABLE names a Chromium of the machine's.
 """
@@ -129,7 +131,7 @@ def _play(database: str, kind: Kind, size: Size) -> Played:
                     agent.stop()
                     errors += agent.errors
                 browser.close()
-    except (BrowserError, RuntimeError, OSError, LookupError, StopIteration) as e:
+    except (BrowserError, psycopg.Error, RuntimeError, OSError, LookupError, StopIteration) as e:
         errors.append(f"{type(e).__name__}: {e}"[:700])
     return Played(kind, size, rounds, errors)
 
