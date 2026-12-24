@@ -8,9 +8,11 @@ import type { Place } from '@/bridge/protocol'
 
 /** How long the page is still before what it shows counts as seen, in milliseconds. */
 const STILL = 150
-/** What the edges of the screen hide of a passage, in pixels: nearly all of its line, and what is said at the foot. */
+/** What the top edge of the screen hides of a passage, in pixels: nearly all of its line. */
 const HEAD = 8
-const FOOT = 56
+/** What the steps and the toast hide at its foot, and the line behind them: they are taller for a finger. */
+const FOOT = 88
+const FOOT_COARSE = 132
 
 /** The changes out of view, by the way to them, each way the nearest first. */
 export interface Outside {
@@ -29,7 +31,7 @@ export function partOf(
     const parts = { above: [] as string[], below: [] as string[], within: [] as string[] }
     const placed = ids.flatMap((id) => (places[id] ? [{ id, at: places[id] }] : []))
     for (const { id, at } of placed.toSorted((a, b) => a.at.top - b.at.top)) {
-        const where = at.bottom < view.top + HEAD ? 'above' : at.top > view.bottom - FOOT ? 'below' : 'within'
+        const where = at.bottom < view.top + HEAD ? 'above' : at.top > view.bottom ? 'below' : 'within'
         parts[where].push(id)
     }
     return { ...parts, above: parts.above.toReversed() }
@@ -45,8 +47,12 @@ export interface Landing {
     places: Readonly<Record<string, Place>>
     /** The frame they are in. */
     frameRef: RefObject<HTMLIFrameElement | null>
-    /** What covers the foot of the screen, such as a narrow screen's sheet while it is open, or null. */
-    cover: () => HTMLElement | null
+    /** Another version's changes are on their way: what was out of view stands until they are placed. */
+    coming: boolean
+    /** What may cover the foot of the screen, such as a narrow screen's sheet. */
+    coverRef: RefObject<HTMLElement | null>
+    /** Whether it does now. */
+    covered: boolean
 }
 
 /** What is out of view now and not seen since the version landed, and what was out of view as it did. */
@@ -73,14 +79,23 @@ export function outsideSaid({ above, below }: Outside): string {
  * Follow which of a landing's changes the reader has not had in view, as they scroll: null with no landing, or before
  * its changes are placed.
  */
-export function useOutside({ key, ids, places, frameRef, cover }: Landing): (Outside & { said: string }) | null {
+export function useOutside({
+    key,
+    ids,
+    places,
+    frameRef,
+    coming,
+    coverRef,
+    covered,
+}: Landing): (Outside & { said: string }) | null {
     const [found, setFound] = useState<Found | null>(null)
     const look = useEffectEvent(() => {
         const frame = frameRef.current?.getBoundingClientRect()
         if (key === null || !frame || ids.length === 0) {
             return
         }
-        const foot = innerHeight - (cover()?.offsetHeight ?? 0)
+        const said = matchMedia('(pointer: coarse)').matches ? FOOT_COARSE : FOOT
+        const foot = innerHeight - Math.max(said, covered ? (coverRef.current?.offsetHeight ?? 0) : 0)
         const parts = partOf(places, ids, { top: -frame.top, bottom: foot - frame.top })
         setFound((was) => {
             const before = was?.key === key ? was : null
@@ -95,7 +110,8 @@ export function useOutside({ key, ids, places, frameRef, cover }: Landing): (Out
     })
     useEffect(() => {
         if (key === null) {
-            return
+            const over = coming ? undefined : setTimeout(() => setFound(null))
+            return () => clearTimeout(over)
         }
         let still = setTimeout(look)
         const moved = () => {
@@ -109,7 +125,11 @@ export function useOutside({ key, ids, places, frameRef, cover }: Landing): (Out
             globalThis.removeEventListener('scroll', moved)
             globalThis.removeEventListener('resize', moved)
         }
-        // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a page laid out again is looked at again
-    }, [key, places, ids.length])
-    return found?.key === key ? found : null
+        // oxlint-disable-next-line react/exhaustive-effect-dependencies -- another look once laid out or covered
+    }, [key, places, ids.length, covered, coming])
+    if (found && found.key !== key) {
+        // The steps stay, and the focus with them, until what the next version changed is counted.
+        return coming || key !== null ? { ...found, said: '' } : null
+    }
+    return found
 }

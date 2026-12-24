@@ -106,7 +106,7 @@ that name M21, M22, or M23 were measured again once each was built, the same day
 | | Read by an agent that then died, a real one | the next one's after 2 minutes | the same | given to the next one (M21) |
 | The page changes before your eyes | From the version to its changes marked | 0.16 to 0.23 s | 0.15 to 0.21 s | under 0.5 s |
 | | The reader's place moves | 0 px | 0 px | 0 px |
-| | Changes since you last read, on opening | one act away, 0.33 s | the same, 0.34 s | one act away (M23) |
+| | Changes since you last read, on opening | one act away, 0.37 s | the same, 0.34 s | one act away (M23) |
 | An agent that stopped is not shown as working | After a crash, still "revising" | 91 s | 91 s | 120 s at most (M21) |
 | | After its client closed, still "waiting" | 1.3 s | 1.3 s | 2 s (M21) |
 

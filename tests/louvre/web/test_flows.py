@@ -2024,7 +2024,7 @@ def test_a_version_comes_with_its_changes_marked_beside_the_thread_that_asked_fo
     expect(comments).to_contain_text("do you want it twice?", timeout=DEADLINE * 1000)
     reply.fill("Once will do")
     revise(20, "Line twenty.")
-    expect(toast).to_contain_text("Version IV is here, its changes marked.")
+    expect(toast).to_contain_text("Version IV is here, the changes since version I marked.")
     expect(page.locator(".rail > .change")).to_have_count(3)
     expect(reply).to_have_value("Once will do")
 
@@ -2056,6 +2056,7 @@ def test_what_lands_after_a_comment_is_marked_since_the_version_commented_on(con
 
     revise("Measured once.")
     page.wait_for_url(re.compile(r"changes=1$"))
+    expect(page.frame_locator("iframe.exhibit").get_by_text("Measured once.")).to_be_visible()
     expect(page.locator(".rail > .change").first).to_be_visible()
     select(page, "We should shard it.", "shard")
     page.click("button.add")
@@ -2131,6 +2132,129 @@ def test_versions_seconds_apart_are_marked_together_and_say_which_way_their_chan
     publish(60, artifact_id=artifact)
     page.wait_for_url(re.compile(r"changes=3$"))
     expect(changed).to_have_count(1)
+
+
+def lines_published(context: BrowserContext, secret: str, reworded: Mapping[int, str], **which: str) -> str:
+    """Publish a report of 120 lines, those in `reworded` said otherwise, and return its id."""
+    lines = [reworded.get(n, f"Line {n} of the report.") for n in range(120)]
+    made = {"title": "Report", "content_type": "text/html", "content": "".join(f"<p>{line}</p>" for line in lines)}
+    return str(json.loads(call(context, secret, "artifact_publish", **made, **which))["artifact_id"])
+
+
+def lines_shown(page: Page, artifact: str, scroll: int) -> None:
+    """Open such a report, and scroll it once it is laid out."""
+    page.goto(f"/a/{artifact}")
+    expect(page.locator("iframe.exhibit")).to_have_css("height", re.compile(r"^\d{4,}(\.\d+)?px$"))
+    page.evaluate(f"scrollTo(0, {scroll})")
+
+
+@pytest.mark.parametrize("scroll", [0, 236], ids=["seen", "scrolled past"])
+def test_a_question_after_a_version_moves_the_page_only_if_its_place_is_on_the_screen(
+    context: BrowserContext,
+    scroll: int,
+) -> None:
+    secret = mint(context)
+    artifact = lines_published(context, secret, {})
+    page = context.new_page()
+    page.set_viewport_size({"width": 1440, "height": 900})
+    lines_shown(page, artifact, scroll)
+    top = "e => e.getBoundingClientRect().top"
+    exhibit = page.locator("iframe.exhibit")
+    was = exhibit.evaluate(top)
+
+    lines_published(context, secret, {100: "Reworded."}, artifact_id=artifact)
+    expect(page.locator(".rail > .change")).to_have_count(1)
+    asks = {"question": "Which?", "options": [{"label": "This"}, {"label": "That"}], "asked": ["ana"]}
+    call(context, secret, "decision_create", artifact_id=artifact, **asks)
+
+    expect(page.locator(".decision")).to_have_count(1)
+    if scroll:
+        assert exhibit.evaluate(top) == pytest.approx(was, abs=1)
+    else:
+        expect(page.locator(".decision")).to_be_in_viewport(ratio=1)
+
+
+def test_a_version_that_lands_as_a_step_goes_to_a_change_leaves_the_reader_on_their_way(
+    context: BrowserContext,
+) -> None:
+    secret = mint(context)
+    artifact = lines_published(context, secret, {})
+    page = context.new_page()
+    lines_shown(page, artifact, 0)
+    steps, said = page.get_by_label("Changes out of view"), {100: "Reworded, far down."}
+    lines_published(context, secret, said, artifact_id=artifact)
+    expect(steps).to_have_text("\u2193 1 below")
+    # The next one's note makes the bar over the page taller as it lands.
+    call(context, secret, "presence_set", artifact_id=artifact, activity="revising", note="Rewording the end too")
+
+    steps.get_by_role("button").click()
+    lines_published(context, secret, {**said, 115: "Reworded as well."}, artifact_id=artifact)
+
+    expect(page.locator(".rail > .change")).to_have_count(2)
+    passage = page.frame_locator("iframe.exhibit").locator("p", has_text="Reworded, far down.")
+    expect(passage).to_be_in_viewport(ratio=1)
+    # The change they went to is still open, and has the focus.
+    expect(page.locator(".change.is-active")).to_contain_text("Reworded, far down.")
+    expect(page.locator(".change.is-active button")).to_be_focused()
+
+
+def test_the_steps_keep_the_focus_as_another_version_lands_and_go_for_good_with_the_changes(
+    context: BrowserContext,
+) -> None:
+    secret = mint(context)
+    artifact = lines_published(context, secret, {})
+    page = context.new_page()
+    lines_shown(page, artifact, 0)
+    below = page.get_by_label("Changes out of view").get_by_role("button")
+    lines_published(context, secret, {100: "Reworded."}, artifact_id=artifact)
+    expect(below).to_have_text("\u2193 1 below")
+    below.focus()
+    lines_published(context, secret, {100: "Reworded.", 110: "Reworded too."}, artifact_id=artifact)
+    expect(below).to_have_text("\u2193 2 below")
+    expect(below).to_be_focused()
+
+    changes = page.get_by_role("button", name="Changes", exact=True)
+    changes.click()
+    expect(below).to_have_count(0)
+    changes.click()
+    expect(page.locator(".rail > .change")).to_have_count(1)
+    # Two frames are enough for the changes placed to be counted, were they to be.
+    page.evaluate("() => new Promise(done => setTimeout(() => requestAnimationFrame(done)))")
+    expect(below).to_have_count(0)
+
+
+def test_on_a_phone_the_steps_leave_the_comment_button_free_and_count_again_as_the_sheet_closes(
+    phone: BrowserContext,
+) -> None:
+    secret = mint(phone)
+    artifact = lines_published(phone, secret, {10: "<button>Approve</button>"})
+    page = phone.new_page()
+    lines_shown(page, artifact, 300)
+    below = page.get_by_label("Changes out of view").get_by_role("button")
+    said = {10: "<button>Approve</button>", 100: "Reworded, far down."}
+    lines_published(phone, secret, said, artifact_id=artifact)
+    expect(below).to_have_text("\u2193 1 below")
+
+    # A control tapped in the page can be commented on, though the steps are shown.
+    page.frame_locator("iframe.exhibit").get_by_role("button", name="Approve").tap()
+    page.get_by_role("button", name="comment on").tap()
+    expect(page.locator(".thread[data-id=draft]")).to_be_visible()
+    page.fill(".thread[data-id=draft] textarea", "Approved by whom? " * 40)
+    page.keyboard.press("Control+Enter")
+    expect(page.locator(".thread.is-active .comments")).to_contain_text("Approved by whom?")
+
+    # What the sheet covers is out of view until it closes.
+    frame = page.frame_locator("iframe.exhibit")
+    foot = page.evaluate("document.querySelector('.rail').getBoundingClientRect().top")
+    hidden = frame.locator("p").evaluate_all(
+        "(all, y) => all.findIndex((p) => p.getBoundingClientRect().top > y)",
+        foot + 40 - page.evaluate("document.querySelector('iframe.exhibit').getBoundingClientRect().top"),
+    )
+    lines_published(phone, secret, {**said, hidden: "Behind the sheet."}, artifact_id=artifact)
+    expect(below).to_have_text("\u2193 1 below")
+    page.locator(".sheet-head").get_by_role("button", name="Close").tap()
+    expect(frame.locator("p", has_text="Behind the sheet.")).to_be_in_viewport(ratio=1)
+    expect(below).to_have_count(0)
 
 
 @pytest.mark.parametrize("width", [1440, 390], ids=["laptop", "phone"])

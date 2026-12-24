@@ -16,8 +16,8 @@ describe('what a version changed out of view', () => {
         })
     })
 
-    it('counts what an edge of the screen hides as out of it, and a passage longer than the screen as in it', () => {
-        const places = { over: at(985), under: at(1760), long: { top: 500, bottom: 2500 } }
+    it('counts what the edge at the top hides as out of it, and a passage longer than the screen as in it', () => {
+        const places = { over: at(985), under: at(1801), long: { top: 500, bottom: 2500 } }
 
         expect(partOf(places, ['over', 'under', 'long'], VIEW)).toEqual({
             above: ['over'],

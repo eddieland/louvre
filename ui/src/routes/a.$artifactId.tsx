@@ -255,6 +255,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // writing, its changes to be marked after.
     const followed = useRef(artifact.latest_version)
     const told = useRef(artifact.latest_version)
+    // The version that landed as the page was open, and the one its changes were marked since.
+    const [landed, setLanded] = useState<{ version: number; base: number } | null>(null)
     // The version what lands is compared with, however many come before the reader acts again: the one they last
     // commented on, replied to, or closed the changes at, else the one they opened, or chose to compare with.
     const actedAt = useRef(comparing ?? version)
@@ -266,14 +268,16 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         if (was.comparing !== comparing || was.chosen !== search.v) {
             actedAt.current = comparing ?? version
         }
+        if (was.comparing !== null && comparing === null) {
+            // Closed, a landing is over: the same changes opened again are not news.
+            setLanded(null)
+        }
     })
     useEffect(() => noteTurn())
     const acted = () => {
         // One that came as they wrote is not marked yet: it is, with the rest, once this is sent.
         actedAt.current = followed.current
     }
-    // The version that landed as the page was open, and the one its changes were marked since.
-    const [landed, setLanded] = useState<{ version: number; base: number } | null>(null)
     // What came between the newest version the reader had read and the one they opened, until they are shown it: what
     // lands while they are here is no part of it.
     const [offer, setOffer] = useState(
@@ -289,6 +293,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const pendingFirst = useRef<{ base: number; head: number; begun: boolean } | null>(null)
     // The change it went to, whose note is to have the focus once it is open: in the sheet, none can before.
     const pendingFocus = useRef<string | null>(null)
+    // The change whose note is open, by its words, and those of the one that was as another version landed.
+    const opened = useRef<{ id: string; exact: string } | null>(null)
+    const reopening = useRef<string | null>(null)
     // How many drafts were started on this visit.
     const drafts = useRef(0)
     // A place the map is to pan and zoom to, once the frame has been told of its mark.
@@ -299,7 +306,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     const frameRef = useRef<HTMLIFrameElement>(null)
     const askedRef = useRef<HTMLElement>(null)
-    const standStill = useStandStill(artifact.latest_version, frameRef, askedRef)
+    const still = useStandStill(artifact.latest_version, frameRef, askedRef)
     const railRef = useRef<HTMLElement>(null)
     const versionsRef = useRef<HTMLDivElement>(null)
     const toggleRef = useRef<HTMLButtonElement>(null)
@@ -362,15 +369,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const unplacedChanges = changes.filter((c) => !c.anchor || !places[c.id])
     // Whether the version's page is laid out: until then, the places are the one before's.
     const drawn = laid.version === version
+    const placedAll = comparison !== undefined && drawn
     const outside = useOutside({
-        key:
-            comparison && drawn && landed?.version === version && landed.base === comparing
-                ? `${comparing} ${version}`
-                : null,
+        key: placedAll && landed?.version === version && landed.base === comparing ? `${comparing} ${version}` : null,
+        coming: landed !== null && comparing !== null && !placedAll,
         ids: placedChanges.map((c) => c.id),
         places,
         frameRef,
-        cover: () => (narrow && active !== null ? railRef.current : null),
+        coverRef: railRef,
+        covered: narrow && active !== null,
     })
     const topOf = (id: string) => places[id]?.top ?? (id === beside?.id ? beside.top : 0)
     const noted = [...unplacedChanges, ...placedChanges, ...(besideThread ? [besideThread] : [])]
@@ -463,6 +470,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const scrollToPassage = (id: string) => {
         const frame = frameRef.current
         const at = places[id]
+        still.going()
         if (frame && at) {
             const top = frame.getBoundingClientRect().top + scrollY + at.top
             scrollTo({ top: Math.max(0, top - innerHeight / 3), behavior: glide() })
@@ -533,6 +541,28 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         openChange(id)
         scrollToPassage(id)
     }
+    // The change that was open, among those of the version that landed since, if it is still one of them.
+    const reopen = useEffectEvent(() => {
+        const exact = changes.find((c) => c.id === active)?.anchor?.exact
+        if (active !== null && exact !== undefined) {
+            opened.current = { id: active, exact }
+        }
+        if (reopening.current === null || !placedAll || landed?.version !== version) {
+            return
+        }
+        const again = changes.find((c) => c.anchor?.exact === reopening.current)
+        if (again && !places[again.id]) {
+            // Its place comes a moment after the page's.
+            return
+        }
+        reopening.current = null
+        if (again && active === null) {
+            // The focus went with its note, if it was there.
+            pendingFocus.current = document.activeElement === document.body ? again.id : null
+            setActive(again.id)
+        }
+    })
+    useEffect(() => reopen())
     const goToFirst = useEffectEvent((late = false) => {
         const asked = pendingFirst.current
         if (!asked) {
@@ -927,7 +957,6 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         if (now <= was) {
             return
         }
-        standStill()
         const next = follow({ was, now, pinned, writing: unsent() })
         // The thread the reader has open stays open, and where it stands: the agent's answer is there too.
         const id = comparing === null ? active : (beside?.id ?? null)
@@ -942,21 +971,24 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             }
             return
         }
+        still.stand()
         followed.current = Math.max(was, now)
-        const marked = base === now - 1 ? 'its changes marked' : `the changes since version ${roman(base)} marked`
+        const marked = (from: number) =>
+            from === now - 1 ? 'its changes marked' : `the changes since version ${roman(from)} marked`
         if (next === 'compare') {
             setLanded({ version: now, base })
             turnTo({ ...framed, changes: base })
             setBeside(stays)
             if (comparing !== null && active !== SUMMARY && active !== id) {
-                // A change of the comparison before, which this one may not have.
+                // A change of the comparison before, which this one may not have, or not under that id.
+                reopening.current = opened.current?.id === active ? opened.current.exact : null
                 setActive(null)
             }
-            setToast({ text: `Version ${roman(now)} is here, ${marked}.` })
+            setToast({ text: `Version ${roman(now)} is here, ${marked(base)}.` })
         } else if (next === 'wait') {
             // Its changes are marked with those they are writing beside.
             setLanded(comparing === null ? null : { version: now, base: comparing })
-            setToast({ text: `Version ${roman(now)} is here, its changes marked.` })
+            setToast({ text: `Version ${roman(now)} is here, ${marked(comparing ?? base)}.` })
         } else if (next === 'say' && news) {
             setToast({ text: `Version ${roman(now)} is out.` })
         }
@@ -1177,6 +1209,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         )
     }
 
+    // The versions a comparison is over.
+    const between = versions.filter((v) => comparing !== null && v.n > comparing && v.n <= version)
     // The steps to what a version that landed changed out of view, while any of it has not been in view.
     const steps = [
         { way: 'above', arrow: '↑', ids: outside?.above ?? [] },
@@ -1427,11 +1461,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                         shown?.note ? (
                             <span className="compare-note">{shown.note}</span>
                         ) : null
-                    ) : (
+                    ) : between.some((v) => v.note) ? (
                         <div className="compare-notes">
-                            <VersionNotes versions={versions.filter((v) => v.n > comparing && v.n <= version)} />
+                            <VersionNotes versions={between} />
                         </div>
-                    )}
+                    ) : null}
                 </nav>
             )}
             {decisions.length > 0 ? (
@@ -1616,7 +1650,12 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                                     key={way}
                                     type="button"
                                     className="action action-primary"
-                                    onClick={() => goToChange(ids[0] ?? SUMMARY)}
+                                    onClick={() => {
+                                        // Not to one of the version before, as another's changes come.
+                                        if (placedAll) {
+                                            goToChange(ids[0] ?? SUMMARY)
+                                        }
+                                    }}
                                 >
                                     <span aria-hidden="true">{arrow}</span> {ids.length} {way}
                                 </button>

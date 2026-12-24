@@ -1605,6 +1605,11 @@
         }
     }
 
+    /* Above the button that comments on what was tapped, while there is one. */
+    .add-named ~ .toast {
+        bottom: 4.25rem;
+    }
+
     /* 960 px and below: the margin becomes a bottom sheet that rises with the open thread. */
     @media (width <= 960px) {
         .stage {

@@ -276,7 +276,7 @@ revising. A reader never sees which of the two brought a change, nor that a ques
 - **A reader of the latest** is moved to the new version as it lands, its changes marked (`?changes=N`, "Changes"), and
   a toast says so: "Version III is here, its changes marked." The lines they were reading stay where they were on the
   screen, at the page's top too: the page keeps the old version's room until the new one is laid out in it, and what
-  comes above it is scrolled past, but for a question that comes where they can see it, which stays in view.
+  comes above it is scrolled past, but for a question whose own place is on the screen, which stays in view.
 - **Since when.** The changes are those since the version the reader last commented on, replied to, or closed the
   changes at, else the one they opened; one they chose to compare with stands until then. So two versions seconds apart
   are marked together: "Version III is here, the changes since version I marked."
@@ -284,7 +284,8 @@ revising. A reader never sees which of the two brought a change, nor that a ques
   after it: "↑ 2 above" and "↓ 3 below", in `accent`. Each goes to the nearest that way, as "Show what changed" goes to
   the first ("Since you were here"); the page does not move until one is pressed. They count what has not been on the
   screen since the version landed, so they go as the reader comes to it, and with the comparison. A screen reader hears
-  the count once, as the version lands, not as it changes.
+  the count once, as the version lands, not as it changes. A change whose note is open stays open, with the focus, as
+  another version lands, if that version still has it.
 - **A reader with a thread open** is moved too, and the thread stays open beside the changes, for the agent's answer to
   be read, and answered, with what it did. It stands where it stood, until they close it.
 - **A reader writing a comment** or a reply keeps their place and what they wrote, focus and all, as the new version

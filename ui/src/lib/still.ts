@@ -6,17 +6,31 @@ import type { RefObject } from 'react'
 /** How long the page is kept still from the landing, in milliseconds: past its comparison's coming. */
 const LANDING_MS = 3000
 
-/** Where the page stands, in pixels: how far down it the frame starts, and how much of that is questions. */
+/** The longest the page takes to go where the reader sent it, in milliseconds. */
+const GOING_MS = 1500
+
+/** Where the page stands, in pixels. */
 interface Stood {
+    /** How far down it the frame starts. */
     start: number
+    /** How much of that is questions, and how far down they start, or null for none. */
     asked: number
+    place: number | null
+}
+
+/** What keeps the page still, or lets it go. */
+export interface Still {
+    /** Keep it still from now, for a version whose changes are marked later than it lands. */
+    stand: () => void
+    /** The page is on its way where the reader sent it: scrolled meanwhile, it would stop short. */
+    going: () => void
 }
 
 /**
  * Keep the lines of the page in `frameRef` where they are on the screen for a while as `latest` grows, whatever comes
  * above it: what comes is scrolled past. The browser does so by itself only some of the time, and never at a page's
  * top, so meanwhile it is told not to. The reader scrolls as they like: only what moves the frame down the page is
- * made up for. What is returned does the same from now, for a version whose changes are marked later than it lands.
+ * made up for.
  *
  * The questions, in `askedRef`, are to be seen: one that comes where the reader can see it stays there. And a click
  * ends it, as what opens then is what the reader opened.
@@ -25,18 +39,22 @@ export function useStandStill(
     latest: number,
     frameRef: RefObject<HTMLElement | null>,
     askedRef: RefObject<HTMLElement | null>,
-): () => void {
+): Still {
     // Where the page stood when last laid out: a version's own coming has moved it by the time it can be measured.
     const last = useRef<Stood | null>(null)
     const landed = useRef(latest)
     const stood = useRef<Stood | null>(null)
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+    const goingUntil = useRef(0)
     const free = () => {
         clearTimeout(timer.current)
         stood.current = null
         document.documentElement.style.overflowAnchor = ''
     }
     const stand = (from: Stood | null) => {
+        if (performance.now() < goingUntil.current) {
+            return
+        }
         stood.current ??= from
         document.documentElement.style.overflowAnchor = 'none'
         clearTimeout(timer.current)
@@ -56,10 +74,12 @@ export function useStandStill(
             return
         }
         const come = now.asked - was.asked
-        const start = was.start + (come !== 0 && inView(was.start) ? come : 0)
+        // Where the questions start, but for what else came above them.
+        const place = (now.place ?? was.place ?? now.start) - (now.start - was.start - come)
+        const start = was.start + (come !== 0 && inView(place) ? come : 0)
         // A page is scrolled by whole pixels, and only as far as it goes: what is left over waits for the next change.
         const moved = Math.abs(now.start - start) >= 1 ? scrolledBy(now.start - start) : 0
-        stood.current = { start: start + moved, asked: now.asked }
+        stood.current = { ...now, start: start + moved }
     })
     useLayoutEffect(() => keep())
     const leave = useEffectEvent(free)
@@ -75,14 +95,24 @@ export function useStandStill(
             leave()
         }
     }, [])
-    return () => stand(standing(frameRef.current, askedRef.current))
+    return {
+        stand: () => stand(standing(frameRef.current, askedRef.current)),
+        going: () => {
+            free()
+            goingUntil.current = performance.now() + GOING_MS
+        },
+    }
 }
 
 /** Where the page stands now, wherever it is scrolled to, or null with no frame. */
 function standing(frame: HTMLElement | null, asked: HTMLElement | null): Stood | null {
+    if (frame === null) {
+        return null
+    }
     // The questions' room is as far as what is after them, their margin in it.
     const after = asked?.nextElementSibling
-    return frame && { start: topOf(frame), asked: asked && after ? topOf(after) - topOf(asked) : 0 }
+    const place = asked && after ? topOf(asked) : null
+    return { start: topOf(frame), asked: after && place !== null ? topOf(after) - place : 0, place }
 }
 
 /** How far down the page an element starts, in pixels. */
@@ -90,9 +120,9 @@ function topOf(element: Element): number {
     return element.getBoundingClientRect().top + scrollY
 }
 
-/** Whether the reader sees what is right above a place this far down the page. */
-function inView(start: number): boolean {
-    return start > scrollY
+/** Whether a place this far down the page is on the screen, or below it. */
+function inView(place: number): boolean {
+    return place > scrollY
 }
 
 /** Scroll the page at once, and say how far it went. Not in the hook: compiled, it would read `scrollY` only once. */
