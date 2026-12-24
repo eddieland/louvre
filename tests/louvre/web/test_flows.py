@@ -2011,6 +2011,53 @@ def test_a_control_does_what_its_page_made_it_do_and_is_then_there_to_comment_on
     expect(offer).to_have_count(0)
 
 
+def test_a_control_is_named_at_the_foot_of_a_phone_and_a_scripts_own_click_is_no_press(
+    browser: Browser,
+    live_app: str,
+) -> None:
+    content = """<h1>Order</h1>
+        <button id="send" onclick="document.querySelector('#other').click()">Yes, send it</button>
+        <button id="other" onclick="document.body.dataset.sent = 'yes'">Next slide</button>
+        <label for="size">Size</label><select id="size"><option>Small</option><option>Large</option></select>
+        <p><label id="weekly"><input type="checkbox"> Email me weekly</label></p>
+        <div role="tab" id="tab">Reviews</div>"""
+    phone = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        is_mobile=True,
+        has_touch=True,
+        base_url=live_app,
+    )
+    assert phone.request.post("/auth/dev", data={"login": "ana", "name": "Ana Ruiz"}, headers=WRITES).status == 204
+    page = phone.new_page()
+    page.goto(f"/a/{publish(phone, content)}")
+    frame = page.frame_locator("iframe.exhibit")
+    offer = page.locator("button.add")
+
+    frame.locator("#send").tap()
+    expect(frame.locator("body[data-sent]")).to_be_attached()
+    expect(offer).to_have_text("comment on “Yes, send it”")
+    # Clear of the page's other controls, whatever is above the one pressed.
+    expect(offer).to_be_in_viewport()
+    held, pressed = offer.bounding_box(), frame.locator("#tab").bounding_box()
+    assert held is not None
+    assert pressed is not None
+    assert held["y"] > pressed["y"] + pressed["height"]
+
+    # A field, by its label and never by what it holds.
+    for control, name in (("#size", "Size"), ("#weekly", "Email me weekly"), ("#tab", "Reviews")):
+        frame.locator(control).tap()
+        expect(offer).to_have_text(f"comment on “{name}”")
+    frame.locator("#weekly").tap()
+    expect(offer).to_have_text("comment on “Email me weekly”")
+    offer.tap()
+    field = page.locator(".thread[data-id=draft] textarea")
+    expect(field).to_be_empty()
+    field.fill("Off, to begin with.")
+    page.locator(".thread[data-id=draft]").get_by_role("button", name="Comment").tap()
+    expect(page.locator(".thread:not([data-id=draft])")).to_have_count(1)
+    phone.close()
+
+
 def test_a_reader_with_seven_pages_shown_still_comments_at_once(context: BrowserContext) -> None:
     # Seven artifacts, as Chromium asks once for two pages that ask the same.
     artifacts = [publish(context) for _ in range(7)]

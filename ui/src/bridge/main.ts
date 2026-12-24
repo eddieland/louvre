@@ -22,7 +22,7 @@
 
 import { CHANNEL, KEYS, mapPlaceOf, pageErrorOf } from './protocol'
 import type { Colors, FromBridge, MapChange, MapPlace, Mark, Place, Selected, ToBridge } from './protocol'
-import { controlOf, CONTROLS, ELEMENTS, labelOf, nameOf, wordsOf } from './elements'
+import { controlOf, CONTROLS, controlWords, ELEMENTS, labelOf, nameOf, wordsOf } from './elements'
 import { editingOf } from './editing'
 import { locate, quote, readText } from './text'
 import type { Anchor, PageText } from './text'
@@ -478,14 +478,20 @@ function start(): void {
 
     // A press of a control does what the page made it do, first and alone; then the control is there to comment on,
     // by its words, or by what it was called when the press changed them or took it away. It is heard before the page
-    // hears it, as a page may keep a click to itself. One the page made an answer of has its draft already.
+    // hears it, as a page may keep a click to itself. A click a script makes is no press, and one the page made an
+    // answer of has its draft already.
     globalThis.addEventListener(
         'click',
         (event) => {
-            const target = event.target instanceof Element ? event.target : null
+            const target = event.isTrusted && event.target instanceof Element ? event.target : null
             const control = target && controlOf(target)
+            const pressed = target?.closest(CONTROLS)
+            const before = pressed?.getBoundingClientRect()
             if (
                 !control ||
+                !pressed ||
+                !before ||
+                before.width === 0 ||
                 own(control) ||
                 control.closest('.maplibregl-map') ||
                 doc.documentElement.dataset['louvreEdit'] !== undefined ||
@@ -494,14 +500,16 @@ function start(): void {
             ) {
                 return
             }
-            const [name, box] = [nameOf(control), control.getBoundingClientRect()]
+            const name = nameOf(control)
             answered = false
             setTimeout(() => {
                 const same = control.isConnected && nameOf(control) === name
-                const pressed = answered ? null : quoted(box, same ? control : null, name)
-                if (pressed) {
+                const after = pressed.getBoundingClientRect()
+                const words = same ? controlWords(control) : null
+                const offered = quoted(after.width === 0 ? before : after, words, name)
+                if (offered && !answered) {
                     picked = true
-                    send({ channel: CHANNEL, type: 'selection', selected: pressed })
+                    send({ channel: CHANNEL, type: 'selection', selected: { ...offered, label: name } })
                 }
             })
         },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { controlOf, ELEMENTS, labelOf, nameOf, wordsOf } from './elements'
+import { controlOf, controlWords, ELEMENTS, labelOf, nameOf, wordsOf } from './elements'
 
 function element(html: string, selector: string): Element {
     const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -49,6 +49,16 @@ describe('elements', () => {
     ])('calls the control of %s by its words, or its label', (html, selector, name) => {
         const control = controlOf(element(html, selector))
         expect(control && nameOf(control)).toBe(name)
+    })
+
+    it('takes a press of a label as its field, quoted by the label and never by what the field holds', () => {
+        const labelled = controlOf(element('<label><b>Weekly</b> <input type="checkbox"></label>', 'b'))
+        expect(labelled?.localName).toBe('input')
+        expect(labelled && controlWords(labelled)?.localName).toBe('label')
+        const choice = element('<label>Size <select><option>S</option></select></label>', 'select')
+        expect(controlWords(choice)).toBeNull()
+        expect(controlWords(element('<textarea aria-label="Note">Words</textarea>', 'textarea'))).toBeNull()
+        expect(controlWords(element('<div role="tab">Two</div>', 'div'))?.textContent).toBe('Two')
     })
 
     it('leaves alone a link to another page, what is edited, and what is no control', () => {

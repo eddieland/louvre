@@ -95,8 +95,10 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
   margin, where such threads sit, once sent.
 - **On a control.** A press of a button, a field, a tab, or a link within the page does what the page made it do, and
   "comment" shows level with it, for what the reader makes of it: on its words, or, when it has none or the press
-  changed them, on the whole page, named as an image is. Nothing is taken from the press, the focus included. A link to
-  another page only opens it, and a control that answers (`louvre.answer`) has its draft already.
+  changed them, on the whole page, named as an image is. Nothing is taken from the press, the focus included. On a
+  narrow screen it goes to the foot of the screen and names the control, + comment on “Yes, send it”, as above it would
+  cover the next one. A link to another page only opens it, and a control that answers (`louvre.answer`) has its draft
+  already.
 - **On a map.** On GeoJSON Louvre draws, a tap on a feature, or off every feature on a point, is a selection too, and
   shows "comment" level with it. A place's thread is marked on the map by a disc ringed in `accent` with its number,
   filled `accent` while hovered or active, `muted` when resolved, and its note sits level with the disc. Its quote is
