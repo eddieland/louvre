@@ -9,6 +9,7 @@ function present(name: string, activity: Activity, threadId: string | null = nul
         activity,
         note: '',
         thread_id: threadId,
+        quiet: false,
         since: '2026-10-30T12:00:00Z',
         seen_at: '2026-10-30T12:00:00Z',
         expires_at: '2026-10-30T12:05:00Z',
@@ -39,11 +40,26 @@ describe('presence', () => {
         expect(replyingIn(all, 't3')).toEqual([])
     })
 
+    it('says when an agent gone quiet was last heard from, and never that it is at work', () => {
+        const quiet = { ...present('worker', 'revising'), quiet: true }
+        expect(doing(quiet, numberOf)).toMatch(/^was revising this page, last seen here at \d\d:\d\d$/u)
+        const replying = { ...present('worker', 'replying', 't1'), quiet: true }
+        expect(doing(replying, numberOf)).toMatch(/^was replying in thread 2, last seen here at /u)
+        expect(replyingIn([replying], 't1')).toEqual([])
+    })
+
     it('names three agents at most, and counts the rest', () => {
         const all = ['a', 'b', 'c', 'd', 'e'].map((n) => present(n, 'here'))
         const { shown, more } = named(all)
         expect(shown.map((p) => p.author.display_name)).toEqual(['a', 'b', 'c'])
         expect(more).toBe(2)
         expect(named(all.slice(0, 2)).more).toBe(0)
+    })
+
+    it('gives no place to one gone quiet over one at work, though it has been at it longer', () => {
+        const all = ['b', 'c', 'd'].map((n) => present(n, 'revising'))
+        expect(
+            named([{ ...present('a', 'revising'), quiet: true }, ...all]).shown.map((p) => p.author.display_name),
+        ).toEqual(['b', 'c', 'd'])
     })
 })

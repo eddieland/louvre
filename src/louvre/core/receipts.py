@@ -5,7 +5,8 @@ has a receipt of three steps, each the time it happened or None, every one obser
 
 - **seen**: an agent's call read the thread since that comment, through `thread_list`, `comment_feed`,
   `feedback_wait`, or `edits_read` (`saw`);
-- **working**: a version was published since it, or an agent is replying in the thread now;
+- **working**: a version was published since it, or an agent is replying in the thread now, and has not gone quiet
+  (louvre.core.presence);
 - **done**: an agent wrote in the thread since it, or resolved it.
 
 A later step implies the earlier, so a step reached is never shown unreached before it. A receipt is the moment's view,
@@ -18,6 +19,7 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import LiteralString
 
+from louvre.core.presence import IS_QUIET, QUIET_AFTER
 from louvre.core.store import Row, Store, Via, iso
 
 
@@ -121,9 +123,9 @@ def of(store: Store, artifact_id: str) -> dict[str, dict[str, str | None]]:
             {"a": artifact_id},
         ).fetchall()
         replying = conn.execute(
-            "SELECT thread_id, since FROM presence WHERE artifact_id = %s AND activity = 'replying'"
-            " AND expires_at > now()",
-            (artifact_id,),
+            "SELECT p.thread_id, p.since FROM presence p WHERE p.artifact_id = %(a)s AND p.activity = 'replying'"  # noqa: S608  (constant SQL; values are bound)
+            f" AND p.expires_at > now() AND NOT {IS_QUIET}",
+            {"a": artifact_id, "quiet": QUIET_AFTER},
         ).fetchall()
     return {
         str(t["id"]): _receipt(t, versions, agents, replying)

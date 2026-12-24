@@ -5,9 +5,9 @@ from typing import Final
 import pytest
 from canopy_artifacts.contract.text import Anchor
 
-from louvre.core import accounts, receipts
+from louvre.core import accounts, receipts, watch
 from louvre.core.db import Connection
-from louvre.core.presence import Activity, Presence
+from louvre.core.presence import QUIET_AFTER, Activity, Presence
 from louvre.core.store import Store
 from tests.conftest import BASE_URL, MakeAgent, person
 
@@ -83,6 +83,20 @@ def test_an_agent_replying_now_is_working_on_it(conn: Connection, sam: Store, ar
     Presence(sam).say(artifact, Activity.REPLYING, thread_id=thread)
 
     assert steps(conn, artifact, thread) == (True, True, False)
+
+
+def test_an_agent_gone_quiet_is_not_working_on_it(conn: Connection, sam: Store, artifact: str) -> None:
+    thread = str(ana(conn).comment(artifact, PASSAGE, "Measured?")["thread_id"])
+    receipts.saw(sam, [thread])
+    Presence(sam).say(artifact, Activity.REPLYING, thread_id=thread)
+    assert steps(conn, artifact, thread) == (True, True, False)
+
+    # Not heard from for a while, it may have died: a page watching hears that the receipt no longer says so.
+    token = watch.token(ana(conn), artifact)
+    conn.execute("UPDATE presence SET seen_at = seen_at - %s", (QUIET_AFTER,))
+
+    assert steps(conn, artifact, thread) == (True, False, False)
+    assert set(watch.changed(token, watch.token(ana(conn), artifact))) == {watch.Part.THREADS, watch.Part.PRESENCE}
 
 
 def test_an_agent_resolving_it_is_done(conn: Connection, sam: Store, artifact: str) -> None:

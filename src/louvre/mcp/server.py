@@ -13,6 +13,7 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
+from datetime import timedelta
 from enum import StrEnum
 from functools import partial
 from typing import Any, Final
@@ -31,7 +32,7 @@ from starlette.requests import Request
 from starlette.types import Receive, Scope, Send
 
 import louvre
-from louvre.core import db, presence
+from louvre.core import db, presence, wait
 from louvre.core.store import Store
 from louvre.core.wake import Wake
 from louvre.mcp import style
@@ -184,7 +185,7 @@ async def _wait(  # noqa: PLR0917  (a call, and what it runs with)
         The answer.
 
     Raises:
-        MCPError: The client left before there was one; nobody reads this.
+        MCPError: The client left before there was one, and nobody reads this; or the database is too busy to look.
     """
     try:
         waiting = call.begin(arguments)
@@ -199,11 +200,39 @@ async def _wait(  # noqa: PLR0917  (a call, and what it runs with)
             # Before the look, so a write that commits once it has read ends the wait after it.
             listener.clear()
             look = partial(call.look, waiting, last=wake.closed, gone=lambda: listener.gone)
-            answer = await anyio.to_thread.run_sync(_call, found, look, ctx, open_store)
+            try:
+                answer = await anyio.to_thread.run_sync(_call, found, look, ctx, open_store)
+            except MCPError:
+                # Too busy to look: the call is over, whatever its agent does next.
+                await _left(waiting, ctx, open_store, wake)
+                raise
             if answer is not None:
                 return answer
             await listener.wait(waiting.pause)
+    await _left(waiting, ctx, open_store, wake)
     raise MCPError(types.INTERNAL_ERROR, "the client left before anyone said anything")
+
+
+async def _left(
+    waiting: wait.Wait,
+    ctx: ServerRequestContext[Any, Any],
+    open_store: OpenStore,
+    wake: Wake,
+) -> None:
+    """Stop showing an agent waiting whose client has gone, unless it waits again."""
+    lasting = presence.WAIT_GRACE if waiting.cut else timedelta(0)
+    if not waiting.cut and not wake.closed:
+        # Then the write tells the pages open on the artifact at once: an expiry they learn of only as they poll.
+        await anyio.sleep(wait.AGAIN_WITHIN.total_seconds())
+
+    def leave() -> None:
+        try:
+            with open_store(ctx) as store:
+                waiting.leave(store, lasting=lasting)
+        except (Refused, *db.BUSY):
+            _log.warning("an agent that left a wait is shown waiting until it would have ended")
+
+    await anyio.to_thread.run_sync(leave)
 
 
 def _call(

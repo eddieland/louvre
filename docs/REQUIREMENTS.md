@@ -145,10 +145,12 @@ from its own calls, so one written against canopy's contract alone shows where i
 or a thread or a decision on it, keeps it present for two minutes. One that says more calls `presence_set`, a tool of
 Louvre's (D011), for as long as it names, up to fifteen minutes; the call that does what it said, publishing the version
 or the reply, ends it, as does saying it is done. Nothing is shown past its expiry, so a page never says an agent is
-working after it stopped: a stale "working" is worse than none. The page reads presence as it changes (U23), and every
-ten seconds while it is shown, for an expiry, which nothing writes, and for what came through another instance (D010); a
-presence is the moment's, in no feed and no inbox. People's own presence, who else is reading, is not built: nobody has
-asked for it.
+working after it stopped: a stale "working" is worse than none. An agent that said it is at work and has made no call on
+the artifact for ninety seconds is shown with the time it was last seen there, not as working, and one whose wait
+ends because its client left is shown waiting no longer, unless it left at a minute, as clients do that cut a call and
+make it again, which have fifteen seconds to. The page reads presence as it changes (U23), and every ten seconds while
+it is shown, for an expiry, which nothing writes, and for what came through another instance (D010); a presence is the
+moment's, in no feed and no inbox. People's own presence, who else is reading, is not built: nobody has asked for it.
 
 ### U15. An agent reviewing with a person waits for them in one call
 
@@ -185,10 +187,10 @@ the changes are marked once they have sent it; one reading an older version they
 ### U17. Each version says what its agent changed
 
 Built (2026-12-18), at the operator's word, outside the milestones (issue #108, after
-[lavish-axi](https://github.com/kunchenguid/lavish-axi)'s revisions legend). U8 marks what a new version changed, but not
-why. The note an agent gives `presence_set` as it revises (U14) is kept on the version it then publishes, and the page
-shows it beside a comparison and on the version's pill: the round's summary, in the agent's words. canopy's contract is
-unchanged: `artifact_publish` takes no note, and a version published without one shows none.
+[lavish-axi](https://github.com/kunchenguid/lavish-axi)'s revisions legend). U8 marks what a new version changed, but
+not why. The note an agent gives `presence_set` as it revises (U14) is kept on the version it then publishes, and the
+page shows it beside a comparison and on the version's pill: the round's summary, in the agent's words. canopy's
+contract is unchanged: `artifact_publish` takes no note, and a version published without one shows none.
 
 ### U18. A person's comment shows what became of it
 

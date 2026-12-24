@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Final
 
-from louvre.core.presence import Activity
+from louvre.core.presence import IS_QUIET, QUIET_AFTER, Activity
 from louvre.core.store import Store
 
 #: The most characters of a token, with room to spare.
@@ -64,12 +64,12 @@ def token(store: Store, artifact_id: str) -> str:
         assert found is not None  # noqa: S101  (a SELECT of values is one row)
         # Not when each last called, which changes nothing the page shows.
         present = store.connection.execute(
-            "SELECT author_id, display_name, activity, note, thread_id, since FROM presence"
-            " WHERE artifact_id = %s AND expires_at > now() ORDER BY author_id",
-            (artifact_id,),
+            f"SELECT p.author_id, p.display_name, p.activity, p.note, p.thread_id, p.since, {IS_QUIET} AS quiet"  # noqa: S608  (constant SQL; values are bound)
+            " FROM presence p WHERE p.artifact_id = %(a)s AND p.expires_at > now() ORDER BY p.author_id",
+            {"a": artifact_id, "quiet": QUIET_AFTER},
         ).fetchall()
     # A thread's receipt says a version came after its comment, and that an agent is replying in it (receipts).
-    replying = [(p["thread_id"], p["since"]) for p in present if p["activity"] == Activity.REPLYING]
+    replying = [(p["thread_id"], p["since"]) for p in present if p["activity"] == Activity.REPLYING and not p["quiet"]]
     return ".".join(
         (
             _digest(latest, artifact["title"], found["note"]),

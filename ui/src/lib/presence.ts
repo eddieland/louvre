@@ -1,4 +1,5 @@
 import type { Present } from '@/lib/api'
+import { clock } from '@/lib/format'
 
 /** The most agents the presence line names; the rest it counts. */
 export const MOST_NAMED = 3
@@ -12,20 +13,25 @@ const DOING: Record<Present['activity'], string> = {
     waiting: 'is waiting for your comments',
 }
 
-/** Say what an agent present on an artifact is doing, after its name: `is revising this page`. */
+/**
+ * Say what an agent present on an artifact is doing, after its name: `is revising this page`, or once it has gone
+ * quiet, `was revising this page, last seen here at 14:32`.
+ */
 export function doing(present: Present, numberOf: (threadId: string) => number | null): string {
     const n = present.activity === 'replying' && present.thread_id !== null ? numberOf(present.thread_id) : null
-    return n === null ? DOING[present.activity] : `is replying in thread ${String(n)}`
+    const said = n === null ? DOING[present.activity] : `is replying in thread ${String(n)}`
+    return present.quiet ? `${said.replace(/^is /u, 'was ')}, last seen here at ${clock(present.seen_at)}` : said
 }
 
-/** The names of the agents replying in a thread, as its note in the margin says they are. */
+/** The names of the agents replying in a thread, as its note in the margin says they are: none that has gone quiet. */
 export function replyingIn(present: readonly Present[], threadId: string): string[] {
     return present
-        .filter((p) => p.activity === 'replying' && p.thread_id === threadId)
+        .filter((p) => p.activity === 'replying' && p.thread_id === threadId && !p.quiet)
         .map((p) => p.author.display_name)
 }
 
-/** Split the agents present into those the line names and how many more it counts. */
+/** Split the agents present into those the line names, any gone quiet last, and how many more it counts. */
 export function named(present: readonly Present[]): { shown: Present[]; more: number } {
-    return { shown: present.slice(0, MOST_NAMED), more: Math.max(0, present.length - MOST_NAMED) }
+    const ordered = present.toSorted((a, b) => Number(a.quiet) - Number(b.quiet))
+    return { shown: ordered.slice(0, MOST_NAMED), more: Math.max(0, present.length - MOST_NAMED) }
 }

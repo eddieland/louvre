@@ -21,6 +21,13 @@ export function ago(iso: string, now: number = Date.now()): string {
     return 'just now'
 }
 
+const CLOCK = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** Say when an ISO 8601 time was on the reader's clock, such as "14:32". */
+export function clock(iso: string): string {
+    return CLOCK.format(new Date(iso))
+}
+
 const NUMERALS: [number, string][] = [
     [1000, 'M'],
     [900, 'CM'],

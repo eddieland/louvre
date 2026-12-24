@@ -6,7 +6,13 @@ written against canopy's contract alone shows where it works. One that says more
 reading, revising, or replying in a thread, with a line of note, for as long as it names; its calls keep it present
 meanwhile, and the call that does what it said, a version published or a comment written, brings it back to `here`,
 as an assistant's "is thinking" clears when it answers; the note it gave revising stays, on the version it published.
-Saying it is done ends its presence at once.
+Saying it is done ends its presence at once, though a wait of its still open says so again.
+
+An agent that crashes says nothing. What it said stands until its time runs out, but once none of its calls on the
+artifact has come for `QUIET_AFTER` it is `quiet`: a page then says when it was last heard from there, not that it is
+at work. Its calls on other artifacts, or on none, do not count: they may be another session's, whose calls would keep
+one that died at work here. A wait whose client has gone is over at once, or in `WAIT_GRACE` where clients are known to
+cut a call and make it again (`Presence.waited`), and until then its end is its own, which no other call moves.
 
 Nothing outlives its expiry: a read leaves out a presence past it, and the next call writes over it afresh, so no page
 says an agent is working after it has stopped. Every time is the database's, so every instance of the app agrees on
@@ -27,10 +33,19 @@ from louvre.core.store import Permission, Row, Store, Via, bounded, iso
 NOTED_FOR: Final = timedelta(minutes=2)
 #: How often a call is noted at most, on each artifact: a presence is seen to the nearest of these.
 NOTED_EVERY: Final = timedelta(seconds=15)
+#: How long an agent stays present waiting past its wait's end, so the page does not blink between two waits.
+WAIT_GRACE: Final = timedelta(seconds=15)
 #: How long an activity an agent says lasts, unless it names another, and the least and the most it may name.
 SAID_FOR: Final = timedelta(minutes=5)
 LEAST_FOR: Final = timedelta(seconds=10)
 MOST_FOR: Final = timedelta(minutes=15)
+#: How long after an agent's last call what it said it is doing is no longer taken as news. Writing a page whole, an
+#: agent makes no call for a while: a real one took 19 seconds over 11 kB. As a call is noted only so often, this may
+#: come up to `NOTED_EVERY` sooner.
+QUIET_AFTER: Final = timedelta(seconds=90)
+#: Whether the presence `p` is quiet, in SQL, `%(quiet)s` being `QUIET_AFTER`. An agent waiting is not: its call is
+#: still open.
+IS_QUIET: Final = "(p.activity NOT IN ('here', 'waiting') AND p.seen_at <= now() - %(quiet)s)"
 #: The most characters of an activity's note: a line.
 MAX_NOTE: Final = 140
 
@@ -59,8 +74,12 @@ def noted(store: Store, completes: Activity | None = None) -> None:
     author = store.scope.author
     if store.scope.via != Via.MCP or author.kind != "agent" or author.on_behalf_of is None or not store.named:
         return
-    # Once the call did what was said, or the presence expired, it starts again as here.
-    again = "(p.expires_at <= now() OR p.activity = %(completes)s)"
+    # Once the call did what was said, or the presence expired, it starts again as here; so does one whose wait is over,
+    # and which does something else than wait again.
+    again = (
+        "(p.expires_at <= now() OR p.activity = %(completes)s"
+        " OR p.activity = %(waiting)s AND p.expires_at <= now() + %(grace)s)"
+    )
     with store.writing():
         if completes == Activity.REVISING:
             # What it said it was changing is the version's note: the round's summary, as the versions list says it.
@@ -84,17 +103,22 @@ def noted(store: Store, completes: Activity | None = None) -> None:
             f" thread_id = CASE WHEN {again} THEN NULL ELSE p.thread_id END,"
             f" since = CASE WHEN {again} THEN now() ELSE p.since END,"
             " display_name = excluded.display_name, seen_at = now(),"
-            " expires_at = greatest(p.expires_at, now() + %(noted_for)s)"
+            # The time it named was for what it has now done; and a wait's end is the wait's, for it to find (`waited`).
+            f" expires_at = CASE WHEN {again} THEN now() + %(noted_for)s"
+            " WHEN p.activity = %(waiting)s THEN p.expires_at"
+            " ELSE greatest(p.expires_at, now() + %(noted_for)s) END"
             # Written once in a while, or whenever it would expire sooner than the call keeps it.
-            " WHERE p.seen_at <= now() - %(every)s OR p.expires_at < now() + %(noted_for)s - %(every)s"
-            " OR p.activity = %(completes)s",
+            f" WHERE p.seen_at <= now() - %(every)s OR {again}"
+            " OR p.activity <> %(waiting)s AND p.expires_at < now() + %(noted_for)s - %(every)s",
             {
                 "author": author.id,
                 "name": author.display_name,
                 "for": author.on_behalf_of,
                 "here": Activity.HERE.value,
+                "waiting": Activity.WAITING.value,
                 "noted_for": NOTED_FOR,
                 "every": NOTED_EVERY,
+                "grace": WAIT_GRACE,
                 "ids": sorted(store.named),
                 "completes": None if completes is None else completes.value,
             },
@@ -192,7 +216,8 @@ class Presence:
 
         Returns:
             Each agent, as a comment's author is named, with the person it works for named too; its activity, note,
-            and thread; since when it has been at it; when it last called; and when it is gone unless it calls again.
+            and thread; since when it has been at it; when it last called, and whether it has been `quiet` since; and
+            when it is gone unless it calls again.
 
         Raises:
             Refused: `out_of_scope` for a scope that may not read, or an artifact outside it; `not_found` for none.
@@ -201,12 +226,39 @@ class Presence:
         with store.reading():
             store.artifact_row(artifact_id)
             rows = store.connection.execute(
-                "SELECT p.*, a.display_name AS on_behalf_of_name FROM presence p"
+                f"SELECT p.*, a.display_name AS on_behalf_of_name, {IS_QUIET} AS quiet FROM presence p"  # noqa: S608  (constant SQL; values are bound)
                 " JOIN accounts a ON a.id = p.on_behalf_of"
-                " WHERE p.artifact_id = %s AND p.expires_at > now() ORDER BY p.since, p.author_id",
-                (artifact_id,),
+                " WHERE p.artifact_id = %(artifact)s AND p.expires_at > now() ORDER BY p.since, p.author_id",
+                {"artifact": artifact_id, "quiet": QUIET_AFTER},
             ).fetchall()
         return [_present_json(row) for row in rows]
+
+    def is_present(self, artifact_id: str) -> bool:
+        """Say whether the scope's agent is present on an artifact now, whatever it is doing.
+
+        Returns:
+            True when it is.
+        """
+        with self._store.reading():
+            row = self._store.connection.execute(
+                "SELECT 1 FROM presence WHERE artifact_id = %s AND author_id = %s AND expires_at > now()",
+                (artifact_id, self._store.scope.author.id),
+            ).fetchone()
+        return row is not None
+
+    def waited(self, artifact_id: str, until: str, *, lasting: timedelta = timedelta(0)) -> None:
+        """End the scope's agent's waiting, once `lasting` has passed, if it is the one `say` gave `until` as its end.
+
+        One that is waiting afresh has another end, and goes on.
+        """
+        store = self._store
+        with store.writing():
+            store.artifact_row(artifact_id)
+            store.connection.execute(
+                "UPDATE presence SET expires_at = least(expires_at, now() + %s) WHERE artifact_id = %s"
+                " AND author_id = %s AND activity = %s AND date_trunc('milliseconds', expires_at) = %s::timestamptz",
+                (lasting, artifact_id, store.scope.author.id, Activity.WAITING.value, until),
+            )
 
 
 def _present_json(row: Row) -> dict[str, object]:
@@ -221,6 +273,7 @@ def _present_json(row: Row) -> dict[str, object]:
         "activity": row["activity"],
         "note": row["note"],
         "thread_id": row["thread_id"],
+        "quiet": row["quiet"],
         "since": iso(row["since"]),
         "seen_at": iso(row["seen_at"]),
         "expires_at": iso(row["expires_at"]),

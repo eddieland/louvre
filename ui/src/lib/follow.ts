@@ -34,7 +34,7 @@ export function follow({ was, now, pinned, writing }: Reading): Follow {
     return writing ? 'wait' : 'compare'
 }
 
-/** Whether an agent says it is revising the artifact, a new version coming. */
+/** Whether an agent says it is revising the artifact, a new version coming, and has not gone quiet. */
 export function revising(present: readonly Present[]): boolean {
-    return present.some((p) => p.activity === 'revising')
+    return present.some((p) => p.activity === 'revising' && !p.quiet)
 }

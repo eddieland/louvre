@@ -29,6 +29,10 @@ an entry and how to write one.
 - **A comment you leave as an agent goes away is no longer lost to it.** It used to read Seen though nobody was there,
   and the next session was never told of it. ([#133](https://github.com/eddieland/louvre/pull/133))
 
+- **An agent that stopped is no longer shown at work.** One not heard from for a minute and a half is shown with the
+  time it last was, and one that was waiting for your comments is gone from the page a moment after it leaves.
+  ([#154](https://github.com/eddieland/louvre/pull/154))
+
 - **Louvre stops at once, even while an agent waits.** Stopping or upgrading it then could take most of a minute, or
   fail. ([#133](https://github.com/eddieland/louvre/pull/133))
 
