@@ -16,7 +16,8 @@ Next: how that changes later milestones, docs, or open questions.
 The milestones after M0 were written down 2026-10-23 from [REQUIREMENTS](../REQUIREMENTS.md): the UI and the
 interaction first, over mock data, then the store under them, at the operator's word. M8 onward were written down
 2026-10-24, at the operator's word: comparing versions, files beside a version, then maps. M14 onward were written down
-2026-12-21, from where Louvre stands then, below.
+2026-12-21, from where Louvre stands then, below. M21 onward were written down 2026-12-24, from the five moments
+below.
 
 ## Where Louvre stands
 
@@ -46,6 +47,9 @@ anyone else, and it is not offered to anyone until the loop is good. So the orde
 3. **Reach the organization** (M6, then M20): deploy when a second person or canopy's live check needs it, then reach
    people away from Louvre, which only matters once there is more than one.
 4. **Beside them, settle the contract with canopy** (M19), at the operator's word; most of it is canopy's.
+5. **Make the page feel alive, and trustworthy** (M21 to M24), proposed 2026-12-24 and small enough to go before M6, at
+   the operator's word: what a person and an agent do together on one page, below ("Five moments"). First that no
+   comment is lost, then the work seen where one looks.
 
 M6 keeps its number, though it comes after M18: it is the same milestone, waiting on a reason to run.
 
@@ -77,6 +81,42 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M18. An agent learns how its page ran](M18-page-errors.md): built, for the operator to accept (#120).
 - [M19. Louvre's tools, settled with canopy](M19-contract-settled.md): proposed; not started.
 - [M20. Reaching people away from Louvre](M20-reach.md): proposed; not started. After M6.
+- [M21. No comment stranded](M21-no-comment-stranded.md): proposed 2026-12-24; not started.
+- [M22. An agent's work shows at your comment](M22-work-at-the-comment.md): proposed 2026-12-24; not started.
+- [M23. What changed since you were here](M23-since-you-were-here.md): proposed 2026-12-24; not started.
+- [M24. Several agents, one calm line](M24-several-agents-calm.md): proposed 2026-12-24; not started.
+
+## Five moments
+
+What an excellent page is, as five moments one can see and measure. Measured 2026-12-24 on `main` as of #143, in
+Chromium at 1440 by 900 and 390 by 844, with a scripted agent, and a real one over MCP where a row says so.
+
+| Moment | Measure | Laptop today | Phone today | Wanted |
+|---|---|---|---|---|
+| An agent arrives: who it is, what it is about to do | From its word to the page | 0.07 to 0.23 s | 0.07 to 0.12 s | under 0.5 s |
+| | The page moves as five arrive, read from the top | 91 px | 150 px | 0 px (M24) |
+| Where it works | Shown on the page | no | no | on your comment's passage (M22) |
+| Your comment is picked up, and answered | Seen, with a real agent | 0.3 s | 0.4 s | under 0.5 s |
+| | Said there what it will do, while it revises | never | never | 0.5 s after it says so (M22) |
+| | From the comment to the version, a real agent | 23 s | 24 s | the agent's own time |
+| | Of that, the agent at work and only Seen shown | 19 s | 20 s | under 0.5 s (M22) |
+| | Read by an agent that then died | lost | lost | given to the next one (M21) |
+| The page changes before your eyes | From the version to its changes marked | 0.16 to 0.23 s | 0.15 to 0.21 s | under 0.5 s |
+| | The reader's place moves | 0 px | 0 px | 0 px |
+| | Changes since you last read, on opening | not said | not said | one act away (M23) |
+| An agent that stopped is not shown as working | After a crash, still "revising", its default time (900 s at most) | 300 s | 300 s | 120 s at most (M21) |
+| | After its client closed, still "waiting", in a five-minute wait (65 s in a default one) | 312 s | 312 s | 2 s (M21) |
+
+Each holds with several agents at once, on a phone, with reduced motion, and for a screen reader, or it does not count.
+
+They must also be worth it after the first week, when watching an agent work is no longer new. Three counts from what
+Louvre stores would say so, taken over a personal instance's second week:
+
+- Threads whose newest word is a person's, read by an agent over an hour ago and still open: near none (M21).
+- Versions after the first that carry a note, so that there is a word to show: seven in ten. Fewer, and the note is
+  asked for better before more is built on it (M22).
+- Rounds in which a person comments again within ten minutes of a version, so that they were there to watch: a third.
+  Fewer, and M23 matters more than M22.
 
 ## One round of a review, measured
 
@@ -110,8 +150,8 @@ What still hurts, the worst first:
   `louvre up` says, and let the catalogue read itself again while it is empty.
 - **A download of Postgres that fails once** ends the install with advice about `--database-url`. A 404 from Maven
   Central did, and was gone on the next run. Proposal: try again, then say first to run the line again.
-- **Two versions seconds apart** are each compared with the one before, so the first one's marks go before they are
-  read. Proposal: compare with the version the reader last commented on, until they comment again.
+- **Two versions seconds apart** (M23) are each compared with the one before, so the first one's marks go before they
+  are read. Proposal: compare with the version the reader last acted on, until they act again.
 - **Many versions on a phone** push Changes, Edit, and Comment off the toolbar's edge, which scrolls sideways and does
   not say so. Proposal: the versions scroll by themselves, and the actions stay.
 - **An agent waiting on a whole origin** (`feedback_wait` by `origin`) shows as waiting on none of its pages. Proposal:
@@ -135,4 +175,6 @@ Themes with a reason to build, not yet milestones; each becomes one when it is n
   D008), once every milestone before it is done.
 
 Not planned, for lack of anyone asking: people's own presence on a page (U14), webhooks for other readers (C1), a
-whiteboard, and telemetry.
+whiteboard, and telemetry. People's own presence was weighed again on 2026-12-24 and stays here: with one person and
+their agents there is nobody to show, and being seen to read has a cost for the one who reads, while an agent's
+presence tells them whether to wait. When a second person on a deployment asks (M6), begin with a count and no names.
