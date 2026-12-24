@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, THREADS_POLL } from './api'
-import { FIRST_BACKOFF, FIRST_PAUSE, LONGEST_BACKOFF, PLACES, SETTLED, useWatch, watch } from './watch'
+import { FIRST_BACKOFF, FIRST_PAUSE, LONGEST_BACKOFF, LONGEST_PAUSE, PLACES, SETTLED, useWatch, watch } from './watch'
 import type { Part, Watched } from './watch'
 
 /** An answer that takes a while to come, in milliseconds. */
@@ -117,11 +117,12 @@ describe('watch', () => {
         expect(found.pauses).toEqual([FIRST_PAUSE])
     })
 
-    it('asks ever less often of a server that calls everything changed each time, to a bound', async () => {
+    it('asks less often while changes keep coming at once, but at least once a second', async () => {
         const found = await watched(...Array.from({ length: 12 }, (_, n) => threads(`t${n}`)))
 
-        expect(found.pauses.slice(0, 3)).toEqual([2 * FIRST_PAUSE, 4 * FIRST_PAUSE, 8 * FIRST_PAUSE])
-        expect(found.pauses.at(-1)).toBe(THREADS_POLL)
+        expect(found.pauses.slice(0, 2)).toEqual([2 * FIRST_PAUSE, LONGEST_PAUSE])
+        expect(Math.max(...found.pauses)).toBe(LONGEST_PAUSE)
+        expect(LONGEST_PAUSE).toBeLessThanOrEqual(1000)
     })
 
     it('is quick again once changes stop coming at once', async () => {

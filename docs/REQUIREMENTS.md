@@ -265,8 +265,8 @@ another instance.
 Nothing is held while waiting (D013), and a server told to stop answers its waits and stops, rather than wait them out.
 As many pages may wait at once as the server's cap, and none on Vercel, where a wait would hold a function open. In
 one browser three pages wait at most, or at a plain HTTP address the one with the focus, so its few connections to a
-server are never all held. The rest read on the clock alone. Changes that keep coming at once are read ever less often,
-no slower than the clock.
+server are never all held. The rest read on the clock alone. Changes that keep coming at once are read less often, but
+at least once a second: an agent at work makes them steadily, and its version must not wait behind them.
 
 ## The contract
 

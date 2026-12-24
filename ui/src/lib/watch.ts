@@ -42,6 +42,10 @@ export const PLACES = 3
 /** How long the page waits before it asks again after a change, doubling while they come at once, in milliseconds: a
  *  burst of them, or a server that calls everything changed each time, is read at a bounded rate. */
 export const FIRST_PAUSE = 250
+/** The longest it waits after one, in milliseconds. What changes in a pause is told at once after it, which reads as
+ *  more of the burst, so an agent's steady calls take the pause to its bound and keep it there: it is no longer than a
+ *  reader may be left behind the agent they are talking with. */
+export const LONGEST_PAUSE = 1000
 /** How long an answer takes to come when changes are no longer coming at once, in milliseconds. */
 export const SETTLED = 1000
 
@@ -80,7 +84,7 @@ export async function watch({ since, signal, ask, onChange, pause, now }: Watchi
             if (said.changed.length > 0) {
                 onChange(said.changed, token)
                 rush = now() - asked < SETTLED ? rush + 1 : 0
-                wait = Math.min(FIRST_PAUSE * 2 ** rush, THREADS_POLL)
+                wait = Math.min(FIRST_PAUSE * 2 ** rush, LONGEST_PAUSE)
             } else {
                 rush = 0
             }
