@@ -19,8 +19,6 @@ export interface SinceLineProps {
  * each, the newest first, and the one act that marks the changes. It only offers: they may have come to read.
  */
 export function SinceLine({ read, versions, onShow }: SinceLineProps) {
-    const noted = versions.filter((v) => v.note).toReversed()
-    const earlier = noted.slice(NOTES)
     return (
         <section className="since" aria-label="Since you were here">
             <p>
@@ -29,6 +27,17 @@ export function SinceLine({ read, versions, onShow }: SinceLineProps) {
                     Show what changed
                 </button>
             </p>
+            <VersionNotes versions={versions} />
+        </section>
+    )
+}
+
+/** What the agent said of each version that carries a note, the newest first, those past a few behind how many. */
+export function VersionNotes({ versions }: { versions: readonly Version[] }) {
+    const noted = versions.filter((v) => v.note).toReversed()
+    const earlier = noted.slice(NOTES)
+    return (
+        <>
             <Notes versions={noted.slice(0, NOTES)} />
             {earlier.length > 0 ? (
                 <details>
@@ -36,13 +45,13 @@ export function SinceLine({ read, versions, onShow }: SinceLineProps) {
                     <Notes versions={earlier} />
                 </details>
             ) : null}
-        </section>
+        </>
     )
 }
 
 function Notes({ versions }: { versions: readonly Version[] }) {
     return versions.length === 0 ? null : (
-        <ul>
+        <ul className="version-notes">
             {versions.map((v) => (
                 <li key={v.n}>
                     <span className="since-n">{roman(v.n)}</span> <span className="since-note">{v.note}</span>

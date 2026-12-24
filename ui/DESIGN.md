@@ -208,7 +208,8 @@ turn a comparison on or off, or pick another version to read or compare with.
 - **The bar** under the toolbar names the earlier version as a row of roman pills, any earlier one to pick, and how
   much changed, which activates the summary: on a map, the features too (`1 feature moved, 1 added, 1 removed`). After
   it, in `ink`, what the agent said it was changing as it revised the later version, when it said something
-  (REQUIREMENTS U17); each version's pill shows that note on hover.
+  (REQUIREMENTS U17), and over several versions, each one's note, as "Since you were here" lists them; each version's
+  pill shows its note on hover.
 - **Moving.** `j` and `k` step through the summary and the changes in page order; on a narrow screen each opens in
   the sheet, and the summary opens with the comparison. The toolbar keeps Edit, "Comment on the page", and on a map
   "Comment where you are", each of which leaves the comparison, as selecting words and commenting does: what a reader
@@ -272,9 +273,18 @@ more, and changes in a burst are read a few times rather than one by one. The re
 what the server cannot hear of: the artifact as often as its threads, and every three seconds while an agent says it is
 revising. A reader never sees which of the two brought a change, nor that a question failed.
 
-- **A reader of the latest** is moved to the new version as it lands, comparing it with the one they were reading
-  (`?changes=N`, "Changes"), and a toast says so: "Version III is here, its changes marked." The lines they were reading
-  stay where they were on the screen: the page keeps the old version's room until the new one is laid out in it.
+- **A reader of the latest** is moved to the new version as it lands, its changes marked (`?changes=N`, "Changes"), and
+  a toast says so: "Version III is here, its changes marked." The lines they were reading stay where they were on the
+  screen, at the page's top too: the page keeps the old version's room until the new one is laid out in it, and what
+  comes above it is scrolled past, but for a question that comes where they can see it, which stays in view.
+- **Since when.** The changes are those since the version the reader last commented on, replied to, or closed the
+  changes at, else the one they opened; one they chose to compare with stands until then. So two versions seconds apart
+  are marked together: "Version III is here, the changes since version I marked."
+- **Out of view.** What changed above or below the screen as a version lands is said at its foot, with the toast and
+  after it: "↑ 2 above" and "↓ 3 below", in `accent`. Each goes to the nearest that way, as "Show what changed" goes to
+  the first ("Since you were here"); the page does not move until one is pressed. They count what has not been on the
+  screen since the version landed, so they go as the reader comes to it, and with the comparison. A screen reader hears
+  the count once, as the version lands, not as it changes.
 - **A reader with a thread open** is moved too, and the thread stays open beside the changes, for the agent's answer to
   be read, and answered, with what it did. It stands where it stood, until they close it.
 - **A reader writing a comment** or a reply keeps their place and what they wrote, focus and all, as the new version

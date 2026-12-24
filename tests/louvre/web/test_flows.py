@@ -2042,6 +2042,97 @@ def test_a_version_comes_with_its_changes_marked_beside_the_thread_that_asked_fo
     expect(page.locator(".rail > .change")).to_have_count(3)
 
 
+def test_what_lands_after_a_comment_is_marked_since_the_version_commented_on(context: BrowserContext) -> None:
+    secret = mint(context)
+    artifact = publish(context)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    shown(page)
+
+    def revise(words: str) -> None:
+        content = f"<h1>Cache report</h1><p>We should shard it.</p><p>{words}</p>"
+        made = {"title": "Cache report", "content_type": "text/html", "content": content}
+        call(context, secret, "artifact_publish", artifact_id=artifact, **made)
+
+    revise("Measured once.")
+    page.wait_for_url(re.compile(r"changes=1$"))
+    expect(page.locator(".rail > .change").first).to_be_visible()
+    select(page, "We should shard it.", "shard")
+    page.click("button.add")
+    page.fill(".thread[data-id=draft] textarea", "Which one?")
+    page.keyboard.press("Control+Enter")
+    expect(page.locator(".thread.is-active .comments")).to_contain_text("Which one?")
+
+    revise("Measured twice.")
+    page.wait_for_url(re.compile(r"changes=2$"))
+
+
+@pytest.mark.parametrize("scroll", [0, 1500], ids=["top", "middle"])
+@pytest.mark.parametrize("width", [1440, 390], ids=["laptop", "phone"])
+def test_versions_seconds_apart_are_marked_together_and_say_which_way_their_changes_are(
+    context: BrowserContext,
+    width: int,
+    scroll: int,
+) -> None:
+    secret = mint(context)
+    made = {"title": "Cache report", "content_type": "text/html"}
+    lines = [f"Line {n} of the report." for n in range(160)]
+
+    def publish(*reworded: int, **which: str) -> str:
+        for line in reworded:
+            lines[line] = f"The line numbered {line}, reworded."
+        content = "".join(f"<p>{text}</p>" for text in lines)
+        said = call(context, secret, "artifact_publish", content=content, **made, **which)
+        return str(json.loads(said)["artifact_id"])
+
+    artifact = publish()
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"/a/{artifact}")
+    expect(page.locator("iframe.exhibit")).to_have_css("height", re.compile(r"^\d{4,}(\.\d+)?px$"))
+    page.evaluate(f"scrollTo(0, {scroll})")
+    # From the top there is nothing above, so all of it is below.
+    above = 1 if scroll else 0
+    top = "document.querySelector('iframe.exhibit').getBoundingClientRect().top"
+    was = page.evaluate(top)
+    changed, steps = page.locator(".rail > .change"), page.get_by_label("Changes out of view")
+    heard = page.locator("output.sr-only")
+
+    publish(2 if scroll else 100, 120, artifact_id=artifact)
+    expect(changed).to_have_count(2, timeout=DEADLINE * 1000)
+    expect(heard).to_have_text("1 change above, 1 below" if above else "2 changes below")
+    if above:
+        # The next lands once the page is no longer kept still for this one, as it is a few seconds later.
+        page.wait_for_function("() => document.documentElement.style.overflowAnchor === ''")
+    publish(4 if scroll else 110, 140, artifact_id=artifact)
+    # Both versions' changes, since the one they opened, and how much is each way; and the page has not moved.
+    expect(changed).to_have_count(4, timeout=DEADLINE * 1000)
+    page.wait_for_url(re.compile(r"changes=1$"))
+    expect(page.locator(".toast")).to_contain_text("Version III is here, the changes since version I marked.")
+    expect(steps).to_have_text("\u2191 2 above\u2193 2 below" if above else "\u2193 4 below")
+    expect(heard).to_have_text("2 changes above, 2 below" if above else "4 changes below")
+    assert abs(page.evaluate(top) - was) <= 1
+
+    # A step goes to the nearest that way, its note open with the focus; once seen, it is counted no more.
+    steps.get_by_role("button", name=re.compile(r"below$")).click()
+    nearest = 120 if scroll else 100
+    passage = page.frame_locator("iframe.exhibit").locator("p", has_text=f"numbered {nearest},")
+    expect(passage).to_be_in_viewport(ratio=1)
+    expect(page.locator(".change.is-active button")).to_be_focused()
+    expect(page.locator(".change.is-active")).to_contain_text(f"numbered {nearest}")
+    expect(steps).not_to_contain_text("2 below" if above else "4 below")
+    if above:
+        steps.get_by_role("button", name=re.compile(r"above$")).click()
+        expect(page.frame_locator("iframe.exhibit").locator("p", has_text="numbered 4,")).to_be_in_viewport(ratio=1)
+
+    # Closed, those are read: what lands next is marked since then.
+    page.get_by_role("button", name="Changes", exact=True).evaluate("(control) => control.click()")
+    expect(steps).to_have_count(0)
+    publish(60, artifact_id=artifact)
+    page.wait_for_url(re.compile(r"changes=3$"))
+    expect(changed).to_have_count(1)
+
+
 @pytest.mark.parametrize("width", [1440, 390], ids=["laptop", "phone"])
 def test_a_reader_back_after_three_versions_is_offered_what_changed_and_taken_to_the_first_of_it(
     context: BrowserContext,
@@ -2358,13 +2449,17 @@ def test_many_versions_scroll_by_themselves_and_the_actions_stay_in_reach(phone:
     # One version on, the row follows it, and the page does not move.
     page.wait_for_function("() => document.documentElement.scrollHeight > innerHeight + 200")
     page.evaluate("() => scrollTo(0, 60)")
-    before = page.evaluate("scrollY")
-    assert before > 0
+    assert page.evaluate("scrollY") == 60
+    top = "e => e.getBoundingClientRect().top"
+    exhibit = page.locator("iframe.exhibit")
+    before = exhibit.evaluate(top)
     call(phone, secret, "artifact_publish", content=tall.format(13), artifact_id=artifact, **made)
     expect(versions).to_have_count(13)
     page.wait_for_url(re.compile(r"changes=12$"))
     expect(page.locator(".toolbar .pill[data-current]")).to_have_text("XIII")
-    assert page.evaluate("scrollY") == before
+    expect(page.locator(".compare-bar")).to_be_visible()
+    # What is on the screen stays, by scrolling past what comes above it.
+    assert exhibit.evaluate(top) == pytest.approx(before, abs=1)
 
     # A reader who scrolls the row keeps their place in it as it gets another width.
     page.evaluate("() => scrollTo(0, 0)")
@@ -2790,6 +2885,8 @@ def test_a_question_that_comes_with_a_version_is_answered_beside_its_changes(con
     card = page.locator(".decision")
     expect(card).to_contain_text("Until when?")
     expect(page.locator(".rail > .change")).to_have_count(1)
+    # It is where the reader sees it, though the page keeps its lines where they were as a version lands.
+    expect(card.locator(".option", has_text="Noon")).to_be_in_viewport(ratio=1)
     card.locator(".option", has_text="Noon").hover()
     next(f for f in page.frames if "/content/" in f.url).wait_for_function(
         "() => CSS.highlights.get('louvre-strong')?.size === 1",

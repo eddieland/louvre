@@ -84,15 +84,15 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M21. No comment stranded](M21-no-comment-stranded.md): built 2026-12-24, for the operator to accept.
 - [M22. An agent's work shows at your comment](M22-work-at-the-comment.md): built 2026-12-24, for the operator to
   accept.
-- [M23. What changed since you were here](M23-since-you-were-here.md): in progress: a page opened again offers what
-  changed (#159); versions that land while it is open are next.
+- [M23. What changed since you were here](M23-since-you-were-here.md): built 2026-12-24, for the operator to
+  accept.
 - [M24. Several agents, one calm line](M24-several-agents-calm.md): proposed 2026-12-24; not started.
 
 ## Five moments
 
 What an excellent page is, as five moments one can see and measure. Measured 2026-12-24 on `main` as of #143, in
 Chromium at 1440 by 900 and 390 by 844, with a scripted agent, and a real one over MCP where a row says so. The rows
-that name M21 or M22 were measured again once each was built, the same day.
+that name M21, M22, or M23 were measured again once each was built, the same day.
 
 | Moment | Measure | Laptop today | Phone today | Wanted |
 |---|---|---|---|---|
@@ -106,7 +106,7 @@ that name M21 or M22 were measured again once each was built, the same day.
 | | Read by an agent that then died, a real one | the next one's after 2 minutes | the same | given to the next one (M21) |
 | The page changes before your eyes | From the version to its changes marked | 0.16 to 0.23 s | 0.15 to 0.21 s | under 0.5 s |
 | | The reader's place moves | 0 px | 0 px | 0 px |
-| | Changes since you last read, on opening | not said | not said | one act away (M23) |
+| | Changes since you last read, on opening | one act away, 0.33 s | the same, 0.34 s | one act away (M23) |
 | An agent that stopped is not shown as working | After a crash, still "revising" | 91 s | 91 s | 120 s at most (M21) |
 | | After its client closed, still "waiting" | 1.3 s | 1.3 s | 2 s (M21) |
 
@@ -161,8 +161,6 @@ What still hurts, the worst first:
 - **The server away for some twenty seconds** replaces an open artifact with "It did not load", and a comment being
   written on it is lost. Proposal: keep the page and what is written, as a board stays since #148, and say it beside
   them.
-- **Two versions seconds apart** (M23) are each compared with the one before, so the first one's marks go before they
-  are read. Proposal: compare with the version the reader last acted on, until they act again.
 - **An agent waiting on a whole origin** (`feedback_wait` by `origin`) shows as waiting on none of its pages. Proposal:
   show it on every page of that origin.
 
