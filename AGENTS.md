@@ -57,6 +57,7 @@ make ui-check                                   # ui/: format, lint, types, unit
 make ui-build                                   # ui/dist, which `louvre serve` serves
 make screenshots                                # every page at every screen size, rewriting docs/screenshots/
 make snapshots                                  # record the snapshots that differ
+make rounds                                     # what a round of a review costs a person, to compare two builds
 make hooks                                      # optional: the formatters and linters on each commit
 ```
 

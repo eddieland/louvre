@@ -127,14 +127,30 @@ has a cost assumed for it (a second or so a click, two or three to select words,
 what to do), and typing and the agent's own work are left out. So the seconds compare one build with another, and are
 not how long a person takes; a second run of each came within a second a round. #139 to #142 are the difference.
 
+`make rounds` plays them again. Every number here is by that script: an earlier one counted some of the agent's work as
+waiting. A checkout from before the script takes a copy of `scripts/rounds/`.
+
 | Over 15 rounds | Laptop, before | after | Phone, before | after |
 |---|---|---|---|---|
-| Seconds a round | 15.0 | 7.9 | 14.7 | 8.3 |
+| Seconds a round | 14.5 | 7.9 | 13.3 | 8.4 |
 | Clicks a round | 3.9 | 3.0 | 5.1 | 4.3 |
-| Seconds waiting on Louvre, in all | 59.8 | 6.7 | 55.6 | 6.7 |
-| Longest single wait, in seconds | 13.0 | 1.4 | 13.1 | 1.3 |
+| Seconds waiting on Louvre, in all | 52.5 | 6.3 | 45.1 | 7.6 |
+| Longest single wait, in seconds | 13.2 | 0.5 | 13.2 | 0.6 |
 | Times the page jumped away | 4 | 0 | 2 | 0 |
-| Times nothing said what to do | 3 | 2 | 4 | 2 |
+| Times nothing said what to do | 3 | 2 | 2 | 2 |
+
+It plays three more kinds, not in that table: a board that is open while its agents work on its pages, the first five
+minutes from where `louvre up` ends, and the toolbar of a page with twelve versions. These are after #144. The install
+is not among them: the README's line took 7 seconds for a new user of the machine, Postgres's download included.
+
+| A round | Laptop, before | Phone, before |
+|---|---|---|
+| A board, open: seconds, clicks | 8.9, 2.2 | 9.3, 3.2 |
+| Times in 5 it did not say what is new | 4 | 4 |
+| The first five minutes: seconds, clicks | 6.2, 1.3 | 6.5, 2.0 |
+| Times in 3 nothing said what to do | 2 | 2 |
+| Many versions: seconds, clicks | 3.6, 1.3 | 5.8, 1.7 |
+| Times in 3 a control was off the edge | 0 | 1 |
 
 What still hurts, the worst first:
 
@@ -144,8 +160,6 @@ What still hurts, the worst first:
 - **A button on a page takes no comment, and nothing says so.** Clicking it runs the page's own script, as it should.
   Proposal: after a click on a control, the margin offers a comment that names it by its label, as it does for an image
   without a caption.
-- **A download of Postgres that fails once** ends the install with advice about `--database-url`. A 404 from Maven
-  Central did, and was gone on the next run. Proposal: try again, then say first to run the line again.
 - **Two versions seconds apart** (M23) are each compared with the one before, so the first one's marks go before they
   are read. Proposal: compare with the version the reader last acted on, until they act again.
 - **Many versions on a phone** push Changes, Edit, and Comment off the toolbar's edge, which scrolls sideways and does
