@@ -164,11 +164,12 @@ turn a comparison on or off, or pick another version to read or compare with.
 - **In the frame**, the bridge paints the words the later version added or rewrote with a `chg` band, `chg-strong`
   hovered or active, as it paints a thread's passage, changing none of the author's markup. Words removed are not on
   the page to paint; their note sits level with where they were.
-- **In the margin**, the threads make way. A summary heads it: since which version, how many changes and words, and
-  each thread on the earlier version's text by who started it and what they said, then what became of its passage
-  (unchanged, changed beside it, or reworded or removed, the last two in `accent`), whether it is resolved, and its
-  replies since. Activating one leaves the comparison with that thread open. Below the summary, each change is a note
-  level with its passage, like a thread's: its kind as a label (Added, Removed, Rewritten), the words it removed
+- **In the margin**, the threads make way, but for one that was open as a version landed ("Following"), whose passage is
+  lit only as its note is hovered, so the changes to it show. A summary heads it: since which version, how many changes
+  and words, and each thread on the earlier version's text by who started it and what they said, then what became of its
+  passage (unchanged, changed beside it, or reworded or removed, the last two in `accent`), whether it is resolved, and
+  its replies since. Activating one leaves the comparison with that thread open. Below the summary, each change is a
+  note level with its passage, like a thread's: its kind as a label (Added, Removed, Rewritten), the words it removed
   struck through, and the words it added on a `chg-strong` underline, four lines of each at most.
 - **On a map** Louvre draws, each feature the later version added, removed, or moved is lit on the map in the same
   sage, at full strength: a halo under it where it is now, for one added or moved; where it was, dashed and hollow, for
@@ -245,8 +246,12 @@ revising. A reader never sees which of the two brought a change, nor that a ques
 - **A reader of the latest** is moved to the new version as it lands, comparing it with the one they were reading
   (`?changes=N`, "Changes"), and a toast says so: "Version III is here, its changes marked." The lines they were reading
   stay where they were on the screen: the page keeps the old version's room until the new one is laid out in it.
-- **A reader writing a comment**, or with a thread open to reply in, stays where they are, what they wrote kept, and
-  the toast offers "Show changes"; the comment goes on the latest version, as every comment does.
+- **A reader with a thread open** is moved too, and the thread stays open beside the changes, for the agent's answer to
+  be read, and answered, with what it did. It stands where it stood, until they close it.
+- **A reader writing a comment** or a reply keeps their place and what they wrote, focus and all, as the new version
+  comes under it, and the toast says its changes are marked once they have sent it. Then they are, or once they have
+  dropped it, since the version whose changes they saw last. With changes shown already, the new ones are marked with
+  them. An agent that resolves the thread meanwhile takes nothing from them.
 - **A reader with edits not sent** stays at the version they are on, and is offered to take them along ("Editing").
 - **A reader of an older version**, chosen by its pill, stays on it; the toast says the new one is out, and the note
   under the toolbar links to it.

@@ -1449,6 +1449,13 @@
         body.sheet-open .rail {
             transform: none;
         }
+        /* Clear of the sheet, whose thread the reader is reading. */
+        body.sheet-open:not(.editing) .toast {
+            top: 0.75rem;
+            bottom: auto;
+            width: max-content;
+            max-width: calc(100vw - 2rem);
+        }
         /* While editing, the sheet leaves over half the screen to the page, and the page room to scroll above it. */
         body.editing .rail {
             max-height: 44dvh;

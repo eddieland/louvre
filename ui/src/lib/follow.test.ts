@@ -24,9 +24,14 @@ describe('follow', () => {
         expect(follow({ was: 2, now: 3, pinned: false, writing: false })).toBe('compare')
     })
 
-    it('only says so to a reader who chose a version, or who is writing', () => {
+    it('only says so to a reader who chose a version', () => {
         expect(follow({ was: 2, now: 3, pinned: true, writing: false })).toBe('say')
-        expect(follow({ was: 2, now: 3, pinned: false, writing: true })).toBe('say')
+        expect(follow({ was: 2, now: 3, pinned: true, writing: true })).toBe('say')
+    })
+
+    it('waits for a reader who is writing, then compares with the version they saw last', () => {
+        expect(follow({ was: 2, now: 3, pinned: false, writing: true })).toBe('wait')
+        expect(follow({ was: 2, now: 4, pinned: false, writing: false })).toBe('compare')
     })
 
     it('knows when an agent is revising', () => {

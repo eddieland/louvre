@@ -12,6 +12,8 @@ export interface ComposerProps {
     /** Whether the field takes the focus when it appears: when the reader opened it themselves. `still` takes it
      *  without scrolling to the field, for a note the margin has yet to place. */
     focused?: boolean | 'still'
+    /** Hear the text as it is typed, and once more, empty, when it is sent. */
+    onType?: (body: string) => void
     /** Send the text: resolves once it is saved, and rejects with why it was not. */
     onSubmit: (body: string) => Promise<unknown>
     /** Leave without sending. */
@@ -27,6 +29,7 @@ export function Composer({
     submitLabel,
     initial = '',
     focused = false,
+    onType,
     onSubmit,
     onCancel,
 }: ComposerProps) {
@@ -43,6 +46,11 @@ export function Composer({
         }
     }, [focused])
 
+    const type = (text: string) => {
+        setBody(text)
+        onType?.(text)
+    }
+
     const send = async () => {
         const text = body.trim()
         if (!text || pending) {
@@ -52,7 +60,7 @@ export function Composer({
         setError(null)
         try {
             await onSubmit(text)
-            setBody('')
+            type('')
         } catch (error_) {
             setError(error_ instanceof Error ? error_.message : 'It did not save. Try again.')
         } finally {
@@ -87,7 +95,7 @@ export function Composer({
                 aria-label={placeholder}
                 maxLength={4000}
                 onChange={(event) => {
-                    setBody(event.target.value)
+                    type(event.target.value)
                     const field = event.target
                     field.style.height = 'auto'
                     field.style.height = `${field.scrollHeight}px`

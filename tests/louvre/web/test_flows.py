@@ -1812,6 +1812,76 @@ def test_a_new_version_and_a_comment_come_at_once_to_a_reader_who_keeps_their_pl
     assert abs(page.evaluate(top) - was) <= 1
 
 
+@pytest.mark.parametrize("width", [1440, 390], ids=["laptop", "phone"])
+def test_a_version_comes_with_its_changes_marked_beside_the_thread_that_asked_for_it(
+    context: BrowserContext,
+    width: int,
+) -> None:
+    secret = mint(context)
+    made = {"title": "Cache report", "content_type": "text/html"}
+    lines = [f"Line {n} of the report." for n in range(100)]
+
+    def revise(line: int, words: str) -> None:
+        lines[line] = words
+        made["content"] = "".join(f"<p>{text}</p>" for text in lines)
+        call(context, secret, "artifact_publish", artifact_id=artifact, **made)
+
+    made["content"] = "".join(f"<p>{text}</p>" for text in lines)
+    artifact = json.loads(call(context, secret, "artifact_publish", **made))["artifact_id"]
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"/a/{artifact}")
+    page.frame_locator("iframe.exhibit").locator("p", has_text="Line 60 of").scroll_into_view_if_needed()
+    select(page, "Line 60", "60")
+    page.click("button.add")
+    page.fill(".thread[data-id=draft] textarea", "Say which line this is.")
+    page.keyboard.press("Control+Enter")
+    thread = page.locator(".thread.is-active")
+    expect(thread.locator(".comments")).to_contain_text("Say which line this is.")
+    next(f for f in page.frames if "/content/" in f.url).wait_for_function(
+        "() => CSS.highlights.get('louvre-strong')?.size === 1",
+    )
+    [mine] = context.request.get(f"/api/artifacts/{artifact}/threads").json()["threads"]
+
+    # A version that lands as they write more waits for them, what they wrote kept, though it rewords the thread's own
+    # words; once it is sent, all that changed is marked, and the thread is still at hand.
+    reply, comments, toast = thread.locator("textarea"), thread.locator(".comments"), page.locator(".toast")
+    reply.fill("Its number")
+    revise(60, "The sixtieth, and the last to matter.")
+    expect(toast).to_contain_text("Version II is here. Its changes are marked once you have sent this.")
+    expect(thread).to_contain_text("The passage is not in version II.")
+    revise(10, "Line ten.")
+    expect(toast).to_contain_text("Version III is here")
+    expect(reply).to_be_focused()
+    expect(reply).to_be_in_viewport()
+    page.keyboard.press("Control+Enter")
+    page.wait_for_url(re.compile(r"changes=1"))
+    expect(page.locator(".rail > .change")).to_have_count(2)
+    expect(thread).to_be_in_viewport()
+
+    # The agent answers there, and what lands as it is answered is marked with the rest.
+    call(context, secret, "comment_reply", thread_id=mine["id"], body="Said, or do you want it twice?")
+    expect(comments).to_contain_text("do you want it twice?", timeout=DEADLINE * 1000)
+    reply.fill("Once will do")
+    revise(20, "Line twenty.")
+    expect(toast).to_contain_text("Version IV is here, its changes marked.")
+    expect(page.locator(".rail > .change")).to_have_count(3)
+    expect(reply).to_have_value("Once will do")
+
+    # The agent resolves it, and what they were writing is still theirs to send.
+    call(context, secret, "thread_resolve", thread_id=mine["id"], resolved=True)
+    expect(thread).to_contain_text("Resolved")
+    expect(reply).to_have_value("Once will do")
+    page.keyboard.press("Control+Enter")
+    expect(comments).to_contain_text("Once will do")
+
+    # Escape closes it, and leaves the changes.
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("Escape")
+    expect(page.locator(".rail .thread", has_text="Its number")).to_have_count(0)
+    expect(page.locator(".rail > .change")).to_have_count(3)
+
+
 def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(context: BrowserContext) -> None:
     secret = mint(context)
     long = "".join(f"<p>Line {n} of the report.</p>" for n in range(200))

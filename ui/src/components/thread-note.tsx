@@ -33,6 +33,10 @@ export interface ThreadNoteProps {
     onActivate: () => void
     /** The pointer came onto it, or left it. */
     onHover: (on: boolean) => void
+    /** The reply the reader is writing in it: kept by the page, as the note may move in the margin under them. */
+    reply?: string | undefined
+    /** Hear the reply as it is typed. */
+    onType?: (reply: string) => void
     /** Close it, or drop the draft. */
     onClose: () => void
     /** Send a reply, or a draft's first comment. */
@@ -170,7 +174,7 @@ function DraftBody({ thread, onReply, onClose }: ThreadNoteProps) {
 }
 
 function Actions(props: ThreadNoteProps & { thread: Thread }) {
-    const { thread, account, writable, onReply, onResolve, onClose } = props
+    const { thread, account, writable, reply, onType, onReply, onResolve, onClose } = props
     if (!account) {
         return (
             <div className="actions">
@@ -178,23 +182,24 @@ function Actions(props: ThreadNoteProps & { thread: Thread }) {
             </div>
         )
     }
-    if (thread.state === 'resolved') {
-        return (
-            <div className="actions">
-                <button type="button" className="action" onClick={() => onResolve(false)}>
-                    Reopen
-                </button>
-            </div>
-        )
-    }
+    const resolved = thread.state === 'resolved'
     return (
         <>
-            {writable ? (
-                <Composer placeholder="Reply" submitLabel="Reply" onSubmit={onReply} onCancel={onClose} />
+            {/* An agent may resolve it while the reader is writing, whose field is theirs still. */}
+            {writable && (!resolved || reply !== undefined) ? (
+                <Composer
+                    placeholder="Reply"
+                    submitLabel="Reply"
+                    initial={reply}
+                    focused={reply ? 'still' : false}
+                    onType={onType}
+                    onSubmit={onReply}
+                    onCancel={onClose}
+                />
             ) : null}
             <div className="actions">
-                <button type="button" className="action" onClick={() => onResolve(true)}>
-                    Resolve
+                <button type="button" className="action" onClick={() => onResolve(!resolved)}>
+                    {resolved ? 'Reopen' : 'Resolve'}
                 </button>
             </div>
         </>
