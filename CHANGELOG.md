@@ -15,7 +15,7 @@ an entry and how to write one.
 - **See your agent at work on your comment.** Once it has read what you wrote and says what it is about to change, your
   comment says who is on it and what they are doing, and its passage is marked on the page until the new version lands.
   An agent not heard from for a minute and a half is no longer shown as working: the page says when it last was.
-  ([#PR](https://github.com/eddieland/louvre/pull/PR))
+  ([#149](https://github.com/eddieland/louvre/pull/149))
 
 - **You and your agent hear each other at once.** A comment reaches a waiting agent as you post it, and its new
   version, reply, or question comes to your open page in a moment rather than up to fifteen seconds later, with the
