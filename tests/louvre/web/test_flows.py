@@ -77,6 +77,21 @@ def context(browser: Browser, live_app: str) -> Iterator[BrowserContext]:
     made.close()
 
 
+@pytest.fixture
+def phone(browser: Browser, live_app: str) -> Iterator[BrowserContext]:
+    """A browser signed in as Ana, on a phone."""
+    made = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        is_mobile=True,
+        has_touch=True,
+        base_url=live_app,
+    )
+    signed = made.request.post("/auth/dev", data={"login": "ana", "name": "Ana Ruiz"}, headers=WRITES)
+    assert signed.status == 204
+    yield made
+    made.close()
+
+
 def publish(context: BrowserContext, content: str = PAGE) -> str:
     """Publish `content` as Ana's agent, through the MCP server with a token she mints, and return its id."""
     minted = context.request.post(
@@ -2108,23 +2123,13 @@ def test_a_control_does_what_its_page_made_it_do_and_is_then_there_to_comment_on
     expect(offer).to_have_count(0)
 
 
-def test_a_control_is_named_at_the_foot_of_a_phone_and_a_scripts_own_click_is_no_press(
-    browser: Browser,
-    live_app: str,
-) -> None:
+def test_a_control_is_named_at_the_foot_of_a_phone_and_a_scripts_own_click_is_no_press(phone: BrowserContext) -> None:
     content = """<h1>Order</h1>
         <button id="send" onclick="document.querySelector('#other').click()">Yes, send it</button>
         <button id="other" onclick="document.body.dataset.sent = 'yes'">Next slide</button>
         <label for="size">Size</label><select id="size"><option>Small</option><option>Large</option></select>
         <p><label id="weekly"><input type="checkbox"> Email me weekly</label></p>
         <div role="tab" id="tab">Reviews</div>"""
-    phone = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        is_mobile=True,
-        has_touch=True,
-        base_url=live_app,
-    )
-    assert phone.request.post("/auth/dev", data={"login": "ana", "name": "Ana Ruiz"}, headers=WRITES).status == 204
     page = phone.new_page()
     page.goto(f"/a/{publish(phone, content)}")
     frame = page.frame_locator("iframe.exhibit")
@@ -2152,7 +2157,40 @@ def test_a_control_is_named_at_the_foot_of_a_phone_and_a_scripts_own_click_is_no
     field.fill("Off, to begin with.")
     page.locator(".thread[data-id=draft]").get_by_role("button", name="Comment").tap()
     expect(page.locator(".thread:not([data-id=draft])")).to_have_count(1)
-    phone.close()
+
+
+def test_many_versions_scroll_by_themselves_and_the_actions_stay_in_reach(phone: BrowserContext) -> None:
+    secret = mint(phone)
+    made = {"title": "Arrival", "content_type": "text/html"}
+    artifact = json.loads(call(phone, secret, "artifact_publish", content="<p>By 1 pm.</p>", **made))["artifact_id"]
+    for n in range(2, 13):
+        call(phone, secret, "artifact_publish", content=f"<p>By {n} pm.</p>", artifact_id=artifact, **made)
+    page = phone.new_page()
+    page.goto(f"/a/{artifact}")
+    versions = page.get_by_role("link", name=re.compile(r"^Version \d+$"))
+
+    def in_reach() -> None:
+        for action in ("Changes", "Edit", "Comment", "All"):
+            expect(page.get_by_role("button", name=action, exact=True)).to_be_in_viewport(ratio=1)
+
+    expect(versions).to_have_count(12)
+    expect(versions.last).to_be_in_viewport(ratio=1)
+    expect(versions.first).not_to_be_in_viewport()
+    in_reach()
+
+    # One version on, the row follows it, and the page does not move.
+    page.evaluate("() => scrollTo(0, 60)")
+    before = page.evaluate("scrollY")
+    call(phone, secret, "artifact_publish", content="<p>By 1 am.</p>", artifact_id=artifact, **made)
+    expect(versions).to_have_count(13)
+    page.wait_for_url(re.compile(r"changes=12$"))
+    expect(page.locator(".toolbar .pill[data-current]")).to_have_text("XIII")
+    assert page.evaluate("scrollY") == before
+
+    page.evaluate("() => scrollTo(0, 0)")
+    page.get_by_role("link", name="Version 6", exact=True).tap()
+    expect(page.locator(".older")).to_contain_text("This is version VI")
+    expect(page.locator(".toolbar .pill[data-current]")).to_be_in_viewport(ratio=1)
 
 
 def test_a_reader_with_seven_pages_shown_still_comments_at_once(context: BrowserContext) -> None:

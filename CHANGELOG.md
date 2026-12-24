@@ -38,6 +38,9 @@ an entry and how to write one.
 - **A question stays on the page while its changes are shown.** One that came with a new version was hidden until you
   left the changes, and nothing said so. ([#147](https://github.com/eddieland/louvre/pull/147))
 
+- **Changes, Edit, and Comment stay in reach on a phone.** On a page with many versions the versions scroll by
+  themselves, and nothing is off the screen's edge. ([#152](https://github.com/eddieland/louvre/pull/152))
+
 - **A new Louvre says what to do first.** With nothing published yet, the page says what `louvre up` says, to ask your
   agent for a page, and the first one appears there by itself. ([#150](https://github.com/eddieland/louvre/pull/150))
 

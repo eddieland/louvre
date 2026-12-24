@@ -260,6 +260,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     const frameRef = useRef<HTMLIFrameElement>(null)
     const railRef = useRef<HTMLElement>(null)
+    const versionsRef = useRef<HTMLDivElement>(null)
     const toggleRef = useRef<HTMLButtonElement>(null)
     const goneRef = useRef<HTMLDivElement>(null)
 
@@ -941,6 +942,20 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         rail.style.minHeight = `${end + goneHeight + GAP}px`
     })
     useLayoutEffect(() => layout())
+    useLayoutEffect(() => {
+        // More versions than fit scroll in their row, and the one shown is brought to its middle, again when the row
+        // gets another width. Only the row moves: scrollIntoView would move the page too, under its reader.
+        const row = versionsRef.current
+        const current = row?.querySelector<HTMLElement>(`[aria-label="Version ${version}"]`)
+        if (!row || !current || versions.length === 1) {
+            return
+        }
+        const observer = new ResizeObserver(() => {
+            row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2
+        })
+        observer.observe(row)
+        return () => observer.disconnect()
+    }, [version, versions.length])
     useEffect(() => {
         const observer = new ResizeObserver(() => layout())
         for (const node of railRef.current?.querySelectorAll('.thread') ?? []) {
@@ -1064,18 +1079,18 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 }
             />
             <nav className="toolbar" aria-label="Versions and threads">
-                <div className="versions">
-                    {board.data && boardFrame ? (
-                        <Link
-                            to="/b/$boardId"
-                            params={{ boardId: board.data.board.id }}
-                            className="pill back"
-                            aria-label={`Back to ${board.data.board.title}`}
-                        >
-                            &larr; <span className="long">{board.data.board.title}</span>
-                            <span className="short">Board</span>
-                        </Link>
-                    ) : null}
+                {board.data && boardFrame ? (
+                    <Link
+                        to="/b/$boardId"
+                        params={{ boardId: board.data.board.id }}
+                        className="pill back"
+                        aria-label={`Back to ${board.data.board.title}`}
+                    >
+                        &larr; <span className="long">{board.data.board.title}</span>
+                        <span className="short">Board</span>
+                    </Link>
+                ) : null}
+                <div ref={versionsRef} className="versions">
                     <span className="label long">Version</span>
                     {versions.map((v) => (
                         <Link
