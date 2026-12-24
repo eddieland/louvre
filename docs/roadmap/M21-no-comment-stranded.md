@@ -37,4 +37,5 @@ agent killed while it waits, the page stops saying so within two seconds. `feedb
 once, gives a comment to one of them, and to no other while the first is within its hold; `feedback_wait` and the feeds
 still give every reader everything (L3).
 
-Status: proposed 2026-12-24; not started.
+Status: in progress: the page no longer shows an agent that stopped as at work. Next: the holds, and what the thread
+says.

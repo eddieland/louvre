@@ -9,6 +9,7 @@ function present(name: string, activity: Activity, threadId: string | null = nul
         activity,
         note: '',
         thread_id: threadId,
+        quiet: false,
         since: '2026-10-30T12:00:00Z',
         seen_at: '2026-10-30T12:00:00Z',
         expires_at: '2026-10-30T12:05:00Z',
@@ -37,6 +38,14 @@ describe('presence', () => {
         const all = [present('a', 'replying', 't1'), present('b', 'replying', 't2'), present('c', 'reading')]
         expect(replyingIn(all, 't1')).toEqual(['a'])
         expect(replyingIn(all, 't3')).toEqual([])
+    })
+
+    it('says when an agent gone quiet was last heard from, and never that it is at work', () => {
+        const quiet = { ...present('worker', 'revising'), quiet: true }
+        expect(doing(quiet, numberOf)).toMatch(/^was revising this page, last heard from at \d\d:\d\d$/u)
+        const replying = { ...present('worker', 'replying', 't1'), quiet: true }
+        expect(doing(replying, numberOf)).toMatch(/^was replying in thread 2, last heard from at /u)
+        expect(replyingIn([replying], 't1')).toEqual([])
     })
 
     it('names three agents at most, and counts the rest', () => {

@@ -606,6 +606,12 @@
         background: var(--accent);
         vertical-align: 0.0625rem;
         animation: arrive 1.2s ease-in-out 2;
+        /* Not heard from for a while: what it said is no longer news. */
+        &[data-quiet] {
+            background: none;
+            box-shadow: inset 0 0 0 0.09375rem var(--muted);
+            animation: none;
+        }
     }
     @keyframes arrive {
         50% {

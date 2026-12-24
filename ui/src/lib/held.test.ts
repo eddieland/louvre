@@ -12,6 +12,7 @@ const here = (name: string, activity: Present['activity'], seen_at = AT): Presen
     activity,
     note: '',
     thread_id: null,
+    quiet: false,
     since: AT,
     seen_at,
     expires_at: AT,

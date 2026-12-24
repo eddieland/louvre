@@ -32,6 +32,12 @@ MOST_WAIT: Final = timedelta(minutes=5)
 POLL_EVERY: Final = timedelta(seconds=1)
 #: How long the agent stays present waiting past the wait's end, so the page does not blink between two waits.
 GRACE: Final = timedelta(seconds=15)
+#: How long a client that has left may take to wait again before its agent is no longer shown waiting: one that makes a
+#: call again by itself does so at once.
+AGAIN_WITHIN: Final = timedelta(seconds=1)
+#: When some clients cut a call short, for their agent to make again: that takes it a few seconds, and not `GRACE`. How
+#: far from it a cut may fall is `AGAIN_WITHIN`.
+CUT_AT: Final = timedelta(seconds=60)
 
 
 class Wait:
@@ -60,8 +66,11 @@ class Wait:
         self._errors_since = errors_since
         self._lasting = lasting
         self._clock = clock
+        self._began = clock()
         self._deadline = clock() + lasting.total_seconds()
         self._looked = False
+        #: Until when the agent is shown waiting on the artifact, once it is.
+        self._shown_until: str | None = None
 
     @property
     def pause(self) -> float:
@@ -87,7 +96,7 @@ class Wait:
         if artifact_id is not None and not self._looked:
             with store.reading():
                 store.artifact_row(artifact_id)
-            _say_waiting(store, artifact_id, self._lasting)
+            self._shown_until = _say_waiting(store, artifact_id, self._lasting)
         self._looked = True
         # Read before the feeds, so a wait whose time runs out while it reads them looks once more.
         done = last or self._clock() >= self._deadline
@@ -118,12 +127,28 @@ class Wait:
             "timed_out": not (comments or decisions or errors),
         }
 
+    @property
+    def cut(self) -> bool:
+        """Whether the wait has lasted as long as some clients let a call, so one leaving now is likely to be back."""
+        return abs(self._clock() - self._began - CUT_AT.total_seconds()) <= AGAIN_WITHIN.total_seconds()
 
-def _say_waiting(store: Store, artifact_id: str, lasting: timedelta) -> None:
-    """Show the scope's agent waiting on the artifact for the wait and a little past it; a person shows nothing."""
+    def leave(self, store: Store, *, lasting: timedelta) -> None:
+        """Stop showing the agent waiting once `lasting` has passed, its client having gone, unless it waits again."""
+        if self.artifact_id is not None and self._shown_until is not None:
+            Presence(store).waited(self.artifact_id, self._shown_until, lasting=lasting)
+
+
+def _say_waiting(store: Store, artifact_id: str, lasting: timedelta) -> str | None:
+    """Show the scope's agent waiting on the artifact for the wait and a little past it; a person shows nothing.
+
+    Returns:
+        Until when it is shown, or None for a person.
+    """
     author = store.scope.author
     if author.kind == "agent" and author.on_behalf_of is not None:
-        Presence(store).say(artifact_id, Activity.WAITING, lasting=max(LEAST_FOR, lasting + GRACE))
+        said = Presence(store).say(artifact_id, Activity.WAITING, lasting=max(LEAST_FOR, lasting + GRACE))
+        return str(said["expires_at"])
+    return None
 
 
 def _people(page: Sequence[object], artifact_id: str | None) -> tuple[list[dict[str, object]], int]:

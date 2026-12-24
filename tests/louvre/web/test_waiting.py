@@ -6,8 +6,8 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager
-from datetime import timedelta
+from contextlib import contextmanager, suppress
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from unittest import mock
 
@@ -262,6 +262,76 @@ def finding_places() -> Iterator[tuple[threading.Event, threading.Event]]:
             yield begun, go_on
         finally:
             go_on.set()
+
+
+def test_an_agent_whose_client_leaves_its_wait_is_no_longer_shown_waiting(
+    app: FastAPI,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
+
+    with running(app) as url, httpx2.Client(base_url=url) as client:
+        with pytest.raises(httpx2.ReadTimeout):
+            feedback_wait(client, secret, artifact, timeout=0.5)
+
+        until(lambda: ana.present(artifact) == [], "an agent that has gone is still shown waiting")
+
+
+def test_an_agent_whose_client_cuts_its_wait_and_waits_again_is_shown_waiting_still(
+    app: FastAPI,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
+    left = threading.Event()
+    leave = wait.Wait.leave
+
+    def leaving(waiting: wait.Wait, store: Store, *, lasting: timedelta) -> None:
+        leave(waiting, store, lasting=lasting)
+        left.set()
+
+    with (
+        mock.patch.object(wait.Wait, "leave", autospec=True, side_effect=leaving),
+        running(app) as url,
+        httpx2.Client(base_url=url) as client,
+        ThreadPoolExecutor(1) as pool,
+    ):
+        with pytest.raises(httpx2.ReadTimeout):
+            feedback_wait(client, secret, artifact, timeout=0.5)
+        again = pool.submit(feedback_wait, client, secret, artifact, timeout=4)
+
+        assert left.wait(DEADLINE), "the wait that was left was never cleared up"
+        assert [p["activity"] for p in ana.present(artifact)] == ["waiting"]
+        with suppress(httpx2.ReadTimeout):
+            again.result()
+
+
+def test_an_agent_whose_client_cuts_calls_at_a_minute_has_a_few_seconds_to_wait_again(
+    app: FastAPI,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
+
+    def left() -> bool:
+        """Whether the agent is shown waiting for `GRACE` more, and not until its wait would have ended."""
+        [shown] = ana.present(artifact)
+        ends = datetime.fromisoformat(str(shown["expires_at"])) - datetime.now(UTC)
+        return timedelta(0) < ends <= wait.GRACE
+
+    with (
+        mock.patch.object(wait, "CUT_AT", timedelta(seconds=0.5)),
+        running(app) as url,
+        httpx2.Client(base_url=url) as client,
+    ):
+        with pytest.raises(httpx2.ReadTimeout):
+            feedback_wait(client, secret, artifact, timeout=0.5)
+
+        until(left, "an agent likely to wait again is not shown waiting for a few seconds")
 
 
 def test_edits_whose_agent_leaves_as_their_places_are_found_are_still_to_read(

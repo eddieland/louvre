@@ -708,6 +708,8 @@ export interface Present {
     note: string
     /** The thread it is replying in, or null. */
     thread_id: string | null
+    /** Whether nothing has been heard from it for a while, so what it said it is doing is no longer news. */
+    quiet: boolean
     /** Since when it has been at it, as ISO 8601. */
     since: string
     /** When it last called, as ISO 8601. */

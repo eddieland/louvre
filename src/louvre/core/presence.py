@@ -8,6 +8,10 @@ meanwhile, and the call that does what it said, a version published or a comment
 as an assistant's "is thinking" clears when it answers; the note it gave revising stays, on the version it published.
 Saying it is done ends its presence at once.
 
+An agent that crashes says nothing. What it said stands until its time runs out, but once none of its calls has come
+for `QUIET_AFTER` it is `quiet`: a page then says when it was last heard from, not that it is at work. A wait whose
+client has gone is over at once (`Presence.waited`).
+
 Nothing outlives its expiry: a read leaves out a presence past it, and the next call writes over it afresh, so no page
 says an agent is working after it has stopped. Every time is the database's, so every instance of the app agrees on
 what has expired. A presence is the moment's, never a record: it is in no feed and no inbox, and it is not kept past
@@ -31,6 +35,12 @@ NOTED_EVERY: Final = timedelta(seconds=15)
 SAID_FOR: Final = timedelta(minutes=5)
 LEAST_FOR: Final = timedelta(seconds=10)
 MOST_FOR: Final = timedelta(minutes=15)
+#: How long after an agent's last call what it said it is doing is no longer taken as news. Writing a page whole, an
+#: agent makes no call for a while: a real one took 19 seconds over 11 kB.
+QUIET_AFTER: Final = timedelta(seconds=90)
+#: Whether the presence `p` is quiet, in SQL, `%(quiet)s` being `QUIET_AFTER`. An agent waiting is not: its call is
+#: still open.
+IS_QUIET: Final = "(p.activity NOT IN ('here', 'waiting') AND p.seen_at <= now() - %(quiet)s)"
 #: The most characters of an activity's note: a line.
 MAX_NOTE: Final = 140
 
@@ -84,7 +94,9 @@ def noted(store: Store, completes: Activity | None = None) -> None:
             f" thread_id = CASE WHEN {again} THEN NULL ELSE p.thread_id END,"
             f" since = CASE WHEN {again} THEN now() ELSE p.since END,"
             " display_name = excluded.display_name, seen_at = now(),"
-            " expires_at = greatest(p.expires_at, now() + %(noted_for)s)"
+            # The time it named was for what it has now done.
+            f" expires_at = CASE WHEN {again} THEN now() + %(noted_for)s"
+            " ELSE greatest(p.expires_at, now() + %(noted_for)s) END"
             # Written once in a while, or whenever it would expire sooner than the call keeps it.
             " WHERE p.seen_at <= now() - %(every)s OR p.expires_at < now() + %(noted_for)s - %(every)s"
             " OR p.activity = %(completes)s",
@@ -192,7 +204,8 @@ class Presence:
 
         Returns:
             Each agent, as a comment's author is named, with the person it works for named too; its activity, note,
-            and thread; since when it has been at it; when it last called; and when it is gone unless it calls again.
+            and thread; since when it has been at it; when it last called, and whether it has been `quiet` since; and
+            when it is gone unless it calls again.
 
         Raises:
             Refused: `out_of_scope` for a scope that may not read, or an artifact outside it; `not_found` for none.
@@ -201,12 +214,26 @@ class Presence:
         with store.reading():
             store.artifact_row(artifact_id)
             rows = store.connection.execute(
-                "SELECT p.*, a.display_name AS on_behalf_of_name FROM presence p"
+                f"SELECT p.*, a.display_name AS on_behalf_of_name, {IS_QUIET} AS quiet FROM presence p"  # noqa: S608  (constant SQL; values are bound)
                 " JOIN accounts a ON a.id = p.on_behalf_of"
-                " WHERE p.artifact_id = %s AND p.expires_at > now() ORDER BY p.since, p.author_id",
-                (artifact_id,),
+                " WHERE p.artifact_id = %(artifact)s AND p.expires_at > now() ORDER BY p.since, p.author_id",
+                {"artifact": artifact_id, "quiet": QUIET_AFTER},
             ).fetchall()
         return [_present_json(row) for row in rows]
+
+    def waited(self, artifact_id: str, until: str, *, lasting: timedelta = timedelta(0)) -> None:
+        """End the scope's agent's waiting, once `lasting` has passed, if it is the one `say` gave `until` as its end.
+
+        One that is waiting afresh has another end, and goes on.
+        """
+        store = self._store
+        with store.writing():
+            store.artifact_row(artifact_id)
+            store.connection.execute(
+                "UPDATE presence SET expires_at = least(expires_at, now() + %s) WHERE artifact_id = %s"
+                " AND author_id = %s AND activity = %s AND date_trunc('milliseconds', expires_at) = %s::timestamptz",
+                (lasting, artifact_id, store.scope.author.id, Activity.WAITING.value, until),
+            )
 
 
 def _present_json(row: Row) -> dict[str, object]:
@@ -221,6 +248,7 @@ def _present_json(row: Row) -> dict[str, object]:
         "activity": row["activity"],
         "note": row["note"],
         "thread_id": row["thread_id"],
+        "quiet": row["quiet"],
         "since": iso(row["since"]),
         "seen_at": iso(row["seen_at"]),
         "expires_at": iso(row["expires_at"]),

@@ -10,7 +10,7 @@ from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts
 from louvre.core.db import Connection
-from louvre.core.presence import MAX_NOTE, MOST_FOR, NOTED_EVERY, Activity, Presence, noted
+from louvre.core.presence import MAX_NOTE, MOST_FOR, NOTED_EVERY, NOTED_FOR, QUIET_AFTER, Activity, Presence, noted
 from louvre.core.store import Store
 from tests.conftest import BASE_URL, MakeAgent, person
 
@@ -297,3 +297,58 @@ def reader_store(conn: Connection) -> Store:
         It.
     """
     return Store(conn, accounts.person_scope(person(conn, "ana", "Ana Lima")), base_url=BASE_URL)
+
+
+def test_an_agent_not_heard_from_for_a_while_is_quiet_until_it_calls(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    Presence(agent()).say(artifact, Activity.REVISING)
+    assert [p["quiet"] for p in reader(conn).present(artifact)] == [False]
+
+    aged(conn, QUIET_AFTER)
+    assert [p["quiet"] for p in reader(conn).present(artifact)] == [True]
+
+    call(agent(), lambda s: s.read(artifact))
+    assert [(p["activity"], p["quiet"]) for p in reader(conn).present(artifact)] == [("revising", False)]
+
+
+def test_an_agent_waiting_is_never_quiet_as_its_call_is_open(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    Presence(agent()).say(artifact, Activity.WAITING)
+
+    aged(conn, QUIET_AFTER)
+
+    assert [p["quiet"] for p in reader(conn).present(artifact)] == [False]
+
+
+def test_what_an_agent_did_leaves_it_present_no_longer_than_a_call_does(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    Presence(agent()).say(artifact, Activity.REVISING, lasting=MOST_FOR)
+    call(agent(), lambda s: s.read(artifact), Activity.REVISING)
+
+    aged(conn, NOTED_FOR)
+
+    assert reader(conn).present(artifact) == []
+
+
+def test_a_wait_that_is_over_ends_its_own_waiting_and_no_other(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    old = str(Presence(agent()).say(artifact, Activity.WAITING)["expires_at"])
+    new = str(Presence(agent()).say(artifact, Activity.WAITING, lasting=MOST_FOR)["expires_at"])
+
+    Presence(agent()).waited(artifact, old)
+    assert [p["activity"] for p in reader(conn).present(artifact)] == ["waiting"]
+
+    Presence(agent()).waited(artifact, new)
+    assert reader(conn).present(artifact) == []

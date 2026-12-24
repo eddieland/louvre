@@ -145,8 +145,10 @@ from its own calls, so one written against canopy's contract alone shows where i
 or a thread or a decision on it, keeps it present for two minutes. One that says more calls `presence_set`, a tool of
 Louvre's (D011), for as long as it names, up to fifteen minutes; the call that does what it said, publishing the version
 or the reply, ends it, as does saying it is done. Nothing is shown past its expiry, so a page never says an agent is
-working after it stopped: a stale "working" is worse than none. The page reads presence as it changes (U23), and every
-ten seconds while it is shown, for an expiry, which nothing writes, and for what came through another instance (D010); a
+working after it stopped: a stale "working" is worse than none. An agent that said it is at work and has made no call
+for ninety seconds is shown with the time it was last heard from, not as working, and one whose wait ends because its
+client left is shown waiting no longer. The page reads presence as it changes (U23), and every ten seconds while it is
+shown, for an expiry, which nothing writes, and for what came through another instance (D010); a
 presence is the moment's, in no feed and no inbox. People's own presence, who else is reading, is not built: nobody has
 asked for it.
 

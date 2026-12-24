@@ -9,6 +9,7 @@ function present(activity: Activity): Present {
         activity,
         note: '',
         thread_id: null,
+        quiet: false,
         since: '2026-12-18T12:00:00Z',
         seen_at: '2026-12-18T12:00:00Z',
         expires_at: '2026-12-18T12:05:00Z',
