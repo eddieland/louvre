@@ -89,7 +89,8 @@ lags it.
     is answered already. Then do what is left, or reply, and resolve it.
   - One in `held` was given to a session that has it still. If that is you, by an earlier call or by what you were told
     as you started, answer it. Otherwise leave it, and ask again in as many `seconds` as it says, by yourself, until it
-    is answered or yours; `feedback_wait`, under a minute a call, passes the time.
+    is answered or yours; `feedback_wait` on the origin, under a minute a call, passes the
+    time: on the artifact it would stand in for what that session says it is doing.
 - A page that throws as it runs, or loads what Louvre refuses, tells you: `feedback_wait` returns with its `errors`,
   and `page_errors` reads them for a version. Fix the page and publish a version before the person has to say "the
   chart is blank".
