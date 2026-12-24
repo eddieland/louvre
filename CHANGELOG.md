@@ -19,7 +19,8 @@ an entry and how to write one.
 
 - **What you asked for comes marked, with the answer beside it.** A new version shows its changes though you have a
   comment open, and the comment stays open beside them, for you to read what the agent said and answer it. If you are
-  writing, the changes are marked once you have sent it. ([#141](https://github.com/eddieland/louvre/pull/141))
+  writing, the changes are marked once you have sent it. Edit and Comment on the page stay at hand while changes are
+  shown. ([#141](https://github.com/eddieland/louvre/pull/141), [#142](https://github.com/eddieland/louvre/pull/142))
 
 - **The page stays where you are as you comment.** Commenting on words further down a page used to take you back to its
   top: always on a computer, and on a phone while it showed what changed.

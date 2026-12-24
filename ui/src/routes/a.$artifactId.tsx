@@ -241,6 +241,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [beside, setBeside] = useState<{ id: string; top: number } | null>(null)
     // A thread opened from the comparison's summary, to scroll to once the page has placed its passage.
     const pendingScroll = useRef<string | null>(null)
+    // Whether edit mode is to be turned on once the comparison is left.
+    const pendingEdit = useRef(false)
     // Whether a draft was just started, and is not yet known to be on the screen.
     const arriving = useRef(false)
     // The latest version whose changes the reader has seen or been told of, and the latest they were told of while
@@ -270,17 +272,14 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // The version whose page the map kit draws, as its bridge says: a map on an HTML page takes no edits either.
     const [mapped, setMapped] = useState<number | null>(null)
     const { tray: kept } = useUnsent(trays, version)
-    const editable =
-        signedIn &&
-        !isMap &&
-        mapped !== version &&
-        comparing === null &&
-        (latest || kept.changes.length + kept.past.length > 0)
+    const takesEdits =
+        signedIn && !isMap && mapped !== version && (latest || kept.changes.length + kept.past.length > 0)
     const editing = useEditing({
         artifactId: artifact.id,
         trays,
         version,
-        editable,
+        // A comparison shows the version as published: it makes way for edit mode.
+        editable: takesEdits && comparing === null,
         drawn: comparing === null,
         frameRef,
         railRef,
@@ -601,8 +600,20 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         setActive(null)
         setHover(null)
         setSelection(null)
-        editing.toggle()
+        if (comparing === null) {
+            editing.toggle()
+        } else {
+            pendingEdit.current = true
+            turnTo(here)
+        }
     }
+    const editPending = useEffectEvent(() => {
+        if (pendingEdit.current && comparing === null) {
+            pendingEdit.current = false
+            editing.toggle()
+        }
+    })
+    useEffect(() => editPending())
 
     // The reader's unsent changes, taken to the version that came while they made them.
     const takeEdits = (from: number) => {
@@ -626,7 +637,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         if (key === 'Escape') {
             close()
         } else if (key === 'e') {
-            if (editable) {
+            if (takesEdits) {
                 toggleEditing()
             }
         } else if (key === 'c' && selection && (selection.selected.anchor || selection.selected.label)) {
@@ -672,7 +683,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             case 'key': {
                 // The page's own scripts can say any key was pressed, and edit mode is the reader's alone to turn on.
                 if (message.key === 'e') {
-                    if (editable && !editing.on) {
+                    if (takesEdits && !editing.on) {
                         setToast({ text: 'To change this page, press Edit in the toolbar.' })
                     }
                 } else {
@@ -1088,7 +1099,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             Changes
                         </button>
                     ) : null}
-                    {editable ? (
+                    {takesEdits ? (
                         <button
                             ref={toggleRef}
                             type="button"
@@ -1130,13 +1141,13 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             <span className="short">{goneOpen.length} removed</span>
                         </button>
                     ) : null}
-                    {writable && commenting && isMap && touch && 'geolocation' in navigator ? (
+                    {writable && !editing.on && isMap && touch && 'geolocation' in navigator ? (
                         <button type="button" className="pill" disabled={locating} onClick={commentHere}>
                             <span className="long">{locating ? 'Finding you…' : 'Comment where you are'}</span>
                             <span className="short">{locating ? 'Finding…' : 'Here'}</span>
                         </button>
                     ) : null}
-                    {writable && commenting ? (
+                    {writable && !editing.on ? (
                         <button type="button" className="pill" onClick={() => startDraft(null)}>
                             <span className="long">Comment on the page</span>
                             <span className="short">Comment</span>

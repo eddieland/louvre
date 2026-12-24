@@ -183,15 +183,17 @@ turn a comparison on or off, or pick another version to read or compare with.
   it, in `ink`, what the agent said it was changing as it revised the later version, when it said something
   (REQUIREMENTS U17); each version's pill shows that note on hover.
 - **Moving.** `j` and `k` step through the summary and the changes in page order; on a narrow screen each opens in
-  the sheet, and the summary opens with the comparison. The toolbar's Open and All, and commenting on the page, wait
-  until the comparison is left; selecting words and commenting leaves it, the comment on the page as it is.
+  the sheet, and the summary opens with the comparison. The toolbar keeps Edit, "Comment on the page", and on a map
+  "Comment where you are", each of which leaves the comparison, as selecting words and commenting does: what a reader
+  says or changes is on the page as it is. What the toolbar says of threads (Open, All, the new, and those on passages
+  since removed) waits until it is left.
 
 ## Editing
 
 A signed-in reader changes the page itself, by hand, and sends the changes together to its agent (REQUIREMENTS U22).
 "Edit" in the toolbar, or `e`, turns it on, on the latest version of an HTML or Markdown artifact: a map takes no edits,
-and neither does a comparison, which shows the version as published, without the reader's changes. While it is on, the
-toolbar holds the versions, Changes, and Edit alone. Pressed inside the page, `e` only says where Edit is, since the
+and a comparison, which shows the version as published, without the reader's changes, is left for it. While it is on,
+the toolbar holds the versions, Changes, and Edit alone. Pressed inside the page, `e` only says where Edit is, since the
 page's own scripts could say it was pressed. It is refused while a comment or a reply is half written.
 
 - **In the page**, a click or a tap selects an element, outlined in `accent`; double click, a second tap, or Enter

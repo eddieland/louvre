@@ -992,6 +992,17 @@ def test_a_comparison_shows_the_version_as_published_and_the_changes_come_back_a
     page.get_by_role("button", name="Changes", exact=True).click()
     expect(item).to_be_hidden()
 
+    # Edit and a comment on the page are at hand in a comparison too, and leave it.
+    page.get_by_role("button", name="Changes", exact=True).click()
+    page.get_by_role("button", name="Edit 1 unsent").click()
+    expect(page.locator("iframe.exhibit")).to_be_focused()
+    expect(page.locator(".edit-panel")).to_be_visible()
+    expect(page.locator(".compare-bar")).to_have_count(0)
+    page.get_by_role("button", name="Changes", exact=True).click()
+    page.get_by_role("button", name="Comment on the page").click()
+    expect(page.locator(".compare-bar")).to_have_count(0)
+    expect(page.locator(".thread[data-id=draft] textarea")).to_be_focused()
+
 
 def test_a_version_that_lands_before_a_send_is_known_to_have_arrived_is_followed_once_it_is(
     context: BrowserContext,
@@ -1493,7 +1504,8 @@ def test_a_reader_pans_and_zooms_a_board_then_opens_a_frame_and_comments_on_it(c
     assert "/b/design-study" in page.url, "a drag that ends on a frame opened it"
 
     page.mouse.wheel(0, -200)
-    page.wait_for_function(f"new DOMMatrix(getComputedStyle(document.querySelector('.world')).transform).a > {fitted}")
+    zoomed = "(fitted) => new DOMMatrix(getComputedStyle(document.querySelector('.world')).transform).a > fitted"
+    page.wait_for_function(zoomed, arg=fitted)
     page.get_by_role("button", name="Fit to screen").click()
     drawn(page, x, y, fitted)
     page.get_by_role("button", name="Zoom in").click()
@@ -1837,9 +1849,11 @@ def test_a_version_comes_with_its_changes_marked_beside_the_thread_that_asked_fo
     page.fill(".thread[data-id=draft] textarea", "Say which line this is.")
     page.keyboard.press("Control+Enter")
     thread = page.locator(".thread.is-active")
-    expect(thread.locator(".comments")).to_contain_text("Say which line this is.")
+    # Its words stay lit once it is sent, which its number drawn says, though the pointer is not on its note.
+    page.mouse.move(0, 0)
     next(f for f in page.frames if "/content/" in f.url).wait_for_function(
-        "() => CSS.highlights.get('louvre-strong')?.size === 1",
+        "() => document.querySelector('[data-louvre][aria-hidden] > *')"
+        " && CSS.highlights.get('louvre-strong')?.size === 1",
     )
     [mine] = context.request.get(f"/api/artifacts/{artifact}/threads").json()["threads"]
 
@@ -2060,7 +2074,7 @@ def test_a_person_answers_an_agents_decision_and_the_agent_reads_it_back(context
     expect(card).to_contain_text("(Agent, for Ana Ruiz)")
     expect(page.locator(".masthead .awaiting")).to_have_text(str(waiting))
     card.locator(".option", has_text="Measure first").hover()
-    frame.wait_for_function("CSS.highlights.get('louvre-strong')?.size === 1")
+    frame.wait_for_function("() => CSS.highlights.get('louvre-strong')?.size === 1")
     card.get_by_role("radio", name="Shard it").check()
     card.locator("textarea").fill("Before the sale.")
     card.locator("button:text-is('Answer')").click()

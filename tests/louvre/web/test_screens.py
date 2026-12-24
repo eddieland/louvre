@@ -75,13 +75,13 @@ def _open_thread(page: Page) -> None:
 def _artifact_shown(page: Page) -> None:
     """Wait until the bridge has marked the artifact's passages and the margin has placed their threads."""
     page.frame_locator("iframe.exhibit").locator("[data-louvre] span").first.wait_for()
-    page.wait_for_function("document.querySelector('iframe.exhibit').offsetHeight > 480")
+    page.wait_for_function("() => document.querySelector('iframe.exhibit').offsetHeight > 480")
 
 
 def _changes_shown(page: Page) -> None:
     """Wait until the bridge has marked what changed, then open the summary: in the margin, or in the sheet."""
     page.wait_for_selector(".changes-summary", state="attached")
-    page.wait_for_function("document.querySelector('iframe.exhibit').offsetHeight > 480")
+    page.wait_for_function("() => document.querySelector('iframe.exhibit').offsetHeight > 480")
     next(f for f in page.frames if "/content/" in f.url).wait_for_function(
         "() => CSS.highlights.get('louvre-change')?.size === 2",
     )
@@ -116,7 +116,7 @@ def _map_changes_shown(page: Page) -> None:
     """The map's changes since its first version lit, and the moved pole's note open, the map panned to it."""
     # While comparing, no thread is numbered in the frame: the changes are lit instead.
     page.wait_for_selector(".changes-summary", state="attached")
-    page.wait_for_function("document.querySelector('iframe.exhibit').offsetHeight > 480")
+    page.wait_for_function("() => document.querySelector('iframe.exhibit').offsetHeight > 480")
     frame = page.frame_locator("iframe.exhibit")
     frame.locator(".l-map").scroll_into_view_if_needed()
     frame.locator(".l-map[data-drawn]").wait_for(state="attached", timeout=DEADLINE * 1000)
@@ -136,6 +136,15 @@ def _map_changes_shown(page: Page) -> None:
             return !map.isMoving() && map.areTilesLoaded()
                 && map.queryRenderedFeatures({ layers: ['change-now-points'] }).length > 0;
         }""",
+        timeout=DEADLINE * 1000,
+    )
+    # Its labels fade in once it stops: it is idle when they have.
+    map_frame.wait_for_function(
+        """() => new Promise((done) => {
+            const map = document.querySelector('.l-map').louvreMap;
+            map.once('idle', () => done(true));
+            map.triggerRepaint();
+        })""",
         timeout=DEADLINE * 1000,
     )
 

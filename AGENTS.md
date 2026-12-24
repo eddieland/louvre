@@ -138,6 +138,8 @@ hold others. What you decide by hand:
 - A test waits on a condition, never on time: a loop with a deadline that polls for what it needs, never a fixed sleep.
   When a test is suspected of being flaky, run it many times over with `make burn-in`. A PR that fixes a flaky test says
   it passed the burn-in: one green run cannot tell a fix from a failure made rarer.
+- What Playwright's `wait_for_function` is given is a function (`() => ...`), never a bare expression: the page's
+  security policy refuses to evaluate one again, so the wait fails unless it holds at the first look.
 
 ## Changelog
 
