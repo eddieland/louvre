@@ -720,12 +720,13 @@ TOOLS: Final = (
         "agents it names, which left it, and versions are those published since, which may answer it already: look, "
         "then do what is left, or reply and resolve it. held is what an agent was given before and has still, by "
         "whom, until when, and in how many seconds that is: yours to answer if this session was given it, by an "
-        "earlier call or as it started; otherwise another session has it, so leave it, pass that time with "
-        "feedback_wait or other work, and then ask again by yourself: it may have died, and nobody else would. edits "
-        "holds what people changed on the pages themselves and sent with those comments, as edits_read gives it. "
-        "since and decisions_since are the feeds' cursors now: pass them to feedback_wait after. Call it when you "
-        "start work on artifacts published before, as in a new session, since people comment after the agent that "
-        "published has gone. Reading them is seeing them: answer each, or resolve it.",
+        "earlier call or as it started; otherwise another session has it, so leave it, pass that time with other work "
+        "or feedback_wait, under a minute a call, and ask again by yourself until it is answered or yours: that "
+        "session may have died, and nobody else would. edits holds what people changed on the pages themselves and "
+        "sent with those comments, as edits_read gives it. since and decisions_since are the feeds' cursors now: pass "
+        "them to feedback_wait after. Call it when you start work on artifacts published before, as in a new session, "
+        "since people comment after the agent that published has gone. Reading them is seeing them: answer each, or "
+        "resolve it.",
         FeedbackPending,
         lambda store, r: pending.pending(store, r.origin),
         canopy_mcp.READS,
