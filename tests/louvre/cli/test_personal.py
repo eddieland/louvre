@@ -178,7 +178,7 @@ def test_pending_says_what_waits_and_nothing_when_nothing_does(runner: CliRunner
         nothing = runner.invoke(cli, ["pending"], prog_name="louvre")
 
     assert said.exit_code == 0, said.output
-    assert said.stdout.startswith("Louvre: people left 1 comment that no agent has read.\n")
+    assert said.stdout.startswith("Louvre: people left 1 comment that waits for an agent.\n")
     assert ask.call_args_list[0].args == (pickup.Reach("http://127.0.0.1:9111", "lv_o"), {"repo": "eddieland/louvre"})
     assert (nothing.exit_code, nothing.stdout) == (0, "")
 

@@ -478,7 +478,7 @@ class EditsRead(Request):
 
 
 class FeedbackPending(Request):
-    """List what people said that no agent has read."""
+    """List what people said that no agent answers."""
 
     origin: OriginFilter = None
 
@@ -712,13 +712,19 @@ TOOLS: Final = (
     ),
     tool(
         "feedback_pending",
-        "List what people said that no agent has read: each thread whose newest comment is a person's that no agent "
-        "has read, with those comments, and each open decision with answers no agent has read, newest first, on the "
-        "artifacts whose origin holds the pairs given, or every one in reach. edits holds what people changed on the "
-        "pages themselves and sent with those comments, as edits_read gives it. since and decisions_since are the "
-        "feeds' cursors now: pass them to feedback_wait after. Call it when you start work on artifacts published "
-        "before, as in a new session, since people comment after the agent that published has gone. Reading them is "
-        "seeing them.",
+        "List what people said that waits for an agent, newest first, on the artifacts whose origin holds the pairs "
+        "given, or every one in reach: each thread whose newest comment is a person's, with what people said there "
+        "since an agent last wrote, and each open decision with answers no agent has read. A thread is given to you "
+        "alone for two minutes, or as long as you say you are revising or replying with presence_set, so say so "
+        "before long work; then, unanswered, to the next agent that asks. One with read_by was read before by the "
+        "agents it names, which left it, and versions are those published since, which may answer it already: look, "
+        "then do what is left, or reply and resolve it. held is what an agent was given before and has still, by "
+        "whom, until when, and in how many seconds that is: yours to answer if this session was given it, by an "
+        "earlier call or as it started; otherwise another session has it, so leave it, and ask again then. edits "
+        "holds what people changed on the pages themselves and sent with those comments, as edits_read gives it. "
+        "since and decisions_since are the feeds' cursors now: pass them to feedback_wait after. Call it when you "
+        "start work on artifacts published before, as in a new session, since people comment after the agent that "
+        "published has gone. Reading them is seeing them: answer each, or resolve it.",
         FeedbackPending,
         lambda store, r: pending.pending(store, r.origin),
         canopy_mcp.READS,

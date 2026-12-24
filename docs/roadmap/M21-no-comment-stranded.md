@@ -6,9 +6,11 @@ one is.
 - Seen is recorded when an agent reads a comment, and `feedback_pending` lists only what no agent has read. So a
   comment whose agent read it and then died is listed to no session after it, and its receipt says Seen for good.
   Checked 2026-12-24: a second session asking for what waits was told of nothing.
-- Each agent given a comment, by whichever call, has a hold of its own on it: two minutes past that agent's last call,
-  or the time it named with `presence_set` if longer. An agent that goes back to waiting on the artifact lets go of what
-  it was given there and has not answered. For this Louvre keeps which agents were given a thread, and when (U18).
+- Each agent given a comment, by whichever call, has a hold of its own on it: two minutes from then, or from the last
+  version or comment it wrote on the artifact, or the time it named with `presence_set` if longer; fifteen minutes from
+  when it was given at most. Saying it is done lets go. Its other calls change nothing, reading and waiting included, as
+  they may be the next session's (settled below). For this Louvre keeps which agents were given a thread, and when
+  (U18).
 - `feedback_pending` lists a thread too once every hold on it has ended: open, its newest word a person's. It says which
   agent read it and when, and any version since, which may not answer it: an agent that read two comments may have
   published for one and died. Taking it over is one write, so two sessions that ask at once are not both given it.
@@ -26,9 +28,14 @@ one is.
   ui/DESIGN.md, in the same pull request.
 - An agent whose wait ends because its client closed stops being shown as waiting then, not at the wait's end, unless
   it waits again: some clients cut a call at a minute and call again, and the line must not blink for them.
-- To settle first: how two sessions of one agent are told apart. They share a token, and so an author and a presence,
-  and in a personal instance the next session is usually the same agent's: its own calls would keep the dead one's hold
-  alive. MCP is served without sessions (D010), and the contract's tools take no new argument (D011).
+- Settled first (2026-12-24): how two sessions of one agent are told apart. They are not, and nothing rests on it. They
+  share a token, and so an author and a presence, and in a personal instance the next session is usually the same
+  agent's. A client was watched on the wire: it sends its name and version, which both sessions share, and MCP's version
+  of 2026-07-28, which it speaks, has no session at all, so an id would hold only for older clients. The contract's
+  tools take no new argument (D011), and one of Louvre's own would be asked of the agent, which forgets. So a hold is
+  made safe without it: what a session just come does too, read and wait, never lengthens one, and none outlasts fifteen
+  minutes. The price: two sessions of one agent at work on the same page at once can keep each other's comments that
+  long, and an agent that works on in silence for over two minutes may find that another was given its comment.
 
 Accept: with two comments read, a version published for one, and the agent then killed, the page stops saying it is at
 work within two minutes and says what happens next; a new session of the same agent, started at once, is told that the
@@ -37,5 +44,5 @@ agent killed while it waits, the page stops saying so within two seconds. `feedb
 once, gives a comment to one of them, and to no other while the first is within its hold; `feedback_wait` and the feeds
 still give every reader everything (L3).
 
-Status: in progress: the page no longer shows an agent that stopped as at work. Next: the holds, and what the thread
-says.
+Status: in progress: the page no longer shows an agent that stopped as at work, and a comment an agent left is given to
+the next that asks. Next: what the thread says.

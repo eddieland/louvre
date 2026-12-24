@@ -80,8 +80,16 @@ lags it.
   4. Publish the version, then `thread_resolve` the patch's thread. Reply first where you did not do as they did.
 - People comment after you have gone, too. Before you start work on artifacts you or another agent published
   before, as in a new session, call `feedback_pending`, with your project's `origin` if its artifacts carry one: it
-  lists the comments and answers no agent has read, newest first. Answer them, or say why not, before other work on
-  those artifacts, and pass its `since` and `decisions_since` to `feedback_wait` after.
+  lists the comments and answers that wait for an agent, newest first. Answer them, or say why not, before other work
+  on those artifacts, and pass its `since` and `decisions_since` to `feedback_wait` after.
+  - A comment is yours for two minutes once you are given it, and then goes to the next session that asks. Say
+    `revising` or `replying` with `presence_set` before longer work, to keep it as long as you name, fifteen minutes at
+    most; say `done` if you leave it.
+  - One with `read_by` was left by an agent that read it, and `versions` lists what was published since: see whether it
+    is answered already. Then do what is left, or reply, and resolve it.
+  - One in `held` was given to a session that has it still. If that is you, by an earlier call or by what you were told
+    as you started, answer it. Otherwise leave it, and ask again in as many `seconds` as it says; a `feedback_wait`
+    that long passes the time.
 - A page that throws as it runs, or loads what Louvre refuses, tells you: `feedback_wait` returns with its `errors`,
   and `page_errors` reads them for a version. Fix the page and publish a version before the person has to say "the
   chart is blank".

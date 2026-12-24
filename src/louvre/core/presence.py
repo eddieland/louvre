@@ -27,6 +27,7 @@ from typing import Final
 
 from canopy_artifacts.contract.refusals import Code, Refused
 
+from louvre.core import holds
 from louvre.core.store import Permission, Row, Store, Via, bounded, iso
 
 #: How long a call keeps its agent present on the artifacts it names.
@@ -65,11 +66,17 @@ class Activity(StrEnum):
     WAITING = "waiting"
 
 
+#: What an agent says that keeps what it was given its own (louvre.core.holds): not reading, which one that has just
+#: come does too.
+_AT_WORK: Final = frozenset({Activity.REVISING, Activity.REPLYING})
+
+
 def noted(store: Store, completes: Activity | None = None) -> None:
     """Note that an agent's call, through `store`, named the artifacts it found, each by its id or a record's on it.
 
     An activity the agent said that has expired, or that `completes` names, as a publish completes revising, is
-    `here` again. A call by a person, on the web, notes nothing: only agents are present.
+    `here` again. One that `completes` revising or replying also keeps what the agent was given on those artifacts its
+    own a while more (louvre.core.holds). A call by a person, on the web, notes nothing: only agents are present.
     """
     author = store.scope.author
     if store.scope.via != Via.MCP or author.kind != "agent" or author.on_behalf_of is None or not store.named:
@@ -123,6 +130,8 @@ def noted(store: Store, completes: Activity | None = None) -> None:
                 "completes": None if completes is None else completes.value,
             },
         )
+        if completes in _AT_WORK:
+            holds.keep(store, store.named, holds.HELD_FOR)
 
 
 class Presence:
@@ -142,6 +151,9 @@ class Presence:
         lasting: timedelta = SAID_FOR,
     ) -> dict[str, object]:
         """Say what the scope's agent is doing on an artifact, for `lasting`; None for nothing, as it leaves.
+
+        One revising or replying keeps what it was given there its own as long, and one leaving lets go of it
+        (louvre.core.holds).
 
         Returns:
             The artifact's id, the activity, `done` for none, and while present, its note, its thread, and when it
@@ -178,6 +190,7 @@ class Presence:
                     "DELETE FROM presence WHERE artifact_id = %s AND author_id = %s",
                     (artifact_id, author.id),
                 )
+                holds.keep(store, {artifact_id}, timedelta(0))
                 return {"artifact_id": artifact_id, "activity": "done"}
             row = store.connection.execute(
                 "INSERT INTO presence AS p (artifact_id, author_id, display_name, on_behalf_of, activity, note,"
@@ -202,6 +215,8 @@ class Presence:
                     "lasting": lasting,
                 },
             ).fetchone()
+            if activity in _AT_WORK:
+                holds.keep(store, {artifact_id}, holds.HELD_FOR)
         assert row is not None  # noqa: S101  (an upsert returns its row)
         return {
             "artifact_id": artifact_id,
