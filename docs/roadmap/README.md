@@ -78,6 +78,45 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M19. Louvre's tools, settled with canopy](M19-contract-settled.md): proposed; not started.
 - [M20. Reaching people away from Louvre](M20-reach.md): proposed; not started. After M6.
 
+## One round of a review, measured
+
+Measured 2026-12-24, in a personal instance: five rounds of comment and revision on each of a report, a design with two
+directions on a board, and a map, at a laptop's and a phone's size. A script played both sides, a person in Chromium
+and an agent over MCP. A round is from finding the words to seeing the change. Only the waits are timed: each gesture
+has a cost assumed for it (a second or so a click, two or three to select words, five when nothing on the screen says
+what to do), and typing and the agent's own work are left out. So the seconds compare one build with another, and are
+not how long a person takes; a second run of each came within a second a round. #139 to #142 are the difference.
+
+| Over 15 rounds | Laptop, before | after | Phone, before | after |
+|---|---|---|---|---|
+| Seconds a round | 15.0 | 7.9 | 14.7 | 8.3 |
+| Clicks a round | 3.9 | 3.0 | 5.1 | 4.3 |
+| Seconds waiting on Louvre, in all | 59.8 | 6.7 | 55.6 | 6.7 |
+| Longest single wait, in seconds | 13.0 | 1.4 | 13.1 | 1.3 |
+| Times the page jumped away | 4 | 0 | 2 | 0 |
+| Times nothing said what to do | 3 | 2 | 4 | 2 |
+
+What still hurts, the worst first:
+
+- **A board does not follow its pages while it is open.** It neither shows a frame's new version nor says one is there,
+  so a person comparing directions reloads it. Proposal: a board asks one watch for all its frames, as an artifact's
+  page does (U23), and a frame the person is not in moves to its new version.
+- **A button on a page takes no comment, and nothing says so.** Clicking it runs the page's own script, as it should.
+  Proposal: after a click on a control, the margin offers a comment that names it by its label, as it does for an image
+  without a caption.
+- **The first five minutes.** The README's line leaves an instance running and the agent connected, and the terminal
+  says what to do next. The empty catalogue does not: it says to mint a token, which a personal instance's agents do not
+  need, and the first page an agent publishes shows only once the tab is looked at again. Proposal: say there what
+  `louvre up` says, and let the catalogue read itself again while it is empty.
+- **A download of Postgres that fails once** ends the install with advice about `--database-url`. A 404 from Maven
+  Central did, and was gone on the next run. Proposal: try again, then say first to run the line again.
+- **Two versions seconds apart** are each compared with the one before, so the first one's marks go before they are
+  read. Proposal: compare with the version the reader last commented on, until they comment again.
+- **Many versions on a phone** push Changes, Edit, and Comment off the toolbar's edge, which scrolls sideways and does
+  not say so. Proposal: the versions scroll by themselves, and the actions stay.
+- **An agent waiting on a whole origin** (`feedback_wait` by `origin`) shows as waiting on none of its pages. Proposal:
+  show it on every page of that origin.
+
 ## Later
 
 Themes with a reason to build, not yet milestones; each becomes one when it is next, at the operator's word.
