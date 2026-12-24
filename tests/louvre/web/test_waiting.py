@@ -1,6 +1,7 @@
 """An agent's wait and an open page's watch, over HTTP: a write ends each at once, and nothing is held meanwhile."""
 
 import dataclasses
+import itertools
 import json
 import threading
 import time
@@ -12,6 +13,7 @@ from typing import Any, Final
 from unittest import mock
 
 import httpx2
+import psycopg
 import pytest
 from fastapi import FastAPI
 from pydantic import TypeAdapter
@@ -24,7 +26,7 @@ from louvre.core.edit_sources import Found
 from louvre.core.edits import Op, Ops
 from louvre.core.page_source import Budget
 from louvre.core.pending import pending
-from louvre.core.presence import Presence, noted
+from louvre.core.presence import WAIT_GRACE, Presence, noted
 from louvre.core.store import Store
 from louvre.web import api
 from louvre.web.app import create
@@ -363,6 +365,33 @@ def test_of_two_sessions_waiting_the_one_that_stays_is_shown_waiting(
         Store(conn, accounts.person_scope(person(conn, "ana"))).comment(artifact, None, "Ship it?")
 
 
+def test_a_wait_the_database_is_too_busy_for_stops_showing_the_agent_waiting(
+    app: FastAPI,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
+    look = wait.Wait.look
+    looks = itertools.count()
+
+    def busy(waiting: wait.Wait, store: Store, *, last: bool = False) -> dict[str, object] | None:
+        if next(looks):
+            raise psycopg.errors.LockNotAvailable
+        return look(waiting, store, last=last)
+
+    with (
+        mock.patch.object(wait.Wait, "look", autospec=True, side_effect=busy),
+        running(app) as url,
+        httpx2.Client(base_url=url) as client,
+        # An error of the protocol's, not a result.
+        pytest.raises(KeyError, match="result"),
+    ):
+        feedback_wait(client, secret, artifact, timeout=DEADLINE)
+
+    assert ana.present(artifact) == []
+
+
 def test_an_agent_whose_client_cuts_calls_at_a_minute_has_a_few_seconds_to_wait_again(
     app: FastAPI,
     conn: Connection,
@@ -372,10 +401,10 @@ def test_an_agent_whose_client_cuts_calls_at_a_minute_has_a_few_seconds_to_wait_
     ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
 
     def left() -> bool:
-        """Whether the agent is shown waiting for `GRACE` more, and not until its wait would have ended."""
+        """Whether the agent is shown waiting for `WAIT_GRACE` more, and not until its wait would have ended."""
         [shown] = ana.present(artifact)
         ends = datetime.fromisoformat(str(shown["expires_at"])) - datetime.now(UTC)
-        return timedelta(0) < ends <= wait.GRACE
+        return timedelta(0) < ends <= WAIT_GRACE
 
     with (
         mock.patch.object(wait, "CUT_AT", timedelta(seconds=0.5)),

@@ -185,7 +185,7 @@ async def _wait(  # noqa: PLR0917  (a call, and what it runs with)
         The answer.
 
     Raises:
-        MCPError: The client left before there was one; nobody reads this.
+        MCPError: The client left before there was one, and nobody reads this; or the database is too busy to look.
     """
     try:
         waiting = call.begin(arguments)
@@ -200,7 +200,12 @@ async def _wait(  # noqa: PLR0917  (a call, and what it runs with)
             # Before the look, so a write that commits once it has read ends the wait after it.
             listener.clear()
             look = partial(call.look, waiting, last=wake.closed, gone=lambda: listener.gone)
-            answer = await anyio.to_thread.run_sync(_call, found, look, ctx, open_store)
+            try:
+                answer = await anyio.to_thread.run_sync(_call, found, look, ctx, open_store)
+            except MCPError:
+                # Too busy to look: the call is over, whatever its agent does next.
+                await _left(waiting, ctx, open_store, wake)
+                raise
             if answer is not None:
                 return answer
             await listener.wait(waiting.pause)
@@ -215,7 +220,7 @@ async def _left(
     wake: Wake,
 ) -> None:
     """Stop showing an agent waiting whose client has gone, unless it waits again."""
-    lasting = wait.GRACE if waiting.cut else timedelta(0)
+    lasting = presence.WAIT_GRACE if waiting.cut else timedelta(0)
     if not waiting.cut and not wake.closed:
         # Then the write tells the pages open on the artifact at once: an expiry they learn of only as they poll.
         await anyio.sleep(wait.AGAIN_WITHIN.total_seconds())

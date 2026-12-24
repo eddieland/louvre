@@ -146,7 +146,7 @@ or a thread or a decision on it, keeps it present for two minutes. One that says
 Louvre's (D011), for as long as it names, up to fifteen minutes; the call that does what it said, publishing the version
 or the reply, ends it, as does saying it is done. Nothing is shown past its expiry, so a page never says an agent is
 working after it stopped: a stale "working" is worse than none. An agent that said it is at work and has made no call on
-the artifact for ninety seconds is shown with the time it was last heard from there, not as working, and one whose wait
+the artifact for ninety seconds is shown with the time it was last seen there, not as working, and one whose wait
 ends because its client left is shown waiting no longer, unless it left at a minute, as clients do that cut a call and
 make it again, which have fifteen seconds to. The page reads presence as it changes (U23), and every ten seconds while
 it is shown, for an expiry, which nothing writes, and for what came through another instance (D010); a presence is the

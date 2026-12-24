@@ -21,7 +21,7 @@ from typing import Final
 
 from louvre.core import page_errors, patches
 from louvre.core.decisions import Decisions
-from louvre.core.presence import LEAST_FOR, Activity, Presence
+from louvre.core.presence import LEAST_FOR, WAIT_GRACE, Activity, Presence
 from louvre.core.store import Store
 
 #: How long a wait lasts unless it names another time, and the most it may name. A minute and under suits the MCP
@@ -30,12 +30,10 @@ WAIT_FOR: Final = timedelta(seconds=50)
 MOST_WAIT: Final = timedelta(minutes=5)
 #: How long a wait goes without looking when nothing wakes it: how late it learns of a write through another instance.
 POLL_EVERY: Final = timedelta(seconds=1)
-#: How long the agent stays present waiting past the wait's end, so the page does not blink between two waits.
-GRACE: Final = timedelta(seconds=15)
 #: How long a client that has left may take to wait again before its agent is no longer shown waiting: one that makes a
 #: call again by itself does so at once.
 AGAIN_WITHIN: Final = timedelta(seconds=1)
-#: When some clients cut a call short, for their agent to make again: that takes it a few seconds, and not `GRACE`. How
+#: When some clients cut a call short, for their agent to make again: it takes a few seconds, and not `WAIT_GRACE`. How
 #: far from it a cut may fall is `AGAIN_WITHIN`.
 CUT_AT: Final = timedelta(seconds=60)
 
@@ -151,7 +149,7 @@ def _say_waiting(store: Store, artifact_id: str, lasting: timedelta) -> str | No
     """
     author = store.scope.author
     if author.kind == "agent" and author.on_behalf_of is not None:
-        said = Presence(store).say(artifact_id, Activity.WAITING, lasting=max(LEAST_FOR, lasting + GRACE))
+        said = Presence(store).say(artifact_id, Activity.WAITING, lasting=max(LEAST_FOR, lasting + WAIT_GRACE))
         return str(said["expires_at"])
     return None
 

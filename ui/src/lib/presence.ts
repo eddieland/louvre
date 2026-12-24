@@ -15,12 +15,12 @@ const DOING: Record<Present['activity'], string> = {
 
 /**
  * Say what an agent present on an artifact is doing, after its name: `is revising this page`, or once it has gone
- * quiet, `was revising this page, last heard from here at 14:32`.
+ * quiet, `was revising this page, last seen here at 14:32`.
  */
 export function doing(present: Present, numberOf: (threadId: string) => number | null): string {
     const n = present.activity === 'replying' && present.thread_id !== null ? numberOf(present.thread_id) : null
     const said = n === null ? DOING[present.activity] : `is replying in thread ${String(n)}`
-    return present.quiet ? `${said.replace(/^is /u, 'was ')}, last heard from here at ${clock(present.seen_at)}` : said
+    return present.quiet ? `${said.replace(/^is /u, 'was ')}, last seen here at ${clock(present.seen_at)}` : said
 }
 
 /** The names of the agents replying in a thread, as its note in the margin says they are: none that has gone quiet. */

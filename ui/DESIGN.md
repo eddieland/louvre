@@ -283,7 +283,8 @@ toast.
 Which agents are at work on the artifact now, and at what (REQUIREMENTS U14). It is what is live on the page, so it is
 in `accent`, and only as a disc: the words stay Louvre's quiet voice. It never says an agent is working once it has
 stopped, so it shows nothing it cannot vouch for: no agent whose presence has expired, nor one waiting whose client has
-gone, and one that has made no call for a minute and a half is quiet, below.
+gone, but for the few seconds one that cut its call at a minute has to make it again, and one that has made no call for
+a minute and a half is quiet, below.
 
 - **The line** sits under the toolbar, at the page's width, in Instrument Sans at 13 and `muted`: a line for each agent,
   the longest at its activity first, and any gone quiet last. A disc in `accent`, then the agent's name in small caps
@@ -294,7 +295,7 @@ gone, and one that has made no call for a minute and a half is quiet, below.
 - **The disc** pulses twice as an agent arrives, then holds still; under reduced motion, never.
 - **Quiet.** An agent that said it is reading, revising, or replying, and has made no call on this page since for a
   minute and a half, may be writing a long page or may have died, and Louvre cannot tell which. So its disc is hollow,
-  and it "was revising this page, last heard from here at 14:32": a time that stands still, and the only "last seen"
+  and it "was revising this page, last seen here at 14:32": a time that stands still, and the only one
   there is. Its note goes, and Working is lit for it no longer. Its next call makes it at work again.
 - **In the margin**, a thread an agent is replying in says so at its foot, in Instrument Sans italics and `muted`:
   "reviewer is replying…".

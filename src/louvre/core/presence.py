@@ -6,13 +6,13 @@ written against canopy's contract alone shows where it works. One that says more
 reading, revising, or replying in a thread, with a line of note, for as long as it names; its calls keep it present
 meanwhile, and the call that does what it said, a version published or a comment written, brings it back to `here`,
 as an assistant's "is thinking" clears when it answers; the note it gave revising stays, on the version it published.
-Saying it is done ends its presence at once.
+Saying it is done ends its presence at once, though a wait of its still open says so again.
 
 An agent that crashes says nothing. What it said stands until its time runs out, but once none of its calls on the
 artifact has come for `QUIET_AFTER` it is `quiet`: a page then says when it was last heard from there, not that it is
 at work. Its calls on other artifacts, or on none, do not count: they may be another session's, whose calls would keep
-one that died at work here. A wait whose client has gone is over at once (`Presence.waited`), and until then its end is
-its own, which no other call moves.
+one that died at work here. A wait whose client has gone is over at once, or in `WAIT_GRACE` where clients are known to
+cut a call and make it again (`Presence.waited`), and until then its end is its own, which no other call moves.
 
 Nothing outlives its expiry: a read leaves out a presence past it, and the next call writes over it afresh, so no page
 says an agent is working after it has stopped. Every time is the database's, so every instance of the app agrees on
@@ -33,6 +33,8 @@ from louvre.core.store import Permission, Row, Store, Via, bounded, iso
 NOTED_FOR: Final = timedelta(minutes=2)
 #: How often a call is noted at most, on each artifact: a presence is seen to the nearest of these.
 NOTED_EVERY: Final = timedelta(seconds=15)
+#: How long an agent stays present waiting past its wait's end, so the page does not blink between two waits.
+WAIT_GRACE: Final = timedelta(seconds=15)
 #: How long an activity an agent says lasts, unless it names another, and the least and the most it may name.
 SAID_FOR: Final = timedelta(minutes=5)
 LEAST_FOR: Final = timedelta(seconds=10)
@@ -72,8 +74,12 @@ def noted(store: Store, completes: Activity | None = None) -> None:
     author = store.scope.author
     if store.scope.via != Via.MCP or author.kind != "agent" or author.on_behalf_of is None or not store.named:
         return
-    # Once the call did what was said, or the presence expired, it starts again as here.
-    again = "(p.expires_at <= now() OR p.activity = %(completes)s)"
+    # Once the call did what was said, or the presence expired, it starts again as here; so does one whose wait is over,
+    # and which does something else than wait again.
+    again = (
+        "(p.expires_at <= now() OR p.activity = %(completes)s"
+        " OR p.activity = %(waiting)s AND p.expires_at <= now() + %(grace)s)"
+    )
     with store.writing():
         if completes == Activity.REVISING:
             # What it said it was changing is the version's note: the round's summary, as the versions list says it.
@@ -102,8 +108,8 @@ def noted(store: Store, completes: Activity | None = None) -> None:
             " WHEN p.activity = %(waiting)s THEN p.expires_at"
             " ELSE greatest(p.expires_at, now() + %(noted_for)s) END"
             # Written once in a while, or whenever it would expire sooner than the call keeps it.
-            " WHERE p.seen_at <= now() - %(every)s OR p.expires_at < now() + %(noted_for)s - %(every)s"
-            " OR p.activity = %(completes)s",
+            f" WHERE p.seen_at <= now() - %(every)s OR {again}"
+            " OR p.activity <> %(waiting)s AND p.expires_at < now() + %(noted_for)s - %(every)s",
             {
                 "author": author.id,
                 "name": author.display_name,
@@ -112,6 +118,7 @@ def noted(store: Store, completes: Activity | None = None) -> None:
                 "waiting": Activity.WAITING.value,
                 "noted_for": NOTED_FOR,
                 "every": NOTED_EVERY,
+                "grace": WAIT_GRACE,
                 "ids": sorted(store.named),
                 "completes": None if completes is None else completes.value,
             },
