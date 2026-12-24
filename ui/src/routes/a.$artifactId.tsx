@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
@@ -93,6 +93,16 @@ function noteOf(rail: HTMLElement | null, id: string): HTMLElement | null {
     )
 }
 
+/** Where a note of the margin comes to rest, from the window's top: the margin moves its notes there over a moment. */
+function restsAt(rail: HTMLElement | null, id: string): number {
+    const note = noteOf(rail, id)
+    const top = Number.parseFloat(note?.style.top ?? '')
+    if (!rail || !note || Number.isNaN(top)) {
+        return note?.getBoundingClientRect().top ?? 0
+    }
+    return rail.getBoundingClientRect().top + top
+}
+
 /** Which version the page shows, what it is compared with, and the board frame it was opened from, if any. */
 interface Search {
     /** The version, when it is not the latest. */
@@ -178,7 +188,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         search.board !== undefined && search.frame !== undefined ? { board: search.board, frame: search.frame } : {}
     const board = useQuery({ ...boardQuery(search.board ?? ''), enabled: search.board !== undefined })
     const boardFrame = board.data?.frames.find((f) => f.id === search.frame && f.artifact.id === artifact.id)
-    const threadsResult = useQuery(threadsQuery(artifact.id, version))
+    // As the page moves to another version, its threads stay up until they are read against that one.
+    const threadsResult = useQuery({ ...threadsQuery(artifact.id, version), placeholderData: keepPreviousData })
     // Comparing with an earlier version: its changes are marked and noted in place of the threads.
     const comparing = search.changes !== undefined && search.changes < version ? search.changes : null
     const comparisonResult = useQuery({
@@ -213,6 +224,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [hover, setHover] = useState<string | null>(null)
     const [showResolved, setShowResolved] = useState(false)
     const [draft, setDraft] = useState<Draft | null>(null)
+    // The replies the reader is writing, by thread.
+    const [replies, setReplies] = useState<Readonly<Record<string, string>>>({})
     const [places, setPlaces] = useState<Record<string, Place>>({})
     // How tall the version last laid out was: its room is kept until another has said how tall it is, so the page
     // never shrinks under the reader and loses where they were.
@@ -222,10 +235,18 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [archiving, setArchiving] = useState(false)
     const archive = useArchive()
     const [locating, setLocating] = useState(false)
+    // The thread that was open as a version landed, which stays beside its changes, or was just sent, and where its
+    // note stood, from the frame's top: there it stays until its words are placed, or for good when they are not in
+    // the version.
+    const [beside, setBeside] = useState<{ id: string; top: number } | null>(null)
     // A thread opened from the comparison's summary, to scroll to once the page has placed its passage.
     const pendingScroll = useRef<string | null>(null)
     // Whether a draft was just started, and is not yet known to be on the screen.
     const arriving = useRef(false)
+    // The latest version whose changes the reader has seen or been told of, and the latest they were told of while
+    // writing, its changes to be marked after.
+    const followed = useRef(artifact.latest_version)
+    const told = useRef(artifact.latest_version)
     // How many drafts were started on this visit.
     const drafts = useRef(0)
     // A place the map is to pan and zoom to, once the frame has been told of its mark.
@@ -288,20 +309,29 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const anchored = threads.filter((t) => t.anchor && !isGone(t) && places[t.id] && visible(t))
     anchored.sort((a, b) => (places[a.id]?.top ?? 0) - (places[b.id]?.top ?? 0))
     const unplaced = threads.filter((t) => (!t.anchor || (!isGone(t) && !places[t.id])) && visible(t))
-    const gone = threads.filter((t) => isGone(t) && visible(t))
+    const besideThread =
+        comparing === null && beside?.id !== active ? undefined : threads.find((t) => t.id === beside?.id)
+    // On the page as it is, that thread is among the others, but for one whose words have gone, which stands with them.
+    const stood = besideThread && isGone(besideThread) ? [besideThread] : []
+    const gone = threads.filter((t) => isGone(t) && visible(t) && !stood.includes(t))
     const numbers = new Map(anchored.map((t, i) => [t.id, i + 1]))
     const placedChanges = changes.filter((c) => c.anchor && places[c.id])
     placedChanges.sort((a, b) => (places[a.id]?.top ?? 0) - (places[b.id]?.top ?? 0))
     const unplacedChanges = changes.filter((c) => !c.anchor || !places[c.id])
+    const topOf = (id: string) => places[id]?.top ?? (id === beside?.id ? beside.top : 0)
+    const noted = [...unplacedChanges, ...placedChanges, ...(besideThread ? [besideThread] : [])]
+    const compared = [{ id: SUMMARY, anchor: null }, ...noted.toSorted((a, b) => topOf(a.id) - topOf(b.id))]
     // What the margin holds, in its order: the comparison's summary and changes, or the threads and a draft.
     const railed: { id: string; anchor: Anchor | null }[] =
         comparing === null
             ? editing.on
                 ? []
-                : [...unplaced, ...anchored, ...(draft ? [draft] : [])]
-            : [{ id: SUMMARY, anchor: null }, ...unplacedChanges, ...placedChanges]
+                : [...unplaced, ...anchored, ...stood, ...(draft ? [draft] : [])]
+            : compared
     const order =
-        comparing === null ? [...unplaced, ...anchored, ...gone].map((t) => t.id) : railed.map((item) => item.id)
+        comparing === null
+            ? [...unplaced, ...anchored, ...stood, ...gone].map((t) => t.id)
+            : railed.map((item) => item.id)
     const open = threads.filter((t) => t.state === 'open').length
     const goneOpen = threads.filter((t) => isGone(t) && t.state === 'open')
     const arrived = threads.filter((t) => t.unread && !fresh.has(t.id))
@@ -315,12 +345,16 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             ? [{ id: t.id, anchor: t.anchor, place: mapPlace(t.place), state: t.state, n: numbers.get(t.id) ?? null }]
             : [],
     )
+    // Beside a comparison, a thread's passage is lit only while its note is hovered, so the changes to its words show.
+    const besideMarks = threadMarks
+        .filter((m) => m.id === beside?.id)
+        .map((m): Mark => ({ id: m.id, anchor: m.anchor, place: m.place, state: 'passage', n: null }))
     const marks: Mark[] =
         comparing === null
             ? editing.on
                 ? []
                 : threadMarks
-            : [...changeMarks(wordChanges), ...featureMarks(mapChanges)]
+            : [...besideMarks, ...changeMarks(wordChanges), ...featureMarks(mapChanges)]
     if (draft?.anchor) {
         marks.push({ id: draft.mark, anchor: draft.anchor, place: draft.place, state: 'draft', n: null })
     }
@@ -338,7 +372,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     // To another version of the page, or into or out of its changes. It is the page they are reading, so they stay
     // where they were in it; the router would take them to its top.
-    const turnTo = (to: Search, replace = false) =>
+    const turnTo = (to: Search, replace = false) => {
+        setBeside(null)
         void navigate({
             to: '/a/$artifactId',
             params: { artifactId: artifact.id },
@@ -346,6 +381,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             replace,
             resetScroll: false,
         })
+    }
 
     const activate = (id: string | null) => {
         setActive(id)
@@ -452,6 +488,12 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const close = () => {
         setDraft(null)
         setActive(null)
+        if (active) {
+            setReplies((all) => ({ ...all, [active]: '' }))
+        }
+        if (active === null || active === beside?.id) {
+            setBeside(null)
+        }
     }
 
     // A comment where the reader stands: Louvre's page reads where they are, never the artifact's frame, and opens a
@@ -483,6 +525,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const openThread = (id: string) => {
         setHover(null)
         activate(id)
+        // They chose where to go: a version that waited for them to finish writing waits no more.
+        followed.current = artifact.latest_version
         pendingScroll.current = id
         turnTo(here)
     }
@@ -521,8 +565,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             return
         }
         arriving.current = false
-        // Where it comes to rest, as the margin moves its notes there over a moment.
-        const top = rail.getBoundingClientRect().top + Number.parseFloat(note.style.top)
+        const top = restsAt(rail, 'draft')
         const below = top + note.offsetHeight + GAP - innerHeight
         if (top < GAP || below > 0) {
             scrollBy({ top: top < GAP ? top - GAP : below, behavior: 'smooth' })
@@ -540,13 +583,16 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     }, [draft])
 
     // Edit mode takes the margin from the threads; what the reader is writing there is theirs to send or drop first.
+    const unsent = () => {
+        const editingOne = railRef.current?.querySelector('.comments textarea') ?? null
+        return draft !== null || editingOne !== null || (active !== null && Boolean(replies[active]?.trim()))
+    }
     const writing = () => {
-        const fields = railRef.current?.querySelectorAll<HTMLTextAreaElement>('.thread textarea') ?? []
-        const unsent = draft !== null || [...fields].some((field) => field.value.trim() !== '')
-        if (unsent) {
+        const found = unsent()
+        if (found) {
             setToast({ text: 'Send or cancel your comment, then edit the page.' })
         }
-        return unsent
+        return found
     }
     const toggleEditing = () => {
         if (!editing.on && writing()) {
@@ -717,8 +763,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     usePageTitle(artifact.title)
 
     // A new version, published while the page is open: a reader of the latest moves to it, its changes since the
-    // version they read marked; one who chose a version, or is writing, is told, and stays.
-    const followed = useRef(artifact.latest_version)
+    // version they read marked, once they are not writing; one who chose a version is told, and stays.
     const onVersion = useEffectEvent(() => {
         if (editing.sending) {
             // Whether the reader's changes are sent decides where they go: it is asked again once they have, or not.
@@ -726,7 +771,6 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
         const was = followed.current
         const now = artifact.latest_version
-        followed.current = Math.max(was, now)
         // One who sent changes from the version they are on waits for the agent's, whichever they had chosen.
         const sentHere = editing.sent?.version === version
         const pinned = search.v !== undefined && !sentHere
@@ -734,6 +778,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         const waiting = trays.get(was).tray.changes.length
         if (now > was && waiting > 0 && !pinned) {
             // Changes not sent are on the version they were made on, which the page stays at until they are taken on.
+            followed.current = now
             turnTo({ ...framed, v: was }, true)
             setToast({
                 text: `Version ${roman(now)} is here. ${count(waiting, 'change')} of yours not sent.`,
@@ -742,18 +787,37 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             })
             return
         }
-        const showChanges = () => turnTo({ ...framed, changes: base })
-        // A thread open in the margin holds its reply field, which the comparison would take away, as a draft's.
-        const next = follow({ was, now, pinned, writing: draft !== null || active !== null })
+        if (now <= was) {
+            return
+        }
+        const next = follow({ was, now, pinned, writing: unsent() })
+        // The thread the reader has open stays open, and where it stands: the agent's answer is there too.
+        const id = comparing === null ? active : (beside?.id ?? null)
+        const top = restsAt(railRef.current, id ?? '') - (frameRef.current?.getBoundingClientRect().top ?? 0)
+        const stays = id === null ? null : { id, top }
+        const news = told.current < now
+        told.current = Math.max(told.current, now)
+        if (next === 'wait' && comparing === null) {
+            if (news) {
+                setBeside(stays)
+                setToast({ text: `Version ${roman(now)} is here. Its changes are marked once you have sent this.` })
+            }
+            return
+        }
+        followed.current = Math.max(was, now)
         if (next === 'compare') {
-            showChanges()
+            turnTo({ ...framed, changes: base })
+            setBeside(stays)
+            if (comparing !== null && active !== SUMMARY && active !== id) {
+                // A change of the comparison before, which this one may not have.
+                setActive(null)
+            }
             setToast({ text: `Version ${roman(now)} is here, its changes marked.` })
-        } else if (next === 'say') {
-            setToast(
-                pinned
-                    ? { text: `Version ${roman(now)} is out.` }
-                    : { text: `Version ${roman(now)} is here.`, undo: showChanges, label: 'Show changes' },
-            )
+        } else if (next === 'wait') {
+            // Its changes are marked with those they are writing beside.
+            setToast({ text: `Version ${roman(now)} is here, its changes marked.` })
+        } else if (next === 'say' && news) {
+            setToast({ text: `Version ${roman(now)} is out.` })
         }
     })
     useEffect(() => onVersion())
@@ -794,7 +858,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     useEffect(() => jump())
 
     // The reader has seen the threads as they were read: the page marks the artifact read through them.
-    const through = threadsResult.data?.through ?? null
+    const through = threadsResult.isPlaceholderData ? null : (threadsResult.data?.through ?? null)
     const marked = useRef('')
     const mark = useEffectEvent(() => {
         const key = `${String(version)}:${String(through)}`
@@ -839,7 +903,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         const offset = frame.getBoundingClientRect().top - rail.getBoundingClientRect().top
         const items = railed.flatMap((t) => {
             const node = noteOf(rail, t.id)
-            const want = t.id === 'draft' ? draftTop(offset) : t.anchor ? offset + (places[t.id]?.top ?? 0) : 0
+            const want = t.id === 'draft' ? draftTop(offset) : t.anchor ? offset + topOf(t.id) : 0
             return node ? [{ id: t.id, node, want, height: node.offsetHeight }] : []
         })
         items.sort((a, b) => a.want - b.want)
@@ -878,6 +942,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             if (active === thread.id) {
                 setActive(null)
             }
+            if (beside?.id === thread.id) {
+                setBeside(null)
+            }
             setToast({
                 text: 'Thread resolved',
                 undo: () => writes.resolve.mutate({ threadId: thread.id, resolved: false }),
@@ -899,7 +966,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             <ThreadNote
                 key={id}
                 thread={thread}
-                n={numbers.get(id) ?? null}
+                n={commenting ? (numbers.get(id) ?? null) : null}
                 active={active === id}
                 hovered={hover === id}
                 fresh={fresh.has(id)}
@@ -910,6 +977,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 writable={writable}
                 onActivate={() => activate(id)}
                 onHover={(on) => setHover(on ? id : null)}
+                reply={replies[id]}
+                onType={(reply) => setReplies((all) => ({ ...all, [id]: reply }))}
                 onClose={close}
                 onReply={async (body) => {
                     if (thread.state === 'draft') {
@@ -920,6 +989,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                         clearSelection(frameRef.current)
                         setDraft(null)
                         setActive(made.thread_id)
+                        setBeside({ id: made.thread_id, top: places[thread.mark]?.top ?? thread.top ?? 0 })
                         return
                     }
                     await writes.reply.mutateAsync({ threadId: id, body })
@@ -945,7 +1015,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const commenting = comparing === null && !editing.on
     const activeThread = threads.find((t) => t.id === active)
     const threadsTitle = activeThread || draft ? 'Comments' : ''
-    const sheetTitle = editing.on ? 'Editing' : comparing === null ? threadsTitle : 'Changes'
+    const marginTitle = comparing === null || activeThread ? threadsTitle : 'Changes'
+    const sheetTitle = editing.on ? 'Editing' : marginTitle
     return (
         <>
             <Header
@@ -1010,6 +1081,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                                 setHover(null)
                                 // On a narrow screen the summary opens in the sheet; on a wide one it heads the margin.
                                 setActive(comparing === null && narrow ? SUMMARY : null)
+                                followed.current = artifact.latest_version
                                 turnTo(comparing === null ? { ...here, changes: version - 1 } : here)
                             }}
                         >
@@ -1209,7 +1281,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             src={`/content/${encodeURIComponent(artifact.id)}/${version}`}
                             title={artifact.title}
                             marks={marks}
-                            active={markOf(active)}
+                            active={active === besideThread?.id ? null : markOf(active)}
                             hover={markOf(hover)}
                             theme={theme}
                             frameRef={frameRef}
@@ -1264,7 +1336,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                                 : 'No comments yet.'}
                         </p>
                     ) : null}
-                    {commenting ? [...unplaced, ...anchored].map((t) => note(t)) : null}
+                    {(commenting ? [...unplaced, ...anchored, ...stood] : besideThread ? [besideThread] : []).map((t) =>
+                        note(t),
+                    )}
                     {draft ? note(draft) : null}
                     <div ref={goneRef} className="gone">
                         {commenting && gone.length > 0 ? <p className="gone-title">Not in this version</p> : null}
