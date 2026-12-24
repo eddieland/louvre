@@ -56,9 +56,9 @@ const TOUCH = '(pointer: coarse)'
 const READING: PositionOptions = { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 }
 /** How long Undo stays offered after a thread is resolved, in milliseconds. */
 const UNDO_MS = 5000
-/** How long a new comment's note is kept on the screen while the page says where its words are, in milliseconds: past
- *  the longest a map takes to pan to a place. */
-const PLACED_MS = 2000
+/** How long a new comment waits for the page to say where its words are, in milliseconds: past the longest a map takes
+ *  to pan to a place. */
+const UNPLACED_MS = 2000
 
 function isGone(thread: Thread): boolean {
     return thread.anchor_status === 'passage_gone'
@@ -224,9 +224,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [locating, setLocating] = useState(false)
     // A thread opened from the comparison's summary, to scroll to once the page has placed its passage.
     const pendingScroll = useRef<string | null>(null)
-    // Where a draft just started was last placed on the page, for its note to be brought to the screen; null once it
-    // has settled there.
-    const arriving = useRef<number | null>(null)
+    // Whether a draft was just started, and is not yet known to be on the screen.
+    const arriving = useRef(false)
+    // How many drafts were started on this visit.
+    const drafts = useRef(0)
     // A place the map is to pan and zoom to, once the frame has been told of its mark.
     const pendingShow = useRef<string | null>(null)
     // The threads with news for the reader on this visit: kept once the page has marked them read, so they still say
@@ -321,8 +322,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 : threadMarks
             : [...changeMarks(wordChanges), ...featureMarks(mapChanges)]
     if (draft?.anchor) {
-        marks.push({ id: 'draft', anchor: draft.anchor, place: draft.place, state: 'draft', n: null })
+        marks.push({ id: draft.mark, anchor: draft.anchor, place: draft.place, state: 'draft', n: null })
     }
+    // What the frame knows a thread or a draft by.
+    const markOf = (id: string | null) => (id === 'draft' ? (draft?.mark ?? null) : id)
     // Each option's passage, lit only while its option is hovered or shown: never while comparing, when its card waits.
     for (const d of comparing === null ? decisions : []) {
         for (const o of d.options) {
@@ -371,7 +374,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         pendingShow.current = id
     }
     const showPending = useEffectEvent(() => {
-        const id = pendingShow.current
+        const id = markOf(pendingShow.current)
         if (id && marks.some((m) => m.id === id)) {
             pendingShow.current = null
             showPlace(frameRef.current, id)
@@ -421,10 +424,16 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             // A comment goes on the page as it is: the comparison makes way for the threads.
             turnTo(here)
         }
-        arriving.current = narrow ? null : Number.NaN
-        // Where the draft before this one was is not where this one is.
-        setPlaces((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== 'draft')))
-        setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...start })
+        arriving.current = !narrow
+        drafts.current += 1
+        setDraft({
+            id: 'draft',
+            mark: `draft-${String(drafts.current)}`,
+            anchor,
+            place: onMap,
+            state: 'draft',
+            ...start,
+        })
         setActive('draft')
         setSelection(null)
     }
@@ -507,17 +516,13 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const arrive = useEffectEvent((late = false) => {
         const rail = railRef.current
         const note = noteOf(rail, 'draft')
-        const waiting = comparing !== null || (draft?.anchor && !places['draft'] && !late)
-        if (arriving.current === null || !rail || !note || waiting) {
+        const waiting = comparing !== null || (draft?.anchor && !places[draft.mark] && !late)
+        if (!arriving.current || !rail || !note || waiting) {
             return
         }
+        arriving.current = false
         // Where it comes to rest, as the margin moves its notes there over a moment.
         const top = rail.getBoundingClientRect().top + Number.parseFloat(note.style.top)
-        const at = Math.round(top + scrollY)
-        if (at === arriving.current) {
-            return
-        }
-        arriving.current = at
         const below = top + note.offsetHeight + GAP - innerHeight
         if (top < GAP || below > 0) {
             scrollBy({ top: top < GAP ? top - GAP : below, behavior: 'smooth' })
@@ -530,10 +535,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         if (!draft) {
             return
         }
-        const timer = setTimeout(() => {
-            arrive(true)
-            arriving.current = null
-        }, PLACED_MS)
+        const timer = setTimeout(() => arrive(true), UNPLACED_MS)
         return () => clearTimeout(timer)
     }, [draft])
 
@@ -611,14 +613,14 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             }
             case 'click': {
                 if (message.id) {
-                    openChange(message.id)
+                    openChange(message.id === draft?.mark ? 'draft' : message.id)
                 } else if (active !== 'draft') {
                     setActive(null)
                 }
                 break
             }
             case 'hover': {
-                setHover(message.id)
+                setHover(message.id === draft?.mark ? 'draft' : message.id)
                 break
             }
             case 'key': {
@@ -814,7 +816,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // The margin, placed by hand after every render: each thread level with its passage, moved aside to fit.
     const draftTop = (offset: number) => {
         // Where the frame says its words are, or, before it has, where they were selected.
-        const top = (draft?.anchor ? places['draft']?.top : undefined) ?? draft?.top
+        const top = (draft?.anchor ? places[draft.mark]?.top : undefined) ?? draft?.top
         return top === undefined ? 0 : offset + top
     }
     const layout = useEffectEvent(() => {
@@ -1207,8 +1209,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             src={`/content/${encodeURIComponent(artifact.id)}/${version}`}
                             title={artifact.title}
                             marks={marks}
-                            active={active}
-                            hover={hover}
+                            active={markOf(active)}
+                            hover={markOf(hover)}
                             theme={theme}
                             frameRef={frameRef}
                             onMessage={onBridge}

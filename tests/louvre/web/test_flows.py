@@ -1894,6 +1894,7 @@ def test_an_answer_that_replaces_another_is_beside_its_own_question(context: Bro
         frame.get_by_role("button", name=f"Yes to {question}").click()
         expect(field).to_have_value(re.compile(re.escape(question)))
         expect(field).to_be_focused()
+        scrolled(page)
         expect(field).to_be_in_viewport(ratio=1)
         expect(frame.locator("p", has_text=question)).to_be_in_viewport()
 

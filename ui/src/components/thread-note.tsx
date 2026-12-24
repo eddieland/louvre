@@ -53,6 +53,8 @@ export interface Draft {
     anchor: Thread['anchor']
     /** The place on a map, or null for words or the whole artifact. */
     place: MapPlace | null
+    /** What the frame knows it by, and no draft before it: where one of those was is not where this one is. */
+    mark: string
     /** The top of what the reader selected, from the frame document's top, where its note starts; else unset. */
     top?: number
     /** Always `draft`. */
