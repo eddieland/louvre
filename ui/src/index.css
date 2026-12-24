@@ -687,6 +687,21 @@
         & > .compare-note {
             color: var(--ink);
         }
+        /* Of several rounds, on lines of their own. */
+        & > .compare-notes {
+            flex-basis: 100%;
+        }
+    }
+    .version-notes {
+        line-height: 1.5;
+        & li {
+            display: flex;
+            gap: 0.5rem;
+        }
+        & + details > summary {
+            width: fit-content;
+            cursor: pointer;
+        }
     }
 
     /* What came since the reader was here, and what the agent said of each (ui/DESIGN.md, "Since you were here"). */
@@ -703,14 +718,6 @@
             margin-block: -0.25rem;
             padding-block: 0.25rem;
             font-size: inherit;
-        }
-        & li {
-            display: flex;
-            gap: 0.5rem;
-        }
-        & summary {
-            width: fit-content;
-            cursor: pointer;
         }
     }
     .since-n {
@@ -1565,14 +1572,42 @@
         left: 50%;
         z-index: 30;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 0.75rem;
+        gap: 0.25rem 0.75rem;
+        width: max-content;
+        max-width: calc(100vw - 2rem);
         padding: 0.5rem 1rem;
         border: 1px solid var(--rule);
         background: var(--wall);
         font-family: var(--font-ui);
         font-size: 0.75rem;
         transform: translateX(-50%);
+        & > output {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        /* The way to what a version changed out of view (ui/DESIGN.md, "Following"): tall enough for a finger. */
+        & .steps {
+            display: flex;
+            gap: 1.25rem;
+            margin-inline: auto;
+        }
+        & .steps .action {
+            min-height: 1.5rem;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            @media (pointer: coarse) {
+                min-width: 4rem;
+                min-height: 2.75rem;
+            }
+        }
+    }
+
+    /* Above the button that comments on what was tapped, while there is one. */
+    .add-named ~ .toast {
+        bottom: 4.25rem;
     }
 
     /* 960 px and below: the margin becomes a bottom sheet that rises with the open thread. */
@@ -1604,8 +1639,6 @@
         body.sheet-open:not(.editing) .toast {
             top: 0.75rem;
             bottom: auto;
-            width: max-content;
-            max-width: calc(100vw - 2rem);
         }
         /* While editing, the sheet leaves over half the screen to the page, and the page room to scroll above it. */
         body.editing .rail {
@@ -1634,8 +1667,6 @@
         /* Clear of the sheet, whose controls the reader is using. */
         body.editing .toast {
             bottom: calc(44dvh + 0.75rem);
-            width: max-content;
-            max-width: calc(100vw - 2rem);
         }
         .toast .action {
             white-space: nowrap;

@@ -17,8 +17,10 @@ an entry and how to write one.
   ([#157](https://github.com/eddieland/louvre/pull/157), [#158](https://github.com/eddieland/louvre/pull/158))
 
 - **See what changed since you were here.** Open a page again after your agent has revised it, and it says how many
-  versions came since you last read it and what the agent said of each. One press marks everything that changed and takes
-  you to the first of it. ([#159](https://github.com/eddieland/louvre/pull/159))
+  versions came since you last read it and what the agent said of each. One press marks everything that changed and
+  takes you to the first of it. While the page is open, versions that come close together are marked together, and it
+  says how much changed above and below what you are reading, with a step to each.
+  ([#159](https://github.com/eddieland/louvre/pull/159), [#160](https://github.com/eddieland/louvre/pull/160))
 
 - **You and your agent hear each other at once.** A comment reaches a waiting agent as you post it, and its new
   version, reply, or question comes to your open page in a moment rather than up to fifteen seconds later, with the

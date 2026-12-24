@@ -20,4 +20,16 @@ marks the changes and brings the first into view, without reloading or choosing 
 apart, the changes of both are marked. A change out of view is announced with its direction, and the page moves 0 pixels
 until the reader asks.
 
-Status: in progress: a page opened again offers what changed (#159); versions that land while it is open are next.
+Status: built 2026-12-24, for the operator to accept. Measured with a real agent publishing over MCP, in Chromium at
+1440 by 900 and 390 by 844:
+
+- Back after three versions, the page says so as it opens (0.20 s and 0.27 s), each version's note with it, marks
+  nothing, and does not move. One press marks all three changes and has the first in view after 0.37 s and 0.34 s, in
+  the same page.
+- Of two versions 4.9 seconds apart, both versions' changes are marked, four in all, and which way they are is said
+  within 0.41 s of each. The page moves by half a pixel at most, which is rounding: it scrolls by whole pixels.
+- On the phone, read from its top, the page still moved 39 px before the versions came, as the line that says what the
+  agent is doing wrapped. That line is M24's.
+
+What Louvre keeps for it is what the inbox already kept: per person and page, the newest version read. Not checked: a
+real phone, a screen reader, a browser other than Chromium.

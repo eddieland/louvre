@@ -196,10 +196,10 @@ Built (2026-12-18), at the operator's word, outside the milestones (issue #104, 
 [lavish-axi](https://github.com/kunchenguid/lavish-axi)'s live reload). A person reading an artifact while its agent
 revises it sees each new version as it lands, without reloading: the page hears of it at once (U23), and reads the
 artifact again on a clock besides, sooner while an agent says it is revising (U14). It moves a reader of the latest to
-the new version with what changed since the one they read marked (U8), what they were reading still under their eyes,
-and the thread they have open still open beside the changes. A reader writing a comment is told, and
-the changes are marked once they have sent it; one reading an older version they chose stays, and is told (ui/DESIGN.md,
-"Following").
+the new version with what changed since the one they last acted on marked (U8), what they were reading still under
+their eyes, how much changed above and below it said, with a step to each (M23), and the thread they have open still
+open beside the changes. A reader writing a comment is told, and the changes are marked once they have sent it; one
+reading an older version they chose stays, and is told (ui/DESIGN.md, "Following").
 
 ### U17. Each version says what its agent changed
 
