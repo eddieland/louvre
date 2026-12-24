@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { Composer } from '@/components/composer'
+import { PresenceDot } from '@/components/presence'
 import { SignInLink } from '@/components/sign-in'
 import type { MapPlace } from '@/bridge/protocol'
-import type { Account, Comment, Thread } from '@/lib/api'
+import type { Account, Comment, Present, Thread } from '@/lib/api'
 import { ago, roman } from '@/lib/format'
+import { doing } from '@/lib/presence'
 import { leftSaid, steps } from '@/lib/receipts'
 
 /** A thread as the margin shows it, and what the reader can do with it. */
@@ -19,8 +21,10 @@ export interface ThreadNoteProps {
     hovered: boolean
     /** Whether it has news for the reader on this visit. */
     fresh?: boolean
-    /** The names of the agents replying in it now. */
-    replying?: readonly string[]
+    /** The agents at work on it, any that has gone quiet among them. */
+    working?: readonly Present[]
+    /** Whether it is in the sheet of a narrow screen, which grows upward, and not the margin, which grows down. */
+    sheet: boolean
     /** Whether its passage is gone from the version shown. */
     gone: boolean
     /** The version shown. */
@@ -101,10 +105,17 @@ export function ThreadNote(props: ThreadNoteProps) {
 }
 
 function Body(props: ThreadNoteProps) {
-    const { thread, active, gone, version, account, writable, fresh, replying = [] } = props
+    const { thread, active, gone, version, account, writable, fresh, working = [], sheet } = props
     if (thread.state === 'draft') {
         return <DraftBody {...props} />
     }
+    // Work under way comes first, whichever of the two the page read last; but what comes of a comment that was left
+    // says more than that its agent has gone quiet.
+    const left = working.some((p) => !p.quiet) ? null : thread.receipt?.left
+    const atWork = <AtWork agents={left ? [] : working} />
+    // In the margin, past the reply of the thread the reader has open: above it, an agent that comes, changes its note,
+    // or goes would move the field under the reader's hands.
+    const past = active && !sheet
     return (
         <>
             {fresh ? <span className="thread-new">New</span> : null}
@@ -128,8 +139,8 @@ function Body(props: ThreadNoteProps) {
                     />
                 ))}
             </span>
-            {thread.receipt?.left && replying.length === 0 ? (
-                <span className="left-note">{leftSaid(thread.receipt.left)}</span>
+            {left ? (
+                <span className="left-note">{leftSaid(left)}</span>
             ) : thread.receipt && thread.state === 'open' ? (
                 <span
                     className="receipt"
@@ -144,14 +155,50 @@ function Body(props: ThreadNoteProps) {
                     ))}
                 </span>
             ) : null}
-            {replying.length > 0 ? (
-                <span className="replying">
-                    {replying.join(' and ')} {replying.length === 1 ? 'is' : 'are'} replying…
-                </span>
-            ) : null}
+            {past ? null : atWork}
             {thread.state === 'resolved' ? <span className="resolved-note">Resolved</span> : null}
             {active ? <Actions {...props} thread={thread} writable={writable} /> : null}
+            {past ? atWork : null}
         </>
+    )
+}
+
+/** The agents at work on a thread, a line for each. */
+function AtWork({ agents }: { agents: readonly Present[] }) {
+    const ref = useRef<HTMLSpanElement>(null)
+    const height = useRef(0)
+    useLayoutEffect(() => {
+        const lines = ref.current
+        const was = height.current
+        height.current = lines?.getBoundingClientRect().height ?? 0
+        const sheet = lines?.closest('.rail')
+        if (
+            !lines ||
+            !sheet ||
+            was === height.current ||
+            !lines.parentElement?.querySelector('.at-work ~ * textarea:focus')
+        ) {
+            return
+        }
+        // The sheet of a narrow screen grows upward, so what is below these lines stays, until it is as tall as it
+        // gets: then it is scrolled by what they pushed the field of the reply being written. That of a comment being
+        // edited is above them, and is not pushed.
+        const now = lines.getBoundingClientRect().bottom
+        lines.style.height = `${String(was)}px`
+        const before = lines.getBoundingClientRect().bottom
+        lines.style.height = ''
+        sheet.scrollTop += now - before
+    })
+    return (
+        <span ref={ref} className="at-work">
+            {agents.map((agent) => (
+                <span key={agent.author.id} className="working">
+                    <PresenceDot quiet={agent.quiet} />
+                    <span className="who">{agent.author.display_name}</span> {doing(agent)}
+                    {agent.note && !agent.quiet ? <span className="presence-note">: {agent.note}</span> : null}
+                </span>
+            ))}
+        </span>
     )
 }
 

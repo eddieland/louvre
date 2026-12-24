@@ -217,6 +217,7 @@ step is what Louvre observes, and nothing is asked of the agent. Only when an ag
 agents were given it, until when (U15), are kept; the rest is read from the thread, the versions, and presence, and a
 receipt is in no feed (D011). Two sessions of one agent cannot be told apart (D010): what either was given in the last
 fifteen minutes is shown as worked on when either says it is revising, and one saying it is done lets go of it for both.
+The thread says who is at work on it, and the note the agent gave, and its passage is marked on the page (M22).
 Once every agent that read the comment has had its time and left it unanswered (U15), no step would move: the thread
 says instead who read it last, and when, the version since that may answer it, and that the next agent to ask what waits
 is given it (M21).

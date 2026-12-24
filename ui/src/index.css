@@ -643,13 +643,29 @@
         line-height: 1.45;
         color: var(--muted);
     }
-    .replying {
-        display: block;
+    /* Its height is all its own, the lines' margins included, for the sheet to be scrolled by. */
+    .at-work {
+        display: flow-root;
+    }
+    /* An agent at work on a thread, and at what, three lines at most, so the margin moves little for it. */
+    .working {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
         margin-top: 0.375rem;
         font-family: var(--font-ui);
-        font-size: 0.6875rem;
-        font-style: italic;
+        font-size: 0.75rem;
+        line-height: 1.5;
         color: var(--muted);
+        & .who {
+            font-size: 0.8125rem;
+            color: var(--ink);
+        }
+        /* Still from the first, as its reader is looking right at it. */
+        & .presence-dot {
+            animation: none;
+        }
     }
 
     /* Comparing with an earlier version: which one, as pills, and how much changed (ui/DESIGN.md, "Changes"). */

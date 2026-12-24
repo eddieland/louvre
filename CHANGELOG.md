@@ -12,6 +12,10 @@ an entry and how to write one.
   ([#132](https://github.com/eddieland/louvre/pull/132), [#134](https://github.com/eddieland/louvre/pull/134),
   [#135](https://github.com/eddieland/louvre/pull/135), [#137](https://github.com/eddieland/louvre/pull/137))
 
+- **See your agent at work on your comment.** Once it has read what you wrote and says what it is about to change, your
+  comment says who is on it and what they are doing, and its passage is marked on the page until the new version lands.
+  ([#157](https://github.com/eddieland/louvre/pull/157), [#158](https://github.com/eddieland/louvre/pull/158))
+
 - **You and your agent hear each other at once.** A comment reaches a waiting agent as you post it, and its new
   version, reply, or question comes to your open page in a moment rather than up to fifteen seconds later, with the
   lines you were reading still in place. On Vercel the page still looks on a clock, as before.

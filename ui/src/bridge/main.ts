@@ -193,6 +193,7 @@ function start(): void {
                 `::highlight(louvre-resolved){background-color:${colors.resolved}}` +
                 `::highlight(louvre-change){background-color:${colors.change}}` +
                 `::highlight(louvre-change-strong){background-color:${colors.changeStrong}}` +
+                `::highlight(louvre-working){text-decoration:underline 2px ${colors.accent}}` +
                 'html[data-louvre-pointer],html[data-louvre-pointer] *{cursor:pointer!important}'
             // Written only when it changes: the browser styles the whole page again for it, on every key typed.
             if (sheet.textContent !== css) {
@@ -204,6 +205,7 @@ function start(): void {
         const resolved: Range[] = []
         const change: Range[] = []
         const changeStrong: Range[] = []
+        const working: Range[] = []
         const shown: [Mark, Range][] = []
         for (const mark of marks) {
             const range = ranges.get(mark.id)
@@ -224,6 +226,9 @@ function start(): void {
             } else {
                 ;(lit ? strong : rest).push(range)
             }
+            if (mark.working) {
+                working.push(range)
+            }
             shown.push([mark, range])
         }
         if ('highlights' in CSS) {
@@ -236,10 +241,18 @@ function start(): void {
             const changeLit = new Highlight(...changeStrong)
             changeLit.priority = 1
             CSS.highlights.set('louvre-change-strong', changeLit)
+            const under = new Highlight(...working)
+            under.priority = 2
+            CSS.highlights.set('louvre-working', under)
         }
         const placed: HTMLElement[] = []
         for (const [mark, range] of shown) {
-            const last = [...range.getClientRects()].at(-1)
+            const rects = [...range.getClientRects()]
+            const [first, last] = [rects[0], rects.at(-1)]
+            const dot = mark.working && first ? disc(range, first) : null
+            if (dot) {
+                placed.push(dot)
+            }
             if (mark.n === null || !last) {
                 continue
             }
@@ -263,6 +276,30 @@ function start(): void {
         }
         const hue = colors ? opaque(colors.change) : ''
         doc.dispatchEvent(new CustomEvent('louvre:marks', { detail: { marks: onMaps, changes, hue } }))
+    }
+
+    // The disc beside a passage an agent is at work on: level with its first line, before the block that holds it, and
+    // clear of a list's bullets, a quote's rule, and a table's other cells. None where the page has no margin for it.
+    const disc = (range: Range, first: DOMRect): HTMLElement | null => {
+        let block = range.startContainer.parentElement
+        while (block?.parentElement && /^(?:inline|contents)/u.test(getComputedStyle(block).display)) {
+            block = block.parentElement
+        }
+        for (let outer = block; outer; outer = outer.parentElement?.closest('ul,ol,table,blockquote') ?? null) {
+            block = outer
+        }
+        // A block broken across columns has a box in each: the one its first line is in.
+        const box = [...(block?.getClientRects() ?? [])].find((b) => b.left <= first.left && first.left <= b.right)
+        const left = Math.min(first.left, box?.left ?? first.left) + scrollX
+        if (left < 8) {
+            return null
+        }
+        const dot = doc.createElement('span')
+        dot.style.cssText =
+            `position:absolute;left:${Math.max(0, left - 15)}px;` +
+            `top:${first.top + scrollY + first.height / 2 - 3.5}px;width:7px;height:7px;border-radius:50%;` +
+            `background:${colors?.accent ?? 'currentColor'}`
+        return dot
     }
 
     const measure = (): number => {

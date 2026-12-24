@@ -12,6 +12,7 @@ const here = (name: string, activity: Present['activity'], seen_at = AT): Presen
     activity,
     note: '',
     thread_id: null,
+    threads: [],
     quiet: false,
     since: AT,
     seen_at,
@@ -84,9 +85,17 @@ describe('heldBy', () => {
         expect(held.said).toMatch(/^worker read them at .* and has not answered\./u)
 
         // One that is replying now has them after all.
-        const replying = { ...here('reviewer', 'replying'), thread_id: 't' }
+        const replying = { ...here('reviewer', 'replying'), threads: ['t'] }
         expect(heldBy(thread({ seen_at: AT, working_at: AT, left }), [replying], NOW).said).toBe(
             'reviewer is working on them.',
+        )
+    })
+
+    it('names the agent at work on them, not one here that has called since', () => {
+        const revising = { ...here('worker', 'revising'), threads: ['t'] }
+        const other = here('reviewer', 'reading', '2026-12-18T13:00:00Z')
+        expect(heldBy(thread({ seen_at: AT, working_at: AT }), [other, revising], NOW).said).toBe(
+            'worker is working on them.',
         )
     })
 })
