@@ -172,11 +172,17 @@ function AtWork({ agents }: { agents: readonly Present[] }) {
         const was = height.current
         height.current = lines?.getBoundingClientRect().height ?? 0
         const sheet = lines?.closest('.rail')
-        if (!lines || !sheet || was === height.current || !lines.parentElement?.querySelector('textarea:focus')) {
+        if (
+            !lines ||
+            !sheet ||
+            was === height.current ||
+            !lines.parentElement?.querySelector('.at-work ~ * textarea:focus')
+        ) {
             return
         }
         // The sheet of a narrow screen grows upward, so what is below these lines stays, until it is as tall as it
-        // gets: then it is scrolled by what they pushed the field the reader is writing in.
+        // gets: then it is scrolled by what they pushed the field of the reply being written. That of a comment being
+        // edited is above them, and is not pushed.
         const now = lines.getBoundingClientRect().bottom
         lines.style.height = `${String(was)}px`
         const before = lines.getBoundingClientRect().bottom

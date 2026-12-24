@@ -93,13 +93,13 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
   the agent's name in `ink`, what it is doing, and its note after a colon. Working is lit from then. The passage gets a
   2 px `accent` underline, and a still 7 px disc in `accent` in the text's own margin, level with its first line: a
   shape as well as a color, so it is not taken for a selection. The mark lies over the page and moves none of its words;
-  a page with no margin has the underline alone, and a comment on a map's place the line alone. Both go when the version
-  or the reply lands, or the agent says it is done; once it goes quiet, the mark goes and the line says so. An agent at
-  work on more than three threads is shown at the three a person wrote in last. Louvre says it of a comment the agent
-  was given before it said it was revising, or of the thread it named, and of no other: it never guesses (REQUIREMENTS
-  U18). In the thread the reader has open in the margin, the line stands below the reply, so an agent that comes,
-  changes its note, or goes does not move the field; the sheet of a narrow screen grows upward, and one as tall as it
-  gets is scrolled to keep the field they write in where it was.
+  a page with no margin there has the underline alone, and a comment on a map's place the line alone. Both go when the
+  version or the reply lands, or the agent says it is done; once it goes quiet, the mark goes and the line says so. An
+  agent at work on more than three threads is shown at the three a person wrote in last. Louvre says it of a comment the
+  agent was given before it said it was revising, or of the thread it named, and of no other: it never guesses
+  (REQUIREMENTS U18). In the thread the reader has open in the margin, the line stands below the reply, so an agent that
+  comes, changes its note, or goes does not move the field; the sheet of a narrow screen grows upward, and one as tall
+  as it gets is scrolled to keep the reply being written where it was.
 - **Actions** are text links in Instrument Sans: Reply (the primary, in `accent`), Cancel, Resolve. The reply field is
   a single line that grows, with a `faint` underline that turns `accent` on focus. Ctrl or Cmd Enter sends.
 - **Resolving** takes a thread out of the margin, with Undo in a toast for five seconds; "All" brings resolved threads

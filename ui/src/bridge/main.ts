@@ -282,7 +282,7 @@ function start(): void {
     // clear of a list's bullets, a quote's rule, and a table's other cells. None where the page has no margin for it.
     const disc = (range: Range, first: DOMRect): HTMLElement | null => {
         let block = range.startContainer.parentElement
-        while (block?.parentElement && getComputedStyle(block).display.startsWith('inline')) {
+        while (block?.parentElement && /^(?:inline|contents)/u.test(getComputedStyle(block).display)) {
             block = block.parentElement
         }
         for (let outer = block; outer; outer = outer.parentElement?.closest('ul,ol,table,blockquote') ?? null) {
