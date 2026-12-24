@@ -2162,12 +2162,19 @@ def test_a_control_is_named_at_the_foot_of_a_phone_and_a_scripts_own_click_is_no
 def test_many_versions_scroll_by_themselves_and_the_actions_stay_in_reach(phone: BrowserContext) -> None:
     secret = mint(phone)
     made = {"title": "Arrival", "content_type": "text/html"}
-    artifact = json.loads(call(phone, secret, "artifact_publish", content="<p>By 1 pm.</p>", **made))["artifact_id"]
+    tall = '<p style="height: 2000px">By {} pm.</p>'
+    artifact = json.loads(call(phone, secret, "artifact_publish", content=tall.format(1), **made))["artifact_id"]
     for n in range(2, 13):
-        call(phone, secret, "artifact_publish", content=f"<p>By {n} pm.</p>", artifact_id=artifact, **made)
+        call(phone, secret, "artifact_publish", content=tall.format(n), artifact_id=artifact, **made)
     page = phone.new_page()
     page.goto(f"/a/{artifact}")
     versions = page.get_by_role("link", name=re.compile(r"^Version \d+$"))
+
+    row = page.locator(".versions")
+
+    def fades(before: str, after: str) -> None:
+        expect(row).to_have_css("--fade-before", before)
+        expect(row).to_have_css("--fade-after", after)
 
     def in_reach() -> None:
         for action in ("Changes", "Edit", "Comment", "All"):
@@ -2177,17 +2184,26 @@ def test_many_versions_scroll_by_themselves_and_the_actions_stay_in_reach(phone:
     expect(versions.last).to_be_in_viewport(ratio=1)
     expect(versions.first).not_to_be_in_viewport()
     in_reach()
+    fades("24px", "0px")
 
     # One version on, the row follows it, and the page does not move.
+    page.wait_for_function("() => document.documentElement.scrollHeight > innerHeight + 200")
     page.evaluate("() => scrollTo(0, 60)")
     before = page.evaluate("scrollY")
-    call(phone, secret, "artifact_publish", content="<p>By 1 am.</p>", artifact_id=artifact, **made)
+    assert before > 0
+    call(phone, secret, "artifact_publish", content=tall.format(13), artifact_id=artifact, **made)
     expect(versions).to_have_count(13)
     page.wait_for_url(re.compile(r"changes=12$"))
     expect(page.locator(".toolbar .pill[data-current]")).to_have_text("XIII")
     assert page.evaluate("scrollY") == before
 
+    # A reader who scrolls the row keeps their place in it as it gets another width.
     page.evaluate("() => scrollTo(0, 0)")
+    row.evaluate("e => { e.scrollLeft = 0 }")
+    fades("0px", "24px")
+    page.set_viewport_size({"width": 380, "height": 844})
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert row.evaluate("e => e.scrollLeft") == 0
     page.get_by_role("link", name="Version 6", exact=True).tap()
     expect(page.locator(".older")).to_contain_text("This is version VI")
     expect(page.locator(".toolbar .pill[data-current]")).to_be_in_viewport(ratio=1)

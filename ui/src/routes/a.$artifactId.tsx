@@ -944,18 +944,26 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     useLayoutEffect(() => layout())
     useLayoutEffect(() => {
         // More versions than fit scroll in their row, and the one shown is brought to its middle, again when the row
-        // gets another width. Only the row moves: scrollIntoView would move the page too, under its reader.
+        // gets another width, unless the reader has scrolled it since. Only the row moves: scrollIntoView would move
+        // the page too, under its reader.
         const row = versionsRef.current
         const current = row?.querySelector<HTMLElement>(`[aria-label="Version ${version}"]`)
-        if (!row || !current || versions.length === 1) {
+        if (!row || !current) {
             return
         }
+        let placed: number | null = null
         const observer = new ResizeObserver(() => {
+            // A row that gets wider may hold less to scroll, and is moved for it by the browser.
+            const untouched = placed === null ? row.scrollLeft : Math.min(placed, row.scrollWidth - row.clientWidth)
+            if (Math.abs(row.scrollLeft - untouched) > 1) {
+                return
+            }
             row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2
+            placed = row.scrollLeft
         })
         observer.observe(row)
         return () => observer.disconnect()
-    }, [version, versions.length])
+    }, [version])
     useEffect(() => {
         const observer = new ResizeObserver(() => layout())
         for (const node of railRef.current?.querySelectorAll('.thread') ?? []) {
@@ -1086,8 +1094,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                         className="pill back"
                         aria-label={`Back to ${board.data.board.title}`}
                     >
-                        &larr; <span className="long">{board.data.board.title}</span>
-                        <span className="short">Board</span>
+                        <span className="long">&larr; {board.data.board.title}</span>
+                        <span className="short">&larr; Board</span>
                     </Link>
                 ) : null}
                 <div ref={versionsRef} className="versions">

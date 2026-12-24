@@ -475,18 +475,20 @@
         gap: 0.25rem;
     }
     /*
-     * Many versions scroll in the row the rest leaves them, fading where there are more. When that would not
-     * hold two, the actions take a row of their own, and are never off the screen's edge.
+     * Many versions scroll in the row the rest leaves them, fading where there are more. When that is less than
+     * their basis, the actions take a row of their own, and are never off the screen's edge.
      */
     .versions {
         position: relative;
-        flex: 1 1 3.5rem;
+        flex: 1 1 8rem;
         min-width: 0;
         /* Room for the ring of a focused pill, which the row would cut. */
         margin: -0.25rem;
         padding: 0.25rem;
         overflow-x: auto;
         overscroll-behavior-x: contain;
+        /* A pill focused under a fade is brought out of it. */
+        scroll-padding-inline: 2rem;
         scrollbar-width: none;
         @supports (animation-timeline: scroll()) {
             mask-image: linear-gradient(
@@ -495,9 +497,10 @@
                 black var(--fade-before) calc(100% - var(--fade-after)),
                 transparent
             );
+            /* The scroll is the clock, but at no duration, which the build would write out as 0s, they only end. */
             animation:
-                fade-before linear both,
-                fade-after linear both;
+                fade-before 1ms linear both,
+                fade-after 1ms linear both;
             animation-timeline: scroll(self inline);
         }
     }
@@ -527,6 +530,11 @@
     }
     .versions > * {
         flex: none;
+    }
+    .toolbar > .back {
+        max-width: min(20rem, 100%);
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
     .versions > .label {
         margin-right: 0.5rem;
@@ -1647,6 +1655,9 @@
         .versions,
         .toolbar-right {
             gap: 0.125rem;
+        }
+        .versions {
+            flex-basis: 3.5rem;
         }
         /* Two versions, Changes, Edit, Comment, and the filter fit a phone's one row; more versions scroll. */
         .toolbar .pill {

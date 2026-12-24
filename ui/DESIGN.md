@@ -63,8 +63,9 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **Phone (600 px and below):** the frame goes; the page fills the screen under one hairline. The header is one line
   (wordmark, ticket) and the toolbar one row, with short labels. 20 px side padding.
 - **Many versions**, at any size, scroll by themselves in the room the toolbar leaves them, the one shown in the middle,
-  and fade at an end where there are more. The way back to a board and the actions stay in reach: when they leave no
-  room for two versions, the actions take a second row.
+  and fade at an end where there are more. A reader who scrolls them is left where they are. The way back to a board,
+  its title cut short, and the actions stay in reach: when they leave the versions hardly any room, the actions take a
+  second row.
 - Nothing scrolls sideways at any size. Every page is held to the screen matrix (REQUIREMENTS U4), and its
   screenshots are checked in.
 
