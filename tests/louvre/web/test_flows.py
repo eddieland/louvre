@@ -1504,7 +1504,8 @@ def test_a_reader_pans_and_zooms_a_board_then_opens_a_frame_and_comments_on_it(c
     assert "/b/design-study" in page.url, "a drag that ends on a frame opened it"
 
     page.mouse.wheel(0, -200)
-    page.wait_for_function(f"new DOMMatrix(getComputedStyle(document.querySelector('.world')).transform).a > {fitted}")
+    zoomed = "(fitted) => new DOMMatrix(getComputedStyle(document.querySelector('.world')).transform).a > fitted"
+    page.wait_for_function(zoomed, arg=fitted)
     page.get_by_role("button", name="Fit to screen").click()
     drawn(page, x, y, fitted)
     page.get_by_role("button", name="Zoom in").click()
@@ -2073,7 +2074,7 @@ def test_a_person_answers_an_agents_decision_and_the_agent_reads_it_back(context
     expect(card).to_contain_text("(Agent, for Ana Ruiz)")
     expect(page.locator(".masthead .awaiting")).to_have_text(str(waiting))
     card.locator(".option", has_text="Measure first").hover()
-    frame.wait_for_function("CSS.highlights.get('louvre-strong')?.size === 1")
+    frame.wait_for_function("() => CSS.highlights.get('louvre-strong')?.size === 1")
     card.get_by_role("radio", name="Shard it").check()
     card.locator("textarea").fill("Before the sale.")
     card.locator("button:text-is('Answer')").click()
