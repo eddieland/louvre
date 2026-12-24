@@ -31,7 +31,7 @@ an entry and how to write one.
 
 - **The page never says an agent is at work that is not.** One not heard from for a minute and a half is shown with the
   time it last was, and one that was waiting for your comments is gone from the page as soon as it leaves.
-  ([#PR](https://github.com/eddieland/louvre/pull/PR))
+  ([#154](https://github.com/eddieland/louvre/pull/154))
 
 - **Louvre stops at once, even while an agent waits.** Stopping or upgrading it then could take most of a minute, or
   fail. ([#133](https://github.com/eddieland/louvre/pull/133))
