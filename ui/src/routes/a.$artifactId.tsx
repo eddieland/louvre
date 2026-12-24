@@ -516,8 +516,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const arrive = useEffectEvent((late = false) => {
         const rail = railRef.current
         const note = noteOf(rail, 'draft')
-        const waiting = comparing !== null || (draft?.anchor && !places[draft.mark] && !late)
-        if (!arriving.current || !rail || !note || waiting) {
+        const known = !draft?.anchor || draft.top !== undefined || places[draft.mark] !== undefined
+        if (!arriving.current || !rail || !note || comparing !== null || !(known || late)) {
             return
         }
         arriving.current = false

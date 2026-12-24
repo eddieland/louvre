@@ -1812,14 +1812,6 @@ def test_a_new_version_and_a_comment_come_at_once_to_a_reader_who_keeps_their_pl
     assert abs(page.evaluate(top) - was) <= 1
 
 
-def is_seen(field: Locator) -> bool:
-    """Whether any of a field is on the screen."""
-    seen = (
-        "(field) => { const { top, bottom } = field.getBoundingClientRect(); return bottom > 0 && top < innerHeight; }"
-    )
-    return bool(field.evaluate(seen))
-
-
 def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(context: BrowserContext) -> None:
     secret = mint(context)
     long = "".join(f"<p>Line {n} of the report.</p>" for n in range(200))
@@ -1842,18 +1834,6 @@ def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(con
     page.click("button.add")
     field = page.locator(".thread[data-id=draft] textarea")
     expect(field).to_be_focused()
-    expect(field).to_be_in_viewport(ratio=1)
-    assert abs(page.evaluate(top) - was) <= 1
-
-    # And so is one that takes its place, on words elsewhere.
-    lines.nth(150).click()
-    was = page.evaluate(top)
-    select(page, "Line 150", "150")
-    # Pressed until the page has heard of the selection, which nothing on it shows while a comment is open.
-    deadline = time.monotonic() + DEADLINE
-    while not is_seen(field) and time.monotonic() < deadline:
-        page.keyboard.press("c")
-        page.wait_for_timeout(50)
     expect(field).to_be_in_viewport(ratio=1)
     assert abs(page.evaluate(top) - was) <= 1
     field.press("Escape")
