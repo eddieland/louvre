@@ -345,8 +345,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     for (const t of threads) {
         if (t.anchor && !isGone(t)) {
             const { id, anchor, state } = t
-            // The page marks where an agent is at work only while it has word of it: not once it is quiet.
-            const working = workingOn(present, id).some((p) => !p.quiet)
+            // The page marks where an agent is at work only while it has word of it, not once it is quiet, and only
+            // where a note says so.
+            const working = visible(t) && workingOn(present, id).some((p) => !p.quiet)
             threadMarks.push({ id, anchor, place: mapPlace(t.place), state, n: numbers.get(id) ?? null, working })
         }
     }
@@ -1228,7 +1229,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                     ) : null}
                 </div>
             </nav>
-            <PresenceLine present={present} numberOf={(id) => numbers.get(id) ?? null} />
+            <PresenceLine present={present} numberOf={(id) => (commenting ? (numbers.get(id) ?? null) : null)} />
             <PageErrorsLine errors={pageErrors} />
             {held && editing.sent && !editing.on ? (
                 <HeldLine held={held} changes={editing.sent.changes} onOpen={openSent} />

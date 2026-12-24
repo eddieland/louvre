@@ -29,8 +29,6 @@ import type { Anchor, PageText } from './text'
 
 /** The most characters of a passage, as the server's MAX_EXACT. */
 const MAX_EXACT = 4000
-/** The blocks a passage's first line may start. */
-const BLOCK = 'p,li,td,th,blockquote,figcaption,figure,h1,h2,h3,h4,h5,h6,dt,dd,pre,div'
 /** How many layouts in a row may grow the page with the frame before the page is taken to fill whatever it is given. */
 const RUNAWAY = 3
 
@@ -251,8 +249,9 @@ function start(): void {
         for (const [mark, range] of shown) {
             const rects = [...range.getClientRects()]
             const [first, last] = [rects[0], rects.at(-1)]
-            if (mark.working && first) {
-                placed.push(disc(range, first))
+            const dot = mark.working && first ? disc(range, first) : null
+            if (dot) {
+                placed.push(dot)
             }
             if (mark.n === null || !last) {
                 continue
@@ -280,17 +279,24 @@ function start(): void {
     }
 
     // The disc beside a passage an agent is at work on: level with its first line, before the block that holds it, and
-    // clear of a list's bullets, a quote's rule, and a table's other cells.
-    const disc = (range: Range, first: DOMRect): HTMLElement => {
-        let block = range.startContainer.parentElement?.closest(BLOCK) ?? null
+    // clear of a list's bullets, a quote's rule, and a table's other cells. None where the page has no margin for it.
+    const disc = (range: Range, first: DOMRect): HTMLElement | null => {
+        let block = range.startContainer.parentElement
+        while (block?.parentElement && getComputedStyle(block).display.startsWith('inline')) {
+            block = block.parentElement
+        }
         for (let outer = block; outer; outer = outer.parentElement?.closest('ul,ol,table,blockquote') ?? null) {
             block = outer
         }
-        const left = Math.min(first.left, block?.getBoundingClientRect().left ?? first.left) + scrollX
+        // A block broken across columns has a box in each: the one its first line is in.
+        const box = [...(block?.getClientRects() ?? [])].find((b) => b.left <= first.left && first.left <= b.right)
+        const left = Math.min(first.left, box?.left ?? first.left) + scrollX
+        if (left < 8) {
+            return null
+        }
         const dot = doc.createElement('span')
         dot.style.cssText =
-            // A page with hardly any margin has it close to the words, but never on them.
-            `position:absolute;left:${left >= 17 ? left - 15 : Math.max(0, left - 8)}px;` +
+            `position:absolute;left:${Math.max(0, left - 15)}px;` +
             `top:${first.top + scrollY + first.height / 2 - 3.5}px;width:7px;height:7px;border-radius:50%;` +
             `background:${colors?.accent ?? 'currentColor'}`
         return dot

@@ -30,16 +30,17 @@ describe('presence', () => {
         expect(doing(present('worker', 'waiting'), numberOf)).toBe('is waiting for your comments')
     })
 
-    it('names the thread an agent replies in by its number, when the margin shows it', () => {
+    it('names the thread an agent replies in by its number, or says there is one', () => {
         expect(doing(present('worker', 'replying', 't1'), numberOf)).toBe('is replying in thread 2')
-        expect(doing(present('worker', 'replying', 't9'), numberOf)).toBe('is replying')
+        expect(doing(present('worker', 'replying', 't9'), numberOf)).toBe('is replying in 1 thread')
+        expect(doing(present('worker', 'replying', 't1'))).toBe('is replying')
     })
 
     it('names the thread an agent revises the page for, and counts more than one', () => {
         expect(doing(present('worker', 'revising', 't1'), numberOf)).toBe('is revising this page for thread 2')
-        expect(doing(present('worker', 'revising', 't9'), numberOf)).toBe('is revising this page')
+        expect(doing(present('worker', 'revising', 't9'), numberOf)).toBe('is revising this page for 1 thread')
         const both = { ...present('worker', 'revising'), threads: ['t1', 't2'] }
-        expect(doing(both, (id) => (id === 't1' ? 1 : 2))).toBe('is revising this page for 2 threads')
+        expect(doing(both, numberOf)).toBe('is revising this page for 2 threads')
     })
 
     it('finds the agents at work on a thread, one at work on many at the last three alone', () => {

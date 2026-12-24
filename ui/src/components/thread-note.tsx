@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { Composer } from '@/components/composer'
 import { PresenceDot } from '@/components/presence'
@@ -105,29 +105,17 @@ export function ThreadNote(props: ThreadNoteProps) {
 }
 
 function Body(props: ThreadNoteProps) {
-    const { thread, active, gone, version, account, writable, fresh, working = [], reply, sheet } = props
-    // Agents who come to work on it as the reader writes a reply are shown past the reply and stay there: above it they
-    // would push the field from under the reader's hands. In the sheet they would not.
-    const atWork = working.length > 0
-    const [was, setWas] = useState(atWork)
-    const [below, setBelow] = useState(false)
-    if (was !== atWork) {
-        setWas(atWork)
-        setBelow(atWork && !sheet && active && Boolean(reply))
-    }
+    const { thread, active, gone, version, account, writable, fresh, working = [], sheet } = props
     if (thread.state === 'draft') {
         return <DraftBody {...props} />
     }
     // Work under way comes first, whichever of the two the page read last; but what comes of a comment that was left
     // says more than that its agent has gone quiet.
     const left = working.some((p) => !p.quiet) ? null : thread.receipt?.left
-    const lines = (left ? [] : working).map((agent) => (
-        <span key={agent.author.id} className="working">
-            <PresenceDot quiet={agent.quiet} />
-            <span className="who">{agent.author.display_name}</span> {doing(agent, () => null)}
-            {agent.note && !agent.quiet ? <span className="presence-note">: {agent.note}</span> : null}
-        </span>
-    ))
+    const atWork = <AtWork agents={left ? [] : working} />
+    // In the margin, past the reply of the thread the reader has open: above it, an agent that comes, changes its note,
+    // or goes would move the field under the reader's hands.
+    const past = active && !sheet
     return (
         <>
             {fresh ? <span className="thread-new">New</span> : null}
@@ -167,11 +155,44 @@ function Body(props: ThreadNoteProps) {
                     ))}
                 </span>
             ) : null}
-            {below ? null : lines}
+            {past ? null : atWork}
             {thread.state === 'resolved' ? <span className="resolved-note">Resolved</span> : null}
             {active ? <Actions {...props} thread={thread} writable={writable} /> : null}
-            {below ? lines : null}
+            {past ? atWork : null}
         </>
+    )
+}
+
+/** The agents at work on a thread, a line for each. */
+function AtWork({ agents }: { agents: readonly Present[] }) {
+    const ref = useRef<HTMLSpanElement>(null)
+    const height = useRef(0)
+    useLayoutEffect(() => {
+        const lines = ref.current
+        const was = height.current
+        height.current = lines?.getBoundingClientRect().height ?? 0
+        const sheet = lines?.closest('.rail')
+        if (!lines || !sheet || was === height.current || !lines.parentElement?.querySelector('textarea:focus')) {
+            return
+        }
+        // The sheet of a narrow screen grows upward, so what is below these lines stays, until it is as tall as it
+        // gets: then it is scrolled by what they pushed the field the reader is writing in.
+        const now = lines.getBoundingClientRect().bottom
+        lines.style.height = `${String(was)}px`
+        const before = lines.getBoundingClientRect().bottom
+        lines.style.height = ''
+        sheet.scrollTop += now - before
+    })
+    return (
+        <span ref={ref} className="at-work">
+            {agents.map((agent) => (
+                <span key={agent.author.id} className="working">
+                    <PresenceDot quiet={agent.quiet} />
+                    <span className="who">{agent.author.display_name}</span> {doing(agent)}
+                    {agent.note && !agent.quiet ? <span className="presence-note">: {agent.note}</span> : null}
+                </span>
+            ))}
+        </span>
     )
 }
 

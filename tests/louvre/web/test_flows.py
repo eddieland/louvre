@@ -2795,28 +2795,56 @@ def test_an_agents_work_shows_at_the_comment_it_read_and_goes_as_its_version_lan
     expect(note.locator(".working")).to_have_count(0)
     expect(page.locator(".toast")).to_contain_text("Version II is here")
 
+    # Beside the changes no thread has a number, so none is named by one.
+    call(context, worker, "presence_set", artifact_id=artifact, activity="revising", thread_id=asked)
+    expect(page.locator(".presence")).to_contain_text("is revising this page for 1 thread")
+    # Nor is a thread marked once the reader has resolved it, whatever the agent says still.
+    page.goto(f"/a/{artifact}")
+    shown(page)
+    frame = next(f for f in page.frames if "/content/" in f.url)
+    frame.wait_for_function("() => CSS.highlights.get('louvre-working')?.size === 1")
+    resolved = context.request.post(f"/api/threads/{asked}/resolve", data={"resolved": True}, headers=WRITES)
+    assert resolved.ok
+    frame.wait_for_function("() => CSS.highlights.get('louvre-working')?.size === 0")
 
-def test_an_agent_that_comes_as_the_reader_writes_a_reply_leaves_their_field_where_it_is(
-    context: BrowserContext,
-) -> None:
+
+@pytest.mark.parametrize("width", [1440, 390], ids=["laptop", "phone"])
+def test_an_agent_at_work_leaves_the_field_of_a_reply_where_it_is(context: BrowserContext, width: int) -> None:
     artifact = publish(context)
     worker = mint(context)
     page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 844})
+    # Long enough that a phone's sheet is as tall as it gets, and cannot grow upward for the agent.
     asked = context.request.post(
         f"/api/artifacts/{artifact}/threads",
-        data={"anchor": {"exact": "Then measure again."}, "body": "Measure what, exactly?"},
+        data={"anchor": {"exact": "Then measure again."}, "body": "Measure what, exactly? " * 40},
         headers=WRITES,
     ).json()["thread_id"]
+    # It is there from the first, so that the line at the top of the page does not come as this looks.
+    call(context, worker, "thread_list", artifact_id=artifact)
     page.goto(f"/a/{artifact}?t={asked}")
     shown(page)
     note = page.locator(f'.thread[data-id="{asked}"]')
     field = note.get_by_placeholder("Reply")
-    field.fill("And how often?")
-    top = "(e) => e.getBoundingClientRect().top - e.closest('.thread').getBoundingClientRect().top"
-    before = field.evaluate(top)
+    field.click()
+    # Where the field is, once it has been in one place for ten frames.
+    rests = """async (e) => {
+        let [y, still] = [NaN, 0]
+        while (still < 10) {
+            await new Promise(requestAnimationFrame)
+            const now = e.getBoundingClientRect().top
+            still = now === y ? still + 1 : 0
+            y = now
+        }
+        return y
+    }"""
+    before = field.evaluate(rests)
 
-    call(context, worker, "thread_list", artifact_id=artifact)
-    call(context, worker, "presence_set", artifact_id=artifact, activity="revising", note="Naming the metric")
-
-    expect(note.locator(".working")).to_be_visible()
-    assert field.evaluate(top) == before
+    for said in ("Naming the metric", ("Naming the metric, and what it is measured under. " * 2).strip()):
+        call(context, worker, "presence_set", artifact_id=artifact, activity="revising", note=said)
+        expect(note.locator(".working")).to_contain_text(said)
+        assert field.evaluate(rests) == pytest.approx(before, abs=0.5)
+        field.press_sequentially("so")
+    call(context, worker, "presence_set", artifact_id=artifact, activity="reading")
+    expect(note.locator(".working")).to_have_count(0)
+    assert field.evaluate(rests) == pytest.approx(before, abs=0.5)

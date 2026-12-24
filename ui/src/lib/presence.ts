@@ -18,13 +18,15 @@ const DOING: Record<Present['activity'], string> = {
 
 /**
  * Say what an agent present on an artifact is doing, after its name: `is revising this page for thread 2`, or once it
- * has gone quiet, `was revising this page, last seen here at 14:32`.
+ * has gone quiet, `was revising this page, last seen here at 14:32`. More than one thread, or one with no number shown,
+ * is counted; without `numberOf`, at the thread itself, none is named.
  */
-export function doing(present: Present, numberOf: (threadId: string) => number | null): string {
-    const numbers = present.threads.map(numberOf).filter((n) => n !== null)
-    const which = numbers.length === 1 ? `thread ${String(numbers[0])}` : count(numbers.length, 'thread')
+export function doing(present: Present, numberOf?: (threadId: string) => number | null): string {
+    const [first] = present.threads
+    const n = first !== undefined && present.threads.length === 1 ? numberOf?.(first) : null
+    const which = typeof n === 'number' ? `thread ${String(n)}` : count(present.threads.length, 'thread')
     const said =
-        numbers.length === 0
+        !numberOf || present.threads.length === 0
             ? DOING[present.activity]
             : `${DOING[present.activity]} ${present.activity === 'replying' ? 'in' : 'for'} ${which}`
     return present.quiet ? `${said.replace(/^is /u, 'was ')}, last seen here at ${clock(present.seen_at)}` : said
