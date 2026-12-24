@@ -100,7 +100,8 @@ lags it.
 
 - People reading an artifact see you there, live, while you call tools on it. Say what you are doing with
   `presence_set` before a long step: `revising` before you write a new version, with a `note` of a line on what you
-  change, which Louvre keeps on that version as its summary; `replying` with the `thread_id` before you answer a
+  change, which Louvre keeps on that version as its summary, and shows at once at each comment you have read and nobody
+  has answered (give the `thread_id` when you revise for one alone); `replying` with the `thread_id` before you answer a
   thread; `reading` while you read its threads. Publishing the version, or the reply, ends what you said. Set `done`
   when you leave the artifact.
 

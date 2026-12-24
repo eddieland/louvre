@@ -86,6 +86,50 @@ def test_an_agent_replying_now_is_working_on_it(conn: Connection, sam: Store, ar
     assert steps(conn, artifact, thread) == (True, True, False)
 
 
+def test_an_agent_that_read_it_and_says_it_is_revising_is_working_on_it(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    thread = str(ana(conn).comment(artifact, PASSAGE, "Measured?")["thread_id"])
+
+    # Of a comment it has not read, it says nothing.
+    Presence(sam).say(artifact, Activity.REVISING)
+    assert steps(conn, artifact, thread) == (False, False, False)
+
+    receipts.saw(sam, [thread])
+    Presence(sam).say(artifact, Activity.REVISING)
+    assert steps(conn, artifact, thread) == (True, True, False)
+
+    # More is said, which it has not read; then it has, and says it is at that too.
+    ana(conn).reply(thread, "Against what?")
+    assert steps(conn, artifact, thread) == (False, False, False)
+    receipts.saw(sam, [thread])
+    assert steps(conn, artifact, thread) == (True, False, False)
+    Presence(sam).say(artifact, Activity.REVISING)
+    assert steps(conn, artifact, thread) == (True, True, False)
+
+    # It left with nothing published: nobody is working on it.
+    Presence(sam).say(artifact, None)
+    assert steps(conn, artifact, thread) == (True, False, False)
+
+
+def test_a_thread_an_agent_is_at_work_on_is_not_left_though_its_hold_ended(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    thread = str(ana(conn).comment(artifact, PASSAGE, "Measured?")["thread_id"])
+    receipts.saw(sam, [thread])
+    Presence(sam).say(artifact, Activity.REVISING)
+    conn.execute("UPDATE holds SET until = now()")
+    assert receipts.of(ana(conn), artifact)[thread]["left"] is None
+
+    # Not heard from for a while, it may be gone, and the next agent to ask is given it.
+    conn.execute("UPDATE presence SET seen_at = seen_at - %s", (QUIET_AFTER,))
+    assert receipts.of(ana(conn), artifact)[thread]["left"] is not None
+
+
 def test_an_agent_gone_quiet_is_not_working_on_it(conn: Connection, sam: Store, artifact: str) -> None:
     thread = str(ana(conn).comment(artifact, PASSAGE, "Measured?")["thread_id"])
     receipts.saw(sam, [thread])

@@ -400,7 +400,13 @@ class PresenceSet(Request):
         StrictStr,
         Field(max_length=presence.MAX_NOTE, description="What, in a line people read: Tightening the summary."),
     ] = ""
-    thread_id: Annotated[StrictStr | None, Field(description="The thread replying is in; only with replying.")] = None
+    thread_id: Annotated[
+        StrictStr | None,
+        Field(
+            description="The thread replying is in, or the one revising is for. Omitted, revising is shown at each "
+            "comment you have read and nobody has answered.",
+        ),
+    ] = None
     seconds: Annotated[
         StrictInt,
         Field(
@@ -671,7 +677,9 @@ TOOLS: Final = (
         "Say what you are doing on an artifact, so the people reading it see it live: reading it or its threads, "
         "revising it (a new version coming), or replying in thread_id, with a line of note, for seconds. Every call "
         "that names an artifact already shows you there for two minutes without this; your calls keep what you said "
-        "while it lasts, and publishing a version ends revising, as commenting ends replying. Say done when you leave.",
+        "while it lasts, and publishing a version ends revising, as commenting ends replying. Say revising once you "
+        "have read what a person said and before you do it: they see it, and your note, at their comment. Say done "
+        "when you leave.",
         PresenceSet,
         lambda store, r: presence.Presence(store).say(
             r.artifact_id,

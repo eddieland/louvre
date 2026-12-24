@@ -123,3 +123,16 @@ def test_a_reader_gets_no_token_for_what_they_may_not_read(agent: MakeAgent, art
         watch.token(agent(namespace="canopy/other"), artifact)
 
     assert refused.value.code == Code.OUT_OF_SCOPE
+
+
+def test_an_agent_at_work_on_a_comment_or_saying_so_again_is_heard_once(sam: Store, ana: Store, artifact: str) -> None:
+    thread = str(ana.comment(artifact, None, "Ship it?")["thread_id"])
+    receipts.saw(sam, [thread])
+    seen = watch.token(ana, artifact)
+
+    Presence(sam).say(artifact, Activity.REVISING, note="Shorter")
+    working = watch.token(ana, artifact)
+    Presence(sam).say(artifact, Activity.REVISING, note="Shorter")
+
+    assert watch.changed(seen, working) == [Part.THREADS, Part.PRESENCE]
+    assert watch.changed(working, watch.token(ana, artifact)) == []

@@ -12,6 +12,9 @@ it names, and doing it, a version published or a comment written, for `HELD_FOR`
 those on the same page too, so none lasts past `MOST_HELD` from when the thread was given. The price is that an agent
 that works for longer and says nothing may find another at it as well, which is better than nobody.
 
+What an agent holds and nobody has answered is also what a page shows it at work on, once it says it is revising
+(`unanswered`, louvre.core.presence).
+
 Only what an agent is given from now on is held: a thread read before holds were kept has none, and is offered to
 nobody until a person writes in it again. All that reads or writes holds is here.
 """
@@ -40,9 +43,10 @@ def give(store: Store, thread_ids: Collection[str], afresh: Collection[str]) -> 
     """Have the scope's agent hold the threads `thread_ids` its call read, `afresh` those named, though it did before.
 
     For `HELD_FOR`, or for as long as it has said it is at work there: an agent may say so in the same breath. Afresh
-    are those with words new to agents, and those `feedback_pending` gives it. Any other it has held before it does not
-    hold again for reading it again, or one looking on and on would keep it from everyone; nor one no agent has held,
-    read before holds were kept.
+    are those with words new to agents, and those `feedback_pending` gives it. Any other it holds where a person has
+    written since it last was given it, though another agent read that first. For reading the same words again it does
+    not hold it again, or one looking on and on would keep it from everyone; nor one no agent has held, read before
+    holds were kept.
     """
     author = store.scope.author
     store.connection.execute(
@@ -50,7 +54,9 @@ def give(store: Store, thread_ids: Collection[str], afresh: Collection[str]) -> 
         " SELECT t.id, %(author)s, %(name)s, now(),"
         f" least(now() + %(most)s, greatest(now() + %(held_for)s, {_NAMED})) FROM threads t"
         f" WHERE t.id = ANY(%(ids)s) AND (t.id = ANY(%(afresh)s) OR {UNTIL} IS NOT NULL AND NOT EXISTS (SELECT 1"
-        " FROM holds h WHERE h.thread_id = t.id AND h.author_id = %(author)s)) ORDER BY t.id"
+        " FROM holds h WHERE h.thread_id = t.id AND h.author_id = %(author)s AND h.given_at >= (SELECT"
+        " max(c.created_at) FROM comments c JOIN authors w ON w.id = c.author_id WHERE c.thread_id = t.id"
+        " AND w.kind = 'person'))) ORDER BY t.id"
         " ON CONFLICT (thread_id, author_id) DO UPDATE SET display_name = excluded.display_name,"
         " given_at = excluded.given_at, until = greatest(h.until, excluded.until)",
         {
@@ -84,6 +90,22 @@ def keep(store: Store, artifact_ids: Collection[str], lasting: timedelta) -> Non
             " FROM threads t WHERE t.id = h.thread_id AND h.author_id = %(author)s AND h.thread_id = ANY(%(threads)s)",
             who | {"lasting": lasting, "threads": [str(h["thread_id"]) for h in held]},
         )
+
+
+def unanswered(store: Store, artifact_id: str) -> Sequence[str]:
+    """List the open threads on `artifact_id` that the scope's agent holds now and no agent has answered since.
+
+    Returns:
+        Their ids.
+    """
+    rows = store.connection.execute(
+        "SELECT h.thread_id FROM holds h JOIN threads t ON t.id = h.thread_id JOIN comments c ON c.thread_id = t.id"
+        " AND c.deleted_at IS NULL JOIN authors w ON w.id = c.author_id WHERE h.author_id = %s AND h.until > now()"
+        " AND t.artifact_id = %s AND t.state = 'open' GROUP BY h.thread_id"
+        " HAVING max(c.created_at) FILTER (WHERE w.kind = 'person') = max(c.created_at)",
+        (store.scope.author.id, artifact_id),
+    ).fetchall()
+    return [str(r["thread_id"]) for r in rows]
 
 
 def of(store: Store, thread_ids: Collection[str]) -> Sequence[Row]:

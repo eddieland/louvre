@@ -9,7 +9,7 @@ from typing import Any, Final
 
 import pytest
 
-from louvre.core import accounts, db, presence, purge, receipts
+from louvre.core import accounts, db, holds, presence, purge, receipts
 from louvre.core.db import Connection
 from louvre.core.holds import HELD_FOR, MOST_HELD
 from louvre.core.pending import MOST, pending
@@ -55,7 +55,8 @@ def aged(conn: Connection, by: timedelta) -> None:
     """Have everything kept of agents, and what was written, be `by` older."""
     conn.execute("UPDATE holds SET given_at = given_at - %(by)s, until = until - %(by)s", {"by": by})
     conn.execute(
-        "UPDATE presence SET since = since - %(by)s, seen_at = seen_at - %(by)s, expires_at = expires_at - %(by)s",
+        "UPDATE presence SET since = since - %(by)s, said_at = said_at - %(by)s, seen_at = seen_at - %(by)s,"
+        " expires_at = expires_at - %(by)s",
         {"by": by},
     )
     conn.execute("UPDATE threads SET seen_at = seen_at - %s", (by,))
@@ -287,6 +288,25 @@ def test_two_agents_given_it_each_hold_it_and_the_longer_counts(
     aged(conn, timedelta(minutes=1))
     [taken] = listed(pending(agent()), "threads")
     assert [r["name"] for r in taken["read_by"]] == ["reviewer", "canopy worker"]
+
+
+def test_words_another_agent_read_first_are_each_agents_own_to_hold(
+    conn: Connection,
+    sam: Store,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    checker = agent(name="checker")
+    thread = comment(conn, artifact)
+    receipts.saw(sam, [thread])
+    receipts.saw(checker, [thread])
+    aged(conn, MOST_HELD)
+    ana(conn).reply(thread, "Against what?")
+
+    receipts.saw(sam, [thread])
+    receipts.saw(checker, [thread])
+
+    assert holds.unanswered(sam, artifact) == holds.unanswered(checker, artifact) == [thread]
 
 
 def test_one_read_before_holds_were_kept_waits_for_a_persons_next_word(

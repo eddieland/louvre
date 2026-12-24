@@ -209,11 +209,14 @@ contract is unchanged: `artifact_publish` takes no note, and a version published
 Built (2026-12-18), at the operator's word, outside the milestones (issue #105, after
 [lavish-axi](https://github.com/kunchenguid/lavish-axi)'s delivery receipts). While a thread's newest comment is a
 person's, it shows three steps, each lit when an agent reached it: **Seen**, once an agent's `thread_list`,
-`comment_feed`, or `feedback_wait` read it; **Working**, once a version was published after it, or an agent is replying
-in the thread (U14); **Done**, once an agent resolved the thread. An agent's reply ends the receipt, as the reply says
-the rest. Every step is what Louvre observes, and nothing is asked of the agent. Only when an agent last read the
-thread, and which agents were given it, until when (U15), are kept; the rest is read from the thread, the versions, and
-presence, and a receipt is in no feed (D011).
+`comment_feed`, or `feedback_wait` read it; **Working**, once a version was published after it, or an agent is at work
+on it; **Done**, once an agent resolved the thread. An agent is at work on a thread it says it is replying in, or
+revising for, and, when it says only that it is revising (U14), on each it was given by then and nobody has answered; not
+once it has gone quiet. An agent's reply ends the receipt, as the reply says the rest. Every step is what Louvre
+observes, and nothing is asked of the agent. Only when an agent last read the thread, and which agents were given it,
+until when (U15), are kept; the rest is read from the thread, the versions, and presence, and a receipt is in no feed
+(D011). Two sessions of one agent cannot be told apart (D010): what either was given in the last fifteen minutes is
+shown as worked on when either says it is revising.
 Once every agent that read the comment has had its time and left it unanswered (U15), no step would move: the thread
 says instead who read it last, and when, the version since that may answer it, and that the next agent to ask what waits
 is given it (M21).
