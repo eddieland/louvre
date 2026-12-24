@@ -85,6 +85,11 @@ was. For each thread on the earlier version's text it says what became of its pa
 or gone), whether it is resolved, and its replies since. A comparison is a link, `?changes=N`, so an agent can point a
 person at what it changed. Not over MCP: the contract's tools are canopy's (L1), and an agent knows what it changed.
 
+A page opened again offers it (M23, 2026-12-24): a signed-in reader who had read an earlier version is told how many
+came since and each one's note (U17), and one act marks the changes since and goes to the first (ui/DESIGN.md, "Since
+you were here"). It rests on what the inbox keeps already (U11), one number for each person and artifact, the newest
+version they read, overwritten as the page loads and told to that person alone.
+
 ### U9. Maps, drawn with what Louvre serves
 
 Built (M10, M11). The operator works in a geospatial field (2026-10-24), so

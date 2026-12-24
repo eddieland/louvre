@@ -78,6 +78,14 @@ def _artifact_shown(page: Page) -> None:
     page.wait_for_function("() => document.querySelector('iframe.exhibit').offsetHeight > 480")
 
 
+def _older_shown(page: Page) -> None:
+    """The older version drawn, and the latest marked read, so no other scene offers what changed since it."""
+    _artifact_shown(page)
+    path = page.url.split("?")[0].replace("/a/", "/api/artifacts/")
+    given = {"version": 2, "through": 0}
+    assert page.context.request.post(f"{path}/read", data=given, headers=WRITES).ok
+
+
 def _changes_shown(page: Page) -> None:
     """Wait until the bridge has marked what changed, then open the summary: in the margin, or in the sheet."""
     page.wait_for_selector(".changes-summary", state="attached")
@@ -247,6 +255,32 @@ def _agents_at_work(page: Page) -> None:
     page.wait_for_selector(".thread .working", state="attached")
 
 
+def _back_after_three(page: Page) -> None:
+    """A plan of Lee's, opened three versions after Lee read it: published anew for each screen, as opening reads it."""
+    origin = page.url.split("/a/")[0]
+    lee = page.context.request
+    worker = _minted(lee, origin, "canopy worker")
+    made = {"title": "Retry the fraud check once", "content_type": "text/markdown"}
+    artifact = _tool(lee, origin, worker, "artifact_publish", content=AT_WORK, **made)["artifact_id"]
+    assert lee.post(
+        f"{origin}/api/artifacts/{artifact}/read",
+        data={"version": 1, "through": 0},
+        headers=WRITES,
+    ).ok
+    revised = AT_WORK
+    for note, was, now in (
+        ("Saying what a decline costs", "it would have approved.", "it would have approved, 40 a day."),
+        ("", "We retry it twice", "We retry it once"),
+        ("Taking the second wait out", "which doubles the wait at submit", "which adds 300 ms at submit"),
+    ):
+        if note:
+            _tool(lee, origin, worker, "presence_set", artifact_id=artifact, activity="revising", note=note)
+        revised = revised.replace(was, now)
+        _tool(lee, origin, worker, "artifact_publish", artifact_id=artifact, content=revised, **made)
+    page.goto(f"{origin}/a/{artifact}", wait_until="networkidle")
+    page.wait_for_selector(".since", state="visible")
+
+
 def _minted(lee: APIRequestContext, origin: str, name: str) -> str:
     """Mint a token for an agent of Lee's in studio/lee.
 
@@ -299,7 +333,7 @@ SCENES: Final = (
     Scene("sign-in", "Signing in", "/sign-in", signed_in=False),
     Scene("about", "About Louvre: its name, how to say it, and what it is for", "/about", signed_in=False),
     Scene("artifact", "An artifact, a thread open", "/a/{checkout}", _report_open),
-    Scene("artifact-older", "An artifact's older version", "/a/{checkout}?v=1", _artifact_shown),
+    Scene("artifact-older", "An artifact's older version", "/a/{checkout}?v=1", _older_shown),
     Scene("changes", "An artifact's changes since its first version", "/a/{checkout}?changes=1", _changes_shown),
     Scene("markdown", "A Markdown artifact, in the house style", "/a/{notes}", _artifact_shown),
     Scene("decision", "An artifact, a decision waiting on the reader", "/a/{checkout}", _decision_waiting),
@@ -311,6 +345,13 @@ SCENES: Final = (
     Scene("editing", "An artifact edited by hand, its changes not yet sent", "/a/{plan}", _edited),
     # Lee's own artifact, in Lee's namespace, so no other scene shows its agents.
     Scene("presence", "An artifact, two agents at work on it", "/a/{at_work}", _agents_at_work, login="lee"),
+    Scene(
+        "since",
+        "An artifact, three versions after its reader was last here",
+        "/a/{at_work}",
+        _back_after_three,
+        login="lee",
+    ),
     Scene("house-style-map", "A map in the house style, drawn by the map kit", "/a/{map}", _map_drawn),
     Scene("geodata", "GeoJSON, drawn by Louvre as a map, a decision on its places", "/a/{poles}", _map_drawn),
     Scene(

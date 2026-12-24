@@ -689,6 +689,39 @@
         }
     }
 
+    /* What came since the reader was here, and what the agent said of each (ui/DESIGN.md, "Since you were here"). */
+    .since {
+        max-width: 73.75rem;
+        margin: -0.5rem auto 1rem;
+        padding: 0 2rem;
+        font-family: var(--font-ui);
+        font-size: 0.8125rem;
+        line-height: 1.5;
+        color: var(--muted);
+        /* Taller than its words for a finger, which moves nothing. */
+        & .action {
+            margin-block: -0.25rem;
+            padding-block: 0.25rem;
+            font-size: inherit;
+        }
+        & li {
+            display: flex;
+            gap: 0.5rem;
+        }
+        & summary {
+            width: fit-content;
+            cursor: pointer;
+        }
+    }
+    .since-n {
+        flex: none;
+        min-width: 1.5rem;
+    }
+    .since-note {
+        overflow-wrap: anywhere;
+        color: var(--ink);
+    }
+
     /*
      * A board: the header and toolbar above a canvas that takes the rest of the screen (ui/DESIGN.md, "Boards"). The
      * page takes every touch: the browser's own pinch and double-tap zoom would redraw all of the board's pages at
@@ -1642,6 +1675,7 @@
         .page-errors,
         .presence,
         .edit-held,
+        .since,
         .compare-bar {
             padding: 0 1rem;
         }

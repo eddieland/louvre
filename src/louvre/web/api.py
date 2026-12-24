@@ -253,13 +253,20 @@ def page_errors_of(store: Reader, artifact_id: str, n: int) -> dict[str, object]
 @router.get("/artifacts/{artifact_id}")
 def artifact(
     store: Reader,
+    conn: Conn,
+    account: Viewer,
     found: Annotated[Database, Depends(database)],
     artifact_id: str,
 ) -> dict[str, object]:
-    """An artifact and its versions, with the token to `watch` it from, or None where no page may."""
+    """An artifact and its versions, with the token to `watch` it from, or None where no page may.
+
+    With `read_version`, the newest version the signed-in person had read before now, or None: theirs alone to see.
+    """
     # Read before the rest, so whatever changes as the page loads has changed since it.
     token = watched.token(store, artifact_id) if found.settings.watches else None
-    return {**store.versions(artifact_id), "watch": token}
+    shown = store.versions(artifact_id)
+    read_version = None if account is None else inbox.last_read(conn, account.id, artifact_id)
+    return {**shown, "read_version": read_version, "watch": token}
 
 
 @router.get("/artifacts/{artifact_id}/watch")

@@ -422,6 +422,28 @@ Light:
 | --- | --- |
 | ![An artifact, two agents at work on it, Phone, 390, light](presence/phone-light.png) | ![An artifact, two agents at work on it, Laptop, 1440, light](presence/laptop-light.png) |
 
+## An artifact, three versions after its reader was last here
+
+`/a/{at_work}`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![An artifact, three versions after its reader was last here, Small phone, 360, dark](since/phone-small-dark.png) | ![An artifact, three versions after its reader was last here, Phone, 390, dark](since/phone-dark.png) | ![An artifact, three versions after its reader was last here, Tablet, 820, dark](since/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![An artifact, three versions after its reader was last here, Tablet landscape, 1180, dark](since/tablet-landscape-dark.png) | ![An artifact, three versions after its reader was last here, Laptop, 1440, dark](since/laptop-dark.png) | ![An artifact, three versions after its reader was last here, Wide, 1920, dark](since/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![An artifact, three versions after its reader was last here, Phone, 390, light](since/phone-light.png) | ![An artifact, three versions after its reader was last here, Laptop, 1440, light](since/laptop-light.png) |
+
 ## A map in the house style, drawn by the map kit
 
 `/a/{map}`

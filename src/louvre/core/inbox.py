@@ -88,6 +88,21 @@ def inbox(conn: Connection, account_id: str) -> list[dict[str, object]]:
     ]
 
 
+def last_read(conn: Connection, account_id: str, artifact_id: str) -> int | None:
+    """Find the newest version of an artifact a person has read.
+
+    Its page asks before it marks what it shows read, and offers what has changed since (REQUIREMENTS U8).
+
+    Returns:
+        Its number, or None for an artifact they never read.
+    """
+    row = conn.execute(
+        "SELECT version FROM reads WHERE account_id = %s AND artifact_id = %s",
+        (account_id, artifact_id),
+    ).fetchone()
+    return None if row is None else int(str(row["version"]))
+
+
 def read(conn: Connection, account_id: str, artifact_id: str, *, version: int, through: int) -> None:
     """Mark that a person read `version` of an artifact, and its threads' changes through `through`.
 

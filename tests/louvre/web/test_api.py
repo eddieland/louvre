@@ -106,6 +106,21 @@ def test_a_signed_in_person_reads_every_namespace(web: MakeWeb, published: str) 
     assert detail["owned"] is False
 
 
+def test_an_artifact_says_which_version_its_reader_had_read_and_to_nobody_else(web: MakeWeb, published: str) -> None:
+    ana, raj, nobody = web(), web(), web(demo=True)
+    sign_in(ana, "ana")
+    sign_in(raj, "raj")
+    path = f"/api/artifacts/{published}"
+    assert ana.get(path).json()["read_version"] is None
+
+    ana.post(f"{path}/read", json={"version": 1, "through": 0}, headers=WRITES)
+
+    assert ana.get(path).json()["read_version"] == 1
+    assert raj.get(path).json()["read_version"] is None
+    demo = nobody.get("/api/artifacts", params=DEMO).json()["artifacts"][0]["id"]
+    assert nobody.get(f"/api/artifacts/{demo}").json()["read_version"] is None
+
+
 def test_a_thread_is_started_replied_to_resolved_and_edited(web: MakeWeb, published: str) -> None:
     client = web()
     sign_in(client, "ana", "Ana Ruiz")
