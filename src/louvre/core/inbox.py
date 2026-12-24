@@ -13,7 +13,6 @@ version opened, or an older `seq`, leaves what was read as it was.
 """
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
 from typing import Final
 
 from louvre.core.db import Connection, limited
@@ -109,13 +108,13 @@ def read(conn: Connection, account_id: str, artifact_id: str, *, version: int, t
     Neither moves back, and neither moves past what the artifact has: its latest version, the store's newest `seq`.
     """
     conn.execute(
-        "INSERT INTO reads (account_id, artifact_id, version, seq, read_at)"
+        "INSERT INTO reads (account_id, artifact_id, version, seq)"
         " SELECT %(me)s, a.id, least(%(version)s, a.latest_version),"
-        " least(%(through)s, (SELECT coalesce(max(seq), 0) FROM changes)), %(now)s"
+        " least(%(through)s, (SELECT coalesce(max(seq), 0) FROM changes))"
         " FROM artifacts a WHERE a.id = %(artifact)s"
         " ON CONFLICT (account_id, artifact_id) DO UPDATE SET version = greatest(reads.version, excluded.version),"
-        " seq = greatest(reads.seq, excluded.seq), read_at = excluded.read_at",
-        {"me": account_id, "artifact": artifact_id, "version": version, "through": through, "now": _now()},
+        " seq = greatest(reads.seq, excluded.seq)",
+        {"me": account_id, "artifact": artifact_id, "version": version, "through": through},
     )
 
 
@@ -130,12 +129,12 @@ def read_all(conn: Connection, account_id: str) -> int:
         newest = conn.execute("SELECT coalesce(max(seq), 0) AS seq FROM changes").fetchone()
         done = conn.execute(
             f"WITH mine AS ({_MINE})"  # noqa: S608  (constant SQL; values are bound)
-            " INSERT INTO reads (account_id, artifact_id, version, seq, read_at)"
-            " SELECT %(me)s, a.id, a.latest_version, %(seq)s, %(now)s FROM mine m JOIN artifacts a ON a.id = m.id"
+            " INSERT INTO reads (account_id, artifact_id, version, seq)"
+            " SELECT %(me)s, a.id, a.latest_version, %(seq)s FROM mine m JOIN artifacts a ON a.id = m.id"
             " WHERE a.deleted_at IS NULL"
             " ON CONFLICT (account_id, artifact_id) DO UPDATE SET version = greatest(reads.version, excluded.version),"
-            " seq = greatest(reads.seq, excluded.seq), read_at = excluded.read_at",
-            {"me": account_id, "seq": newest["seq"] if newest else 0, "now": _now()},
+            " seq = greatest(reads.seq, excluded.seq)",
+            {"me": account_id, "seq": newest["seq"] if newest else 0},
         )
     return done.rowcount
 
@@ -198,7 +197,3 @@ def _news_json(row: Row) -> dict[str, object]:
             "on_behalf_of": row["on_behalf_of"],
         },
     }
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
