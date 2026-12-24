@@ -94,15 +94,15 @@ export function useOutside({
         if (key === null || !frame || ids.length === 0) {
             return
         }
-        const said = matchMedia('(pointer: coarse)').matches ? FOOT_COARSE : FOOT
-        const foot = innerHeight - Math.max(said, covered ? (coverRef.current?.offsetHeight ?? 0) : 0)
+        const hidden = matchMedia('(pointer: coarse)').matches ? FOOT_COARSE : FOOT
+        const foot = innerHeight - Math.max(hidden, covered ? (coverRef.current?.offsetHeight ?? 0) : 0)
         const parts = partOf(places, ids, { top: -frame.top, bottom: foot - frame.top })
         setFound((was) => {
             const before = was?.key === key ? was : null
             const seen = new Set([...(before?.seen ?? []), ...parts.within])
             const above = parts.above.filter((id) => !seen.has(id))
             const below = parts.below.filter((id) => !seen.has(id))
-            const same = before && String([above, below]) === String([before.above, before.below])
+            const same = before && JSON.stringify([above, below]) === JSON.stringify([before.above, before.below])
             return same && seen.size === before.seen.size
                 ? before
                 : { key, seen, above, below, said: before?.said ?? outsideSaid({ above, below }) }
