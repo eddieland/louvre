@@ -10,8 +10,9 @@ REQUIREMENTS U14, U4. However many agents work on a page, reading it stays as qu
   found where the page already has it, such as beside the artifact's own facts: an empty line on every page nobody works
   on is a cost too, and ui/DESIGN.md says today that with nobody it takes none. To settle there first.
 - Nothing follows the reader down the page: what concerns them is said at their comment (M22).
-- What the page announces to a screen reader is what changed, not the whole line again. Every scroll Louvre's page makes
-  for the reader honors reduced motion; today several do not.
+- What the page announces to a screen reader is what changed, not the whole line again: each agent's own change, naming
+  its thread (M22), even while the line shows only a count. Every scroll Louvre's page makes for the reader honors
+  reduced motion; today several do not.
 
 Accept: with five agents arriving, working, and leaving at a laptop's and a phone's size, the page moves 0 pixels at any
 scroll position. Two sessions of one agent are shown as two, once M21 tells them apart. A screen reader hears each
