@@ -156,8 +156,6 @@ What still hurts, the worst first:
 
 - **Two versions seconds apart** (M23) are each compared with the one before, so the first one's marks go before they
   are read. Proposal: compare with the version the reader last acted on, until they act again.
-- **Many versions on a phone** push Changes, Edit, and Comment off the toolbar's edge, which scrolls sideways and does
-  not say so. Proposal: the versions scroll by themselves, and the actions stay.
 - **An agent waiting on a whole origin** (`feedback_wait` by `origin`) shows as waiting on none of its pages. Proposal:
   show it on every page of that origin.
 
