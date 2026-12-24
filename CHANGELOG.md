@@ -38,6 +38,9 @@ an entry and how to write one.
 - **A new Louvre says what to do first.** With nothing published yet, the page says what `louvre up` says, to ask your
   agent for a page, and the first one appears there by itself. ([#150](https://github.com/eddieland/louvre/pull/150))
 
+- **Comment on a button.** Press a button, a field, or a tab on a page and it does what it does, and "comment" shows
+  beside it. ([#151](https://github.com/eddieland/louvre/pull/151))
+
 - **Installing gets past a download that fails once.** `louvre up` tries Postgres's download again before it gives up,
   and then says to run it again before anything else. ([#144](https://github.com/eddieland/louvre/pull/144))
 

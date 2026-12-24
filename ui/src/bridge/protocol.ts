@@ -201,8 +201,9 @@ export interface Selected {
     /** Its right edge, from the frame's left. */
     right: number
     /**
-     * For an element the reader clicked that has no words on the page to quote, such as an image without a caption,
-     * its own label (its alt, aria-label, or title), for a comment on the whole page to name it; null otherwise.
+     * What an element the reader clicked is called, for a comment on the whole page to name it when it has no words on
+     * the page to quote: a control, by its words or label, or an image without a caption, by its alt, aria-label, or
+     * title. Null otherwise.
      */
     label: string | null
 }

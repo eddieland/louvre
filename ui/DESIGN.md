@@ -88,11 +88,17 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **Starting one.** Selecting words shows "comment" in the margin level with them (above them on a phone); it, or the
   `c` key, opens a new thread there, ready to type in, and the page stays where it is: it scrolls only by what of the
   note is off the screen.
-- **On a figure or a cell.** A click on a figure, an image, a chart, or a table's cell, not on a link or a control,
-  selects its words as a reader selecting them would: a cell's own, a figure's caption, or an SVG's text (REQUIREMENTS
-  U20), and shows "comment" level with it. One with no words on the page, such as an image without a caption, opens a
-  thread on the whole page that starts by naming it from its label: On “The new drawer”:. It is written level with it,
-  and goes to the top of the margin, where such threads sit, once sent.
+- **On a figure or a cell.** A click on a figure, an image, a chart, or a table's cell selects its words as a reader
+  selecting them would: a cell's own, a figure's caption, or an SVG's text (REQUIREMENTS U20), and shows "comment" level
+  with it. One with no words on the page, such as an image without a caption, opens a thread on the whole page that
+  starts by naming it from its label: On “The new drawer”:, as its "comment" does on a narrow screen ("On a control").
+  It is written level with it, and goes to the top of the margin, where such threads sit, once sent.
+- **On a control.** A press of a button, a field, a tab, or a link within the page does what the page made it do, and
+  "comment" shows level with it, for what the reader makes of it: on its words, or, when it has none or the press
+  changed them, on the whole page, named as an image is. Nothing is taken from the press, the focus included. On a
+  narrow screen it goes to the foot of the screen and names the control, + comment on “Yes, send it”, as above it would
+  cover the next one. A link to another page only opens it, and a control that answers (`louvre.answer`) has its draft
+  already.
 - **On a map.** On GeoJSON Louvre draws, a tap on a feature, or off every feature on a point, is a selection too, and
   shows "comment" level with it. A place's thread is marked on the map by a disc ringed in `accent` with its number,
   filled `accent` while hovered or active, `muted` when resolved, and its note sits level with the disc. Its quote is

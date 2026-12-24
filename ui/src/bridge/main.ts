@@ -22,7 +22,7 @@
 
 import { CHANNEL, KEYS, mapPlaceOf, pageErrorOf } from './protocol'
 import type { Colors, FromBridge, MapChange, MapPlace, Mark, Place, Selected, ToBridge } from './protocol'
-import { CONTROLS, ELEMENTS, labelOf, wordsOf } from './elements'
+import { controlOf, CONTROLS, controlWords, ELEMENTS, labelOf, nameOf, wordsOf } from './elements'
 import { editingOf } from './editing'
 import { locate, quote, readText } from './text'
 import type { Anchor, PageText } from './text'
@@ -164,6 +164,8 @@ function start(): void {
     // Where each place's thread sits on a map, as the kit last said; and whether what is selected is a place.
     let spots: Spots | null = null
     let picked = false
+    // Whether the page has made an answer of the click it is hearing.
+    let answered = false
 
     const passage = (anchor: Anchor): Range | null => {
         const at = locate(text().text, anchor)
@@ -405,6 +407,7 @@ function start(): void {
         if (typeof question !== 'string' || typeof answer !== 'string') {
             return
         }
+        answered = true
         const words = question.trim().replaceAll(/\s+/gu, ' ')
         const at = words ? locate(text().text, { exact: words, prefix: '', suffix: '' }) : null
         const anchor = at === null ? null : quote(text().text, at, at + words.length)
@@ -456,20 +459,62 @@ function start(): void {
             return null
         }
         const element = found.closest('svg') ?? found
-        const words = wordsOf(element)
+        return quoted(element.getBoundingClientRect(), wordsOf(element), labelOf(element))
+    }
+
+    // An element by the words that quote it, or with none on the page, by its label; null with neither.
+    const quoted = (box: DOMRect, words: Element | null, label: string | null): Selected | null => {
         const range = doc.createRange()
         if (words) {
             range.selectNodeContents(words)
         }
         const span = words ? text().span(range) : null
-        const box = element.getBoundingClientRect()
         const at = { top: box.top + scrollY, bottom: box.bottom + scrollY, left: box.left, right: box.right }
         if (span && span.end > span.start && span.end - span.start <= MAX_EXACT) {
             return { anchor: quote(text().text, span.start, span.end), place: null, ...at, label: null }
         }
-        const label = labelOf(element)
         return label ? { anchor: null, place: null, ...at, label } : null
     }
+
+    // A press of a control does what the page made it do, first and alone; then the control is there to comment on,
+    // by its words, or by what it was called when the press changed them or took it away. It is heard before the page
+    // hears it, as a page may keep a click to itself. A click a script makes is no press, and one the page made an
+    // answer of has its draft already.
+    globalThis.addEventListener(
+        'click',
+        (event) => {
+            const target = event.isTrusted && event.target instanceof Element ? event.target : null
+            const control = target && controlOf(target)
+            const pressed = target?.closest(CONTROLS)
+            const before = pressed?.getBoundingClientRect()
+            if (
+                !control ||
+                !pressed ||
+                !before ||
+                before.width === 0 ||
+                own(control) ||
+                control.closest('.maplibregl-map') ||
+                doc.documentElement.dataset['louvreEdit'] !== undefined ||
+                getSelection()?.isCollapsed === false ||
+                hit(event.clientX, event.clientY) !== null
+            ) {
+                return
+            }
+            const name = nameOf(control)
+            answered = false
+            setTimeout(() => {
+                const same = control.isConnected && nameOf(control) === name
+                const after = pressed.getBoundingClientRect()
+                const words = same ? controlWords(control) : null
+                const offered = quoted(after.width === 0 ? before : after, words, name)
+                if (offered && !answered) {
+                    picked = true
+                    send({ channel: CHANNEL, type: 'selection', selected: { ...offered, label: name } })
+                }
+            })
+        },
+        { capture: true },
+    )
 
     doc.addEventListener('click', (event) => {
         if (getSelection()?.isCollapsed === false) {

@@ -665,7 +665,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 break
             }
             case 'selection': {
-                setSelection(message.selected ? { selected: message.selected, ...addAt(message.selected) } : null)
+                // A control pressed while a comment is being written would be offered once it is sent, long after.
+                const pressed = message.selected?.label ?? null
+                const selected = draft && pressed !== null ? null : message.selected
+                setSelection(selected && { selected, ...addAt(selected) })
                 break
             }
             case 'click': {
@@ -1027,6 +1030,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const activeThread = threads.find((t) => t.id === active)
     const threadsTitle = activeThread || draft ? 'Comments' : ''
     const marginTitle = comparing === null || activeThread ? threadsTitle : 'Changes'
+    // On a narrow screen "comment" would cover what is above a control, which may be the next one pressed: it goes to
+    // the foot of the screen, and names it.
+    const named = narrow && selection ? selection.selected.label : null
     const sheetTitle = editing.on ? 'Editing' : marginTitle
     return (
         <>
@@ -1395,12 +1401,12 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             {selection && writable && !draft && !editing.on ? (
                 <button
                     type="button"
-                    className="add"
-                    style={{ top: `${selection.top}px`, left: `${selection.left}px` }}
+                    className={named === null ? 'add' : 'add add-named'}
+                    style={named === null ? { top: `${selection.top}px`, left: `${selection.left}px` } : undefined}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => commentOn(selection.selected)}
                 >
-                    comment
+                    {named === null ? 'comment' : `comment on “${named}”`}
                 </button>
             ) : null}
             {toast ? (

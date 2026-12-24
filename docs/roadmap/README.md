@@ -157,9 +157,6 @@ What still hurts, the worst first:
 - **A board does not follow its pages while it is open.** It neither shows a frame's new version nor says one is there,
   so a person comparing directions reloads it. Proposal: a board asks one watch for all its frames, as an artifact's
   page does (U23), and a frame the person is not in moves to its new version.
-- **A button on a page takes no comment, and nothing says so.** Clicking it runs the page's own script, as it should.
-  Proposal: after a click on a control, the margin offers a comment that names it by its label, as it does for an image
-  without a caption.
 - **Two versions seconds apart** (M23) are each compared with the one before, so the first one's marks go before they
   are read. Proposal: compare with the version the reader last acted on, until they act again.
 - **Many versions on a phone** push Changes, Edit, and Comment off the toolbar's edge, which scrolls sideways and does
