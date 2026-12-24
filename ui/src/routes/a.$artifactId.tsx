@@ -665,8 +665,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 break
             }
             case 'selection': {
-                // One made while a comment is being written would be offered once it is sent, long after.
-                const selected = draft ? null : message.selected
+                // A control pressed while a comment is being written would be offered once it is sent, long after.
+                const pressed = message.selected?.label ?? null
+                const selected = draft && pressed !== null ? null : message.selected
                 setSelection(selected && { selected, ...addAt(selected) })
                 break
             }

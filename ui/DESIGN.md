@@ -91,8 +91,8 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **On a figure or a cell.** A click on a figure, an image, a chart, or a table's cell selects its words as a reader
   selecting them would: a cell's own, a figure's caption, or an SVG's text (REQUIREMENTS U20), and shows "comment" level
   with it. One with no words on the page, such as an image without a caption, opens a thread on the whole page that
-  starts by naming it from its label: On “The new drawer”:. It is written level with it, and goes to the top of the
-  margin, where such threads sit, once sent.
+  starts by naming it from its label: On “The new drawer”:, as its "comment" does on a narrow screen ("On a control").
+  It is written level with it, and goes to the top of the margin, where such threads sit, once sent.
 - **On a control.** A press of a button, a field, a tab, or a link within the page does what the page made it do, and
   "comment" shows level with it, for what the reader makes of it: on its words, or, when it has none or the press
   changed them, on the whole page, named as an image is. Nothing is taken from the press, the focus included. On a
