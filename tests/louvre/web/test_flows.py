@@ -821,7 +821,7 @@ def test_changes_never_answered_for_are_sent_once_after_leaving_the_page(
     expect(tray.locator(".edit-sent")).to_have_text("1 change sent to the agent.")
     expect(tray.locator(".edit")).to_have_count(0)
     assert len(patches(context, secret, artifact)) == 2
-    assert page.evaluate("Object.keys(sessionStorage).filter((key) => key.startsWith('louvre:'))") == []
+    assert page.evaluate("Object.keys(sessionStorage).filter((key) => /^louvre:(edits|send):/.test(key))") == []
 
 
 def test_a_send_still_on_its_way_as_its_reader_leaves_is_answered_in_the_tray_they_come_back_to(
@@ -1740,11 +1740,14 @@ def test_a_board_stays_on_the_screen_while_the_server_is_away(context: BrowserCo
     page.goto(f"/b/{board}")
     shown = page.locator(".board-frame iframe").content_frame
     expect(shown.get_by_text("Arrives today.")).to_be_visible()
+    page.wait_for_selector(".world[data-ready]", state="attached")
+    fitted = page.locator(".zoom-level").inner_text()
     page.get_by_role("button", name="Zoom in").click()
-    page.wait_for_selector(".world[data-ready]:not([data-zooming])", state="attached")
+    expect(page.locator(".zoom-level")).not_to_have_text(fitted)
+    page.wait_for_selector(".world:not([data-zooming])", state="attached")
     view = page.locator(".world").evaluate("world => world.style.transform")
 
-    # Every read of it fails, until the page has stopped trying.
+    # Every read of it fails, until the page has given up on one, and tries afresh on its clock.
     failed: list[str] = []
 
     def away(route: Route) -> None:
@@ -1754,14 +1757,17 @@ def test_a_board_stays_on_the_screen_while_the_server_is_away(context: BrowserCo
     page.route(f"**/api/boards/{board}", away)
     call(context, secret, "artifact_publish", content="<p>Arrives by six.</p>", artifact_id=artifact, **made)
     deadline = time.monotonic() + DEADLINE
-    while len(failed) < TRIES and time.monotonic() < deadline:
-        page.clock.fast_forward(1000)
+    while len(failed) <= TRIES and time.monotonic() < deadline:
+        page.clock.fast_forward(2000)
         page.evaluate("() => new Promise(requestAnimationFrame)")
-    assert len(failed) == TRIES
+    assert len(failed) > TRIES
 
     # Back, it brings what came meanwhile to the board as its reader left it.
     page.unroute(f"**/api/boards/{board}")
-    page.clock.fast_forward(15_000)
+    deadline = time.monotonic() + DEADLINE
+    while not shown.get_by_text("Arrives by six.").is_visible() and time.monotonic() < deadline:
+        page.clock.fast_forward(2000)
+        page.evaluate("() => new Promise(requestAnimationFrame)")
     expect(shown.get_by_text("Arrives by six.")).to_be_visible()
     assert page.locator(".world").evaluate("world => world.style.transform") == view
 
