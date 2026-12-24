@@ -37,8 +37,20 @@ an entry and how to write one.
 - **Louvre stops at once, even while an agent waits.** Stopping or upgrading it then could take most of a minute, or
   fail. ([#133](https://github.com/eddieland/louvre/pull/133))
 
+- **A board follows its pages while you have it open.** A frame moves to its new version as your agent publishes it, says
+  "New" until you open it, and opens with what changed marked. ([#148](https://github.com/eddieland/louvre/pull/148))
+
+- **A question stays on the page while its changes are shown.** One that came with a new version was hidden until you
+  left the changes, and nothing said so. ([#147](https://github.com/eddieland/louvre/pull/147))
+
+- **A new Louvre says what to do first.** With nothing published yet, the page says what `louvre up` says, to ask your
+  agent for a page, and the first one appears there by itself. ([#150](https://github.com/eddieland/louvre/pull/150))
+
+- **Comment on a button.** Press a button, a field, or a tab on a page and it does what it does, and "comment" shows
+  beside it. ([#151](https://github.com/eddieland/louvre/pull/151))
+
 - **Installing gets past a download that fails once.** `louvre up` tries Postgres's download again before it gives up,
-  and then says to run it again before anything else.
+  and then says to run it again before anything else. ([#144](https://github.com/eddieland/louvre/pull/144))
 
 ## 0.2.0 (2026-12-22)
 

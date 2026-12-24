@@ -13,6 +13,7 @@ passes it to what writes and what waits.
 import asyncio
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
+from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager, suppress
 
 import anyio
@@ -55,7 +56,7 @@ class Wake:
     def notify(self, artifact_ids: Collection[str]) -> None:
         """Say a write to `artifact_ids` committed, from any thread; for none, one that did not say which it reached."""
         with self._lock:
-            listeners = [x for x in self._listeners if not artifact_ids or x.artifact_id in {None, *artifact_ids}]
+            listeners = [x for x in self._listeners if not artifact_ids or x.hears(artifact_ids)]
         for listener in listeners:
             listener.wake()
 
@@ -66,12 +67,12 @@ class Wake:
 
 
 class Listener:
-    """One request, waiting for a write to an artifact, or to any."""
+    """One request, waiting for a write to an artifact, to one of several, or to any."""
 
     def __init__(self, wake: Wake, artifact_id: str | None, loop: asyncio.AbstractEventLoop) -> None:
         """Listen to `wake` for writes to `artifact_id`, or to any for None, waiting in `loop`."""
-        #: The artifact listened on, or None for every one.
-        self.artifact_id = artifact_id
+        #: The ids listened on, artifacts' and boards', or None for every write: replaced whole, never changed in place.
+        self.listens: AbstractSet[str] | None = None if artifact_id is None else frozenset({artifact_id})
         #: Whether the request's client has closed its connection, so nobody is there to answer.
         self.gone = False
         self._wake = wake
@@ -95,6 +96,15 @@ class Listener:
             pass
         self.gone = True
         self._woken.set()
+
+    def hears(self, artifact_ids: Collection[str]) -> bool:
+        """Say whether a write to `artifact_ids` is one it listens for.
+
+        Returns:
+            True when it is.
+        """
+        listens = self.listens
+        return listens is None or not listens.isdisjoint(artifact_ids)
 
     def wake(self) -> None:
         """End the wait, from any thread."""

@@ -1,14 +1,17 @@
-// Hearing of a change to an artifact as it lands, while its page is open (ui/DESIGN.md, "Following"): the page asks
-// the server to answer once something has changed since what it last knew, reads just that again, and asks once more.
-// Its polls stay as they were, for what the server cannot hear of, so nothing here need succeed.
+// Hearing of a change to an artifact or a board as it lands, while its page is open (ui/DESIGN.md, "Following"): the
+// page asks the server to answer once something has changed since what it last knew, reads just that again, and asks
+// once more. Its polls stay as they were, for what the server cannot hear of, so nothing here need succeed.
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent } from 'react'
 
 import { ApiError, request, THREADS_POLL } from '@/lib/api'
 
-/** What the page reads of an artifact, apart from the rest (louvre.core.watch.Part). */
-export type Part = 'artifact' | 'threads' | 'presence' | 'decisions'
+/** What an artifact's page reads of it, apart from the rest, and a board's page all at once (louvre.core.watch). */
+export type Part = 'artifact' | 'threads' | 'presence' | 'decisions' | 'board'
+
+/** What a page watches: an artifact, or a board with all its frames. */
+export type Watchable = 'artifact' | 'board'
 
 /** The server's answer to a watch. */
 export interface Watched {
@@ -22,6 +25,8 @@ export interface Watched {
 
 /** How a watch reaches the server, the page, and the clock. */
 export interface Watching {
+    /** What is watched: read again when the reader may no longer read it, for the page to find out. */
+    what: Watchable
     /** The token to watch from. */
     since: string
     /** Ends the watch, and the question it has open. */
@@ -53,19 +58,20 @@ export const SETTLED = 1000
 export const FIRST_BACKOFF = 1000
 /** The longest it waits after one. */
 export const LONGEST_BACKOFF = 60_000
-/** The statuses of an artifact the reader may not read: signed out, out of their reach, or gone. */
+/** The statuses of what the reader may not read: signed out, out of their reach, or gone. */
 const REFUSED: ReadonlySet<number> = new Set([401, 403, 404])
-/** What each part is read by: the key of its queries, for an artifact. */
+/** What each part is read by: the key of its queries, for an artifact or a board. */
 const KEYS: Record<Part, (id: string) => string[]> = {
     artifact: (id) => ['artifact', id],
     threads: (id) => ['threads', id],
     presence: (id) => ['presence', id],
     // Every list of them, as a decision answered here changes how many await the reader, in the header.
     decisions: () => ['decisions'],
+    board: (id) => ['board', id],
 }
 
-/** Watch an artifact until told to stop. */
-export async function watch({ since, signal, ask, onChange, pause, now }: Watching): Promise<void> {
+/** Watch an artifact or a board until told to stop. */
+export async function watch({ what, since, signal, ask, onChange, pause, now }: Watching): Promise<void> {
     let token = since
     let failed = 0
     let rush = 0
@@ -101,7 +107,7 @@ export async function watch({ since, signal, ask, onChange, pause, now }: Watchi
             if (error instanceof ApiError && REFUSED.has(error.status)) {
                 // Archived, or the reader signed out: the page finds out as it reads the artifact again, and ends its
                 // watch unless the artifact was restored by then.
-                reading = onChange(['artifact'], token)
+                reading = onChange([what], token)
                 wait = THREADS_POLL
             } else {
                 wait = Math.min(FIRST_BACKOFF * 2 ** failed, LONGEST_BACKOFF)
@@ -116,11 +122,11 @@ export async function watch({ since, signal, ask, onChange, pause, now }: Watchi
 }
 
 /**
- * Keep one watch on an artifact while its page is shown and the browser has a place for it, from the token its first
- * read gave, and read again what changes. With no token, there is none: not read yet, no longer to be read, or from a
- * server that lets no page wait.
+ * Keep one watch on an artifact, or on a board, while its page is shown and the browser has a place for it, from the
+ * token its first read gave, and read again what changes. With no token, there is none: not read yet, no longer to be
+ * read, or from a server that lets no page wait.
  */
-export function useWatch(id: string, token: string | null | undefined): void {
+export function useWatch(what: Watchable, id: string, token: string | null | undefined): void {
     const client = useQueryClient()
     const from = useEffectEvent(() => token ?? '')
     const enabled = Boolean(token)
@@ -137,13 +143,14 @@ export function useWatch(id: string, token: string | null | undefined): void {
             } else if (!running) {
                 const { signal } = (running = new AbortController())
                 void watch({
+                    what,
                     since,
                     signal,
                     ask: (last) =>
                         placed(last, () =>
                             request<Watched>(
                                 'GET',
-                                `/api/artifacts/${encodeURIComponent(id)}/watch?since=${encodeURIComponent(last)}`,
+                                `/api/${what}s/${encodeURIComponent(id)}/watch?since=${encodeURIComponent(last)}`,
                                 undefined,
                                 signal,
                             ),
@@ -169,7 +176,7 @@ export function useWatch(id: string, token: string | null | undefined): void {
             window.removeEventListener('blur', sync)
             running?.abort()
         }
-    }, [client, enabled, id])
+    }, [client, enabled, id, what])
 }
 
 /**

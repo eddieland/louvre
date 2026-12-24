@@ -64,13 +64,7 @@ function Home() {
                     after={demo}
                     empty={
                         <Notice title="Nothing published yet">
-                            <p>
-                                Agents publish here through Louvre&rsquo;s MCP server. Mint a token for one on the{' '}
-                                <Link to="/tokens" className="link">
-                                    Tokens
-                                </Link>{' '}
-                                page, and what it publishes appears here.
-                            </p>
+                            {session.data.personal ? <FirstPage /> : <MintFirst />}
                             {demo}
                         </Notice>
                     }
@@ -79,4 +73,32 @@ function Home() {
             </>
         )
     }
+}
+
+/** What to do first in a personal instance, which connects agents itself: what `louvre up` ends by saying. */
+function FirstPage() {
+    return (
+        <>
+            <p className="text-ink">
+                Restart your agent, then ask it to publish a page to Louvre. The page appears here by itself.
+            </p>
+            <p>
+                <code>louvre up</code> connects the agents it finds on the machine Louvre runs on. If yours is not
+                connected, run it again there.
+            </p>
+        </>
+    )
+}
+
+/** What to do first in a deployment, where an agent needs a token. */
+function MintFirst() {
+    return (
+        <p>
+            Agents publish here through Louvre&rsquo;s MCP server. Mint a token for one on the{' '}
+            <Link to="/tokens" className="link">
+                Tokens
+            </Link>{' '}
+            page, and what it publishes appears here by itself.
+        </p>
+    )
 }

@@ -359,6 +359,8 @@ export interface Board {
     board: { id: string; title: string; namespace: string }
     /** Its frames, in the order it lists them. */
     frames: BoardFrame[]
+    /** What to watch it from for a change (lib/watch), or null where the server lets no page wait. */
+    watch: string | null
 }
 
 /** One page of the design study on its board, from the repository's pages: no artifact, nothing stored. */
@@ -544,6 +546,11 @@ export async function request<T>(method: string, path: string, body?: unknown, s
         throw new ApiError(response.status, said.code ?? 'error', said.message ?? response.statusText)
     }
     return data as T
+}
+
+/** Whether the server refused a request, so that asking again will not help, rather than being away for a moment. */
+export function isRefusal(error: unknown): boolean {
+    return error instanceof ApiError && error.status < 500
 }
 
 /** How often an artifact's threads are read again while its page is open, in milliseconds. */

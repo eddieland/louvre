@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help all check fmt lint test coverage snapshots screens screenshots hooks burn-in ui-fmt ui-check ui-build \
-	image chart-lint kind-up kind-down
+.PHONY: help all check fmt lint test coverage snapshots screens screenshots rounds hooks burn-in ui-fmt ui-check \
+	ui-build image chart-lint kind-up kind-down
 
 ##@ General
 
@@ -75,7 +75,7 @@ ui-build: ui/node_modules ## Build ui/dist, which `louvre serve` serves under /a
 # Not part of check: they drive Chromium, over a built ui/ (`make ui-build`). CI runs `screens` as its own job.
 # Playwright's Chromium comes from `uv run playwright install chromium`, or set PLAYWRIGHT_CHROMIUM_EXECUTABLE to one
 # already on the machine.
-SCREENS_TESTS := tests/louvre/web/test_screens.py tests/louvre/web/test_flows.py
+SCREENS_TESTS := tests/louvre/web/test_screens.py tests/louvre/web/test_flows.py tests/louvre/web/test_first_page.py
 
 screens: ui-build ## Check every page at every screen size: no sideways scroll, no page errors (REQUIREMENTS U4)
 	LOUVRE_SCREENS=1 $(PYTEST) $(SCREENS_TESTS)
@@ -83,6 +83,14 @@ screens: ui-build ## Check every page at every screen size: no sideways scroll, 
 # Review the diff before committing it: the screenshots are the record of how each page looks on each screen.
 screenshots: ui-build ## Check every page at every screen size, and rewrite docs/screenshots and its gallery
 	LOUVRE_SCREENS=update $(PYTEST) $(SCREENS_TESTS)
+
+##@ Rounds of a review
+
+# Not a check: it says what a round costs a person, to compare one build with another (docs/roadmap/README.md keeps the
+# numbers). It needs a Chromium, as the screens do, and LOUVRE_TEST_DATABASE_URL. For one kind of page, with every
+# step: `uv run python -m scripts.rounds --kind board --steps`.
+rounds: ui-build ## Play a review's rounds in Chromium, a person's and an agent's side, and say what each costs
+	uv run python -m scripts.rounds
 
 ##@ Flaky tests
 

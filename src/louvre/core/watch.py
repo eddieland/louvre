@@ -4,11 +4,12 @@ An open page asks to hear of a change (louvre.web.api.watch), naming the token o
 digest of each part the page reads apart: the artifact and its latest version, its threads and their receipts, the
 agents present, and its decisions. The page gets a new token with each answer and reads again only what changed. It
 means nothing to the page, and a token no longer understood, such as one from before an upgrade, has everything
-changed since it.
+changed since it. A board's token is one digest, of everything its page shows.
 """
 
 import hashlib
 import json
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Final
 
@@ -32,6 +33,10 @@ class Part(StrEnum):
     PRESENCE = "presence"
     #: Its decisions, and their answers.
     DECISIONS = "decisions"
+
+
+#: What a board's page reads, all at once, as a watch on it names what changed.
+BOARD: Final = "board"
 
 
 def token(store: Store, artifact_id: str) -> str:
@@ -85,6 +90,15 @@ def changed(was: str, now: str) -> list[Part]:
     if len(before) != len(after):
         return list(Part)
     return [part for part, a, b in zip(Part, before, after, strict=True) if a != b]
+
+
+def board_token(shown: Mapping[str, object]) -> str:
+    """Make the token of a board as `boards.shown` shows it now.
+
+    Returns:
+        The token.
+    """
+    return _digest(shown)
 
 
 def _digest(*values: object) -> str:

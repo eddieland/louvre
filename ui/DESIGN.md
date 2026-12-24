@@ -96,11 +96,17 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **Starting one.** Selecting words shows "comment" in the margin level with them (above them on a phone); it, or the
   `c` key, opens a new thread there, ready to type in, and the page stays where it is: it scrolls only by what of the
   note is off the screen.
-- **On a figure or a cell.** A click on a figure, an image, a chart, or a table's cell, not on a link or a control,
-  selects its words as a reader selecting them would: a cell's own, a figure's caption, or an SVG's text (REQUIREMENTS
-  U20), and shows "comment" level with it. One with no words on the page, such as an image without a caption, opens a
-  thread on the whole page that starts by naming it from its label: On “The new drawer”:. It is written level with it,
-  and goes to the top of the margin, where such threads sit, once sent.
+- **On a figure or a cell.** A click on a figure, an image, a chart, or a table's cell selects its words as a reader
+  selecting them would: a cell's own, a figure's caption, or an SVG's text (REQUIREMENTS U20), and shows "comment" level
+  with it. One with no words on the page, such as an image without a caption, opens a thread on the whole page that
+  starts by naming it from its label: On “The new drawer”:, as its "comment" does on a narrow screen ("On a control").
+  It is written level with it, and goes to the top of the margin, where such threads sit, once sent.
+- **On a control.** A press of a button, a field, a tab, or a link within the page does what the page made it do, and
+  "comment" shows level with it, for what the reader makes of it: on its words, or, when it has none or the press
+  changed them, on the whole page, named as an image is. Nothing is taken from the press, the focus included. On a
+  narrow screen it goes to the foot of the screen and names the control, + comment on “Yes, send it”, as above it would
+  cover the next one. A link to another page only opens it, and a control that answers (`louvre.answer`) has its draft
+  already.
 - **On a map.** On GeoJSON Louvre draws, a tap on a feature, or off every feature on a point, is a selection too, and
   shows "comment" level with it. A place's thread is marked on the map by a disc ringed in `accent` with its number,
   filled `accent` while hovered or active, `muted` when resolved, and its note sits level with the disc. Its quote is
@@ -325,6 +331,10 @@ the next by a hairline. Under the title, in Instrument Sans and `muted`: the nam
 in `accent` when one waits on the reader. The open threads' count sits at the right in `accent`; none is a muted
 dash. The tokens page and signing in are the same column.
 
+**Nothing published yet.** The empty catalogue says the one thing to do next. In a personal instance that is what
+`louvre up` ends by saying, in `ink`: restart your agent, then ask it to publish a page to Louvre. In a deployment it is
+to mint a token. The first page then appears by itself, within two seconds, while the catalogue is on the screen.
+
 **Archived.** Under the whole catalogue at `/`, never a filtered or searched one, the artifacts the reader archived,
 the latest archived first, under "Archived" and a line of `muted` saying they are gone from every list until restored.
 Each is a row as a token's is: its title in `muted`, its namespace and when it was archived, and Restore at its right.
@@ -383,6 +393,12 @@ but the canvas, to the screen's edges, under one hairline.
   `paper` with the frame's shadow. Above it, a label in Instrument Sans: the artifact's title in `ink`, the frame's
   size in `muted`, its open threads in `accent`. Labels and outlines keep one size on the screen at any zoom, and a
   label never runs past its frame's width: what does not fit ends in an ellipsis.
+- **While it is open** it follows its frames, as an artifact's page follows its versions ("Following"): a frame moves to
+  its artifact's new version as it is published, its open threads are counted again, and a frame its agent adds or takes
+  away comes or goes, under the reader's own view. The label of a frame whose artifact has a version the reader has not
+  seen says "New" in `accent`, before its title, until they open it in this tab, and it opens with what changed since
+  the version they saw last marked ("Changes"). What they saw is kept for the tab. A board on the screen stays there
+  while the server is away. One question to the server is open for the whole board, whatever its frames.
 - **On a phone** (600 px and below on the screen's shorter side), two frames' pages are drawn at most, at any zoom:
   those nearest the middle of the screen, where the reader looks. Six pages at once are more than a phone has the
   memory for. The rest show their sheets and labels, and a frame's page fills in as the reader pans or zooms to it.
@@ -428,6 +444,8 @@ starts reading; the margin stays the conversation's.
   margin: the name in small caps, the choice, the note under it.
 - **Open or closed up.** An open decision shows whole; a closed one shows as its question and outcome, and opens on a
   tap. A link to it (`?decision=`) opens the page scrolled to it, shown whole.
+- **While changes are shown** the decisions stay where they are, as a version and the question about it often come
+  together.
 - **Closing** is for whoever asked, or the person their agent writes for: Close, then the option decided on and why,
   in a row of small fields.
 - **The list of decisions**, `/decisions`, is the catalogue's column: waiting on the reader, then open, then decided,

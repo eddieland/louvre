@@ -204,6 +204,8 @@ banned-from = ["unittest.mock"]
 "src/louvre/cli/*" = ["DOC201", "DOC501"]
 # A script run by its path, never imported, so it is no package's (scripts/basemap.py builds the map kit's basemap).
 "scripts/*" = ["INP001"]
+# A round is a list of steps in the order a person takes them, with the places on the screen they go by.
+"scripts/rounds/*" = ["PLR0915", "PLR2004"]
 # A route's docstring is its description in the OpenAPI schema, and its response is its annotation, so Returns and
 # Raises sections would only repeat them there.
 "src/louvre/web/*" = ["DOC201", "DOC501"]
