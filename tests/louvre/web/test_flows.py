@@ -2368,15 +2368,20 @@ def test_a_question_that_comes_with_a_version_is_answered_beside_its_changes(con
     second = "<h1>Banner</h1><p>Sale today, until noon.</p>"
     call(context, secret, "artifact_publish", content=second, artifact_id=artifact, **made)
     page.wait_for_url(re.compile(r"changes=1$"))
-    asks = {"question": "Until when?", "options": [{"label": "Noon"}, {"label": "Midnight"}], "asked": ["ana"]}
+    noon = {"label": "Noon", "anchor": {"exact": "until noon"}}
+    asks = {"question": "Until when?", "options": [noon, {"label": "Midnight"}], "asked": ["ana"]}
     call(context, secret, "decision_create", artifact_id=artifact, **asks)
 
     card = page.locator(".decision")
     expect(card).to_contain_text("Until when?")
     expect(page.locator(".rail > .change")).to_have_count(1)
+    card.locator(".option", has_text="Noon").hover()
+    next(f for f in page.frames if "/content/" in f.url).wait_for_function(
+        "() => CSS.highlights.get('louvre-strong')?.size === 1",
+    )
     card.get_by_role("radio", name="Noon").check()
     card.get_by_role("button", name="Answer", exact=True).click()
-    expect(card).to_contain_text("Midnight")
+    expect(card.locator(".answers")).to_contain_text("Ana Ruiz chose Noon")
     # Still beside what changed.
     expect(page).to_have_url(re.compile(r"changes=1$"))
 
