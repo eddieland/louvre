@@ -38,7 +38,13 @@ M6, a deployment for the organization, has not started; the preview runs the who
 Louvre serves two ways of working, on one contract: one person and their agents iterating on artifacts, in a personal
 instance, and an organization's people reviewing what its agents and canopy's workers publish, on a deployment. A
 personal instance is where Louvre is used every day and where its loop is proven first; a deployment is how it reaches
-anyone else, and it is not offered to anyone until the loop is good. So the order is:
+anyone else, and it is not offered to anyone until the loop is good.
+
+The operator's word, written down 2026-12-24: Louvre is mostly for one person on their own machine for now, and hard to
+recommend to others until it is great. Live updating is the part they like best, and working back and forth on a page
+should become quicker.
+
+So the order is:
 
 1. **Settle what is built** (M14): the operator's pass, by use, so nothing new rests on what was never accepted.
 2. **Close the personal loop** (M15 to M18): feedback found by the next session, artifacts by project, the instance
