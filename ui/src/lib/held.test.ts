@@ -54,6 +54,8 @@ describe('heldBy', () => {
         expect([seen.said, reached(seen)]).toEqual(['worker has them.', ['Seen']])
         expect(heldBy(thread({ seen_at: AT, working_at: AT }), present, NOW).said).toBe('worker is working on them.')
         expect(heldBy(thread({ seen_at: AT }), [], NOW).said).toBe('An agent has them.')
+        const quiet = { ...here('worker', 'revising'), quiet: true }
+        expect(heldBy(thread({ seen_at: AT }), [quiet], NOW).said).toBe('An agent has them.')
     })
 
     it('is done once the thread is resolved, an agent that answered it named', () => {

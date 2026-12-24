@@ -35,7 +35,7 @@ export function PresenceLine({ present, numberOf }: PresenceLineProps) {
                     {p.note && !p.quiet ? <span className="presence-note">: {p.note}</span> : null}
                 </span>
             ))}
-            {more > 0 ? <span className="presence-agent">And {count(more, 'more agent')} at work</span> : null}
+            {more > 0 ? <span className="presence-agent">And {count(more, 'more agent')}</span> : null}
         </output>
     )
 }

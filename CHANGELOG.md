@@ -30,7 +30,7 @@ an entry and how to write one.
   and the next session was never told of it. ([#133](https://github.com/eddieland/louvre/pull/133))
 
 - **The page never says an agent is at work that is not.** One not heard from for a minute and a half is shown with the
-  time it last was, and one that was waiting for your comments is gone from the page as soon as it leaves.
+  time it last was, and one that was waiting for your comments is gone from the page a moment after it leaves.
   ([#154](https://github.com/eddieland/louvre/pull/154))
 
 - **Louvre stops at once, even while an agent waits.** Stopping or upgrading it then could take most of a minute, or

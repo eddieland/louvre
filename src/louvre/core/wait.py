@@ -93,10 +93,15 @@ class Wait:
                 artifact; `invalid` for a cursor that is no seq.
         """
         artifact_id = self.artifact_id
-        if artifact_id is not None and not self._looked:
-            with store.reading():
-                store.artifact_row(artifact_id)
-            self._shown_until = _say_waiting(store, artifact_id, self._lasting)
+        if artifact_id is not None:
+            if not self._looked:
+                with store.reading():
+                    store.artifact_row(artifact_id)
+                self._shown_until = _say_waiting(store, artifact_id, self._lasting)
+            elif self._shown_until is not None and not Presence(store).is_present(artifact_id):
+                # Another session of the same agent, which shares its presence, has left: this one is waiting still.
+                left = timedelta(seconds=max(0.0, self._deadline - self._clock()))
+                self._shown_until = _say_waiting(store, artifact_id, left)
         self._looked = True
         # Read before the feeds, so a wait whose time runs out while it reads them looks once more.
         done = last or self._clock() >= self._deadline

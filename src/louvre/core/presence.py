@@ -8,9 +8,11 @@ meanwhile, and the call that does what it said, a version published or a comment
 as an assistant's "is thinking" clears when it answers; the note it gave revising stays, on the version it published.
 Saying it is done ends its presence at once.
 
-An agent that crashes says nothing. What it said stands until its time runs out, but once none of its calls has come
-for `QUIET_AFTER` it is `quiet`: a page then says when it was last heard from, not that it is at work. A wait whose
-client has gone is over at once (`Presence.waited`).
+An agent that crashes says nothing. What it said stands until its time runs out, but once none of its calls on the
+artifact has come for `QUIET_AFTER` it is `quiet`: a page then says when it was last heard from there, not that it is
+at work. Its calls on other artifacts, or on none, do not count: they may be another session's, whose calls would keep
+one that died at work here. A wait whose client has gone is over at once (`Presence.waited`), and until then its end is
+its own, which no other call moves.
 
 Nothing outlives its expiry: a read leaves out a presence past it, and the next call writes over it afresh, so no page
 says an agent is working after it has stopped. Every time is the database's, so every instance of the app agrees on
@@ -36,7 +38,8 @@ SAID_FOR: Final = timedelta(minutes=5)
 LEAST_FOR: Final = timedelta(seconds=10)
 MOST_FOR: Final = timedelta(minutes=15)
 #: How long after an agent's last call what it said it is doing is no longer taken as news. Writing a page whole, an
-#: agent makes no call for a while: a real one took 19 seconds over 11 kB.
+#: agent makes no call for a while: a real one took 19 seconds over 11 kB. As a call is noted only so often, this may
+#: come up to `NOTED_EVERY` sooner.
 QUIET_AFTER: Final = timedelta(seconds=90)
 #: Whether the presence `p` is quiet, in SQL, `%(quiet)s` being `QUIET_AFTER`. An agent waiting is not: its call is
 #: still open.
@@ -94,8 +97,9 @@ def noted(store: Store, completes: Activity | None = None) -> None:
             f" thread_id = CASE WHEN {again} THEN NULL ELSE p.thread_id END,"
             f" since = CASE WHEN {again} THEN now() ELSE p.since END,"
             " display_name = excluded.display_name, seen_at = now(),"
-            # The time it named was for what it has now done.
+            # The time it named was for what it has now done; and a wait's end is the wait's, for it to find (`waited`).
             f" expires_at = CASE WHEN {again} THEN now() + %(noted_for)s"
+            " WHEN p.activity = %(waiting)s THEN p.expires_at"
             " ELSE greatest(p.expires_at, now() + %(noted_for)s) END"
             # Written once in a while, or whenever it would expire sooner than the call keeps it.
             " WHERE p.seen_at <= now() - %(every)s OR p.expires_at < now() + %(noted_for)s - %(every)s"
@@ -105,6 +109,7 @@ def noted(store: Store, completes: Activity | None = None) -> None:
                 "name": author.display_name,
                 "for": author.on_behalf_of,
                 "here": Activity.HERE.value,
+                "waiting": Activity.WAITING.value,
                 "noted_for": NOTED_FOR,
                 "every": NOTED_EVERY,
                 "ids": sorted(store.named),
@@ -220,6 +225,19 @@ class Presence:
                 {"artifact": artifact_id, "quiet": QUIET_AFTER},
             ).fetchall()
         return [_present_json(row) for row in rows]
+
+    def is_present(self, artifact_id: str) -> bool:
+        """Say whether the scope's agent is present on an artifact now, whatever it is doing.
+
+        Returns:
+            True when it is.
+        """
+        with self._store.reading():
+            row = self._store.connection.execute(
+                "SELECT 1 FROM presence WHERE artifact_id = %s AND author_id = %s AND expires_at > now()",
+                (artifact_id, self._store.scope.author.id),
+            ).fetchone()
+        return row is not None
 
     def waited(self, artifact_id: str, until: str, *, lasting: timedelta = timedelta(0)) -> None:
         """End the scope's agent's waiting, once `lasting` has passed, if it is the one `say` gave `until` as its end.

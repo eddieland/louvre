@@ -24,7 +24,7 @@ from louvre.core.edit_sources import Found
 from louvre.core.edits import Op, Ops
 from louvre.core.page_source import Budget
 from louvre.core.pending import pending
-from louvre.core.presence import Presence
+from louvre.core.presence import Presence, noted
 from louvre.core.store import Store
 from louvre.web import api
 from louvre.web.app import create
@@ -286,10 +286,11 @@ def test_an_agent_whose_client_cuts_its_wait_and_waits_again_is_shown_waiting_st
     artifact: str,
 ) -> None:
     ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
-    left = threading.Event()
+    left, waits_again = threading.Event(), threading.Event()
     leave = wait.Wait.leave
 
     def leaving(waiting: wait.Wait, store: Store, *, lasting: timedelta) -> None:
+        assert waits_again.wait(DEADLINE), "the agent never waited again"
         leave(waiting, store, lasting=lasting)
         left.set()
 
@@ -301,12 +302,65 @@ def test_an_agent_whose_client_cuts_its_wait_and_waits_again_is_shown_waiting_st
     ):
         with pytest.raises(httpx2.ReadTimeout):
             feedback_wait(client, secret, artifact, timeout=0.5)
+        [first] = ana.present(artifact)
         again = pool.submit(feedback_wait, client, secret, artifact, timeout=4)
+        until(lambda: ana.present(artifact)[0]["expires_at"] != first["expires_at"], "the agent never waited again")
+        waits_again.set()
 
         assert left.wait(DEADLINE), "the wait that was left was never cleared up"
         assert [p["activity"] for p in ana.present(artifact)] == ["waiting"]
         with suppress(httpx2.ReadTimeout):
             again.result()
+
+
+def test_a_call_while_an_agent_waits_does_not_keep_it_waiting_once_its_client_has_gone(
+    app: FastAPI,
+    agent: MakeAgent,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
+
+    with running(app) as url, httpx2.Client(base_url=url) as client, ThreadPoolExecutor(1) as pool:
+        waits = pool.submit(feedback_wait, client, secret, artifact, timeout=1.5)
+        until(lambda: ana.present(artifact) != [], "the agent never waited")
+        reading = agent()
+        reading.read(artifact)
+        noted(reading)
+        with pytest.raises(httpx2.ReadTimeout):
+            waits.result()
+
+        until(lambda: ana.present(artifact) == [], "an agent that has gone is still shown waiting")
+
+
+def test_of_two_sessions_waiting_the_one_that_stays_is_shown_waiting(
+    app: FastAPI,
+    conn: Connection,
+    secret: str,
+    artifact: str,
+) -> None:
+    ana = Presence(Store(conn, accounts.person_scope(person(conn, "ana"))))
+    left = threading.Event()
+    leave = wait.Wait.leave
+
+    def leaving(waiting: wait.Wait, store: Store, *, lasting: timedelta) -> None:
+        leave(waiting, store, lasting=lasting)
+        left.set()
+
+    with (
+        mock.patch.object(wait.Wait, "leave", autospec=True, side_effect=leaving),
+        running(app) as url,
+        waiting(app, url, secret, artifact),
+        httpx2.Client(base_url=url) as client,
+    ):
+        with pytest.raises(httpx2.ReadTimeout):
+            feedback_wait(client, secret, artifact, timeout=0.5)
+
+        assert left.wait(DEADLINE), "the wait that was left was never cleared up"
+        until(lambda: ana.present(artifact) != [], "the agent that waits still is not shown")
+        # Which ends the wait, and with it the test.
+        Store(conn, accounts.person_scope(person(conn, "ana"))).comment(artifact, None, "Ship it?")
 
 
 def test_an_agent_whose_client_cuts_calls_at_a_minute_has_a_few_seconds_to_wait_again(

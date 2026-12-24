@@ -15,12 +15,12 @@ const DOING: Record<Present['activity'], string> = {
 
 /**
  * Say what an agent present on an artifact is doing, after its name: `is revising this page`, or once it has gone
- * quiet, `was revising this page, last heard from at 14:32`.
+ * quiet, `was revising this page, last heard from here at 14:32`.
  */
 export function doing(present: Present, numberOf: (threadId: string) => number | null): string {
     const n = present.activity === 'replying' && present.thread_id !== null ? numberOf(present.thread_id) : null
     const said = n === null ? DOING[present.activity] : `is replying in thread ${String(n)}`
-    return present.quiet ? `${said.replace(/^is /u, 'was ')}, last heard from at ${clock(present.seen_at)}` : said
+    return present.quiet ? `${said.replace(/^is /u, 'was ')}, last heard from here at ${clock(present.seen_at)}` : said
 }
 
 /** The names of the agents replying in a thread, as its note in the margin says they are: none that has gone quiet. */
@@ -30,7 +30,8 @@ export function replyingIn(present: readonly Present[], threadId: string): strin
         .map((p) => p.author.display_name)
 }
 
-/** Split the agents present into those the line names and how many more it counts. */
+/** Split the agents present into those the line names, any gone quiet last, and how many more it counts. */
 export function named(present: readonly Present[]): { shown: Present[]; more: number } {
-    return { shown: present.slice(0, MOST_NAMED), more: Math.max(0, present.length - MOST_NAMED) }
+    const ordered = present.toSorted((a, b) => Number(a.quiet) - Number(b.quiet))
+    return { shown: ordered.slice(0, MOST_NAMED), more: Math.max(0, present.length - MOST_NAMED) }
 }

@@ -55,7 +55,8 @@ function answering(thread: Thread | undefined) {
     return last?.author.kind === 'agent' ? last : undefined
 }
 
-/** The agent at work now that has most lately called, which is the one that read what waited. */
+/** The agent at work now that has most lately called, which is the one that read what waited; none that went quiet. */
 function atWork(present: readonly Present[]): string | undefined {
-    return present.toSorted((a, b) => b.seen_at.localeCompare(a.seen_at))[0]?.author.display_name
+    return present.filter((p) => !p.quiet).toSorted((a, b) => b.seen_at.localeCompare(a.seen_at))[0]?.author
+        .display_name
 }

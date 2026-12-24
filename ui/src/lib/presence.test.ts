@@ -42,9 +42,9 @@ describe('presence', () => {
 
     it('says when an agent gone quiet was last heard from, and never that it is at work', () => {
         const quiet = { ...present('worker', 'revising'), quiet: true }
-        expect(doing(quiet, numberOf)).toMatch(/^was revising this page, last heard from at \d\d:\d\d$/u)
+        expect(doing(quiet, numberOf)).toMatch(/^was revising this page, last heard from here at \d\d:\d\d$/u)
         const replying = { ...present('worker', 'replying', 't1'), quiet: true }
-        expect(doing(replying, numberOf)).toMatch(/^was replying in thread 2, last heard from at /u)
+        expect(doing(replying, numberOf)).toMatch(/^was replying in thread 2, last heard from here at /u)
         expect(replyingIn([replying], 't1')).toEqual([])
     })
 
@@ -54,5 +54,12 @@ describe('presence', () => {
         expect(shown.map((p) => p.author.display_name)).toEqual(['a', 'b', 'c'])
         expect(more).toBe(2)
         expect(named(all.slice(0, 2)).more).toBe(0)
+    })
+
+    it('gives no place to one gone quiet over one at work, though it has been at it longer', () => {
+        const all = ['b', 'c', 'd'].map((n) => present(n, 'revising'))
+        expect(
+            named([{ ...present('a', 'revising'), quiet: true }, ...all]).shown.map((p) => p.author.display_name),
+        ).toEqual(['b', 'c', 'd'])
     })
 })
