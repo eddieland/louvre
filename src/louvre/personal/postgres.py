@@ -17,10 +17,12 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 from typing import Final
 
@@ -39,6 +41,9 @@ DATABASE: Final = "postgres"
 MAX_SOCKET_DIRECTORY: Final = 85
 #: How much of a download is read at a time.
 CHUNK: Final = 1 << 16
+#: How long after a download fails it is tried once more, in seconds: the repository has answered 404 for a build it
+#: served a moment later.
+RETRY_AFTER: Final = 2.0
 
 
 @dataclass(frozen=True)
@@ -238,29 +243,48 @@ def _unpacked(home: Home) -> Path:
 
 
 def _download(build: Build, to: Path, progress: Progress | None) -> None:
-    digest = hashlib.sha256()
     try:
-        # An https URL built from constants in this module.
-        with urllib.request.urlopen(build.url, timeout=60) as response, to.open("wb") as out:  # noqa: S310
-            length = response.headers.get("Content-Length")
-            total = int(length) if length and length.isdigit() else None
-            done = 0
-            while chunk := response.read(CHUNK):
-                out.write(chunk)
-                digest.update(chunk)
-                done += len(chunk)
-                if progress is not None:
-                    progress(done, total)
-    except OSError as e:
+        try:
+            found = _fetch(build.url, to, progress)
+        except (OSError, HTTPException):
+            time.sleep(RETRY_AFTER)
+            found = _fetch(build.url, to, progress)
+    except (OSError, HTTPException) as e:
         raise PersonalError(
-            f"could not download Postgres from {build.url}: {e}. If this machine cannot reach Maven Central,"
-            " pass --database-url with a Postgres of your own",
+            f"could not download Postgres from {build.url}, tried twice: {e}. Run this again in a moment. If this"
+            " machine cannot reach Maven Central, pass --database-url with a Postgres of your own",
         ) from None
-    if digest.hexdigest() != build.sha256:
+    if found != build.sha256:
         raise PersonalError(
             f"the Postgres downloaded from {build.url} is not the build louvre pins"
-            f" (sha256 {digest.hexdigest()}, expected {build.sha256}): nothing was installed",
+            f" (sha256 {found}, expected {build.sha256}): nothing was installed",
         )
+
+
+def _fetch(url: str, to: Path, progress: Progress | None) -> str:
+    """Download a file whole.
+
+    Returns:
+        Its sha256.
+
+    Raises:
+        OSError: It could not be had, or its connection closed before its end, which `read` does not say.
+    """
+    digest = hashlib.sha256()
+    # An https URL built from constants in this module.
+    with urllib.request.urlopen(url, timeout=60) as response, to.open("wb") as out:  # noqa: S310
+        length = response.headers.get("Content-Length")
+        total = int(length) if length and length.isdigit() else None
+        done = 0
+        while chunk := response.read(CHUNK):
+            out.write(chunk)
+            digest.update(chunk)
+            done += len(chunk)
+            if progress is not None:
+                progress(done, total)
+    if total is not None and done < total:
+        raise OSError(f"it ended after {done} of {total} bytes")
+    return digest.hexdigest()
 
 
 def _unpack(jar: Path, to: Path) -> None:

@@ -32,6 +32,9 @@ an entry and how to write one.
 - **Louvre stops at once, even while an agent waits.** Stopping or upgrading it then could take most of a minute, or
   fail. ([#133](https://github.com/eddieland/louvre/pull/133))
 
+- **Installing gets past a download that fails once.** `louvre up` tries Postgres's download again before it gives up,
+  and then says to run it again before anything else.
+
 ## 0.2.0 (2026-12-22)
 
 - **Your agent waits for your next comment.** After it publishes a version or answers you, an agent can wait for your
