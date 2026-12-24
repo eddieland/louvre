@@ -53,6 +53,10 @@ export interface Draft {
     anchor: Thread['anchor']
     /** The place on a map, or null for words or the whole artifact. */
     place: MapPlace | null
+    /** What the frame knows it by, and no draft before it: where one of those was is not where this one is. */
+    mark: string
+    /** The top of what the reader selected, from the frame document's top, where its note starts; else unset. */
+    top?: number
     /** Always `draft`. */
     state: 'draft'
     /** The words it starts with: an answer, or the label of an element with no words of its own. */
@@ -157,7 +161,7 @@ function DraftBody({ thread, onReply, onClose }: ThreadNoteProps) {
                 placeholder={thread.anchor ? 'Comment on this passage' : 'Comment on the page'}
                 submitLabel="Comment"
                 initial={body}
-                focused
+                focused="still"
                 onSubmit={onReply}
                 onCancel={onClose}
             />

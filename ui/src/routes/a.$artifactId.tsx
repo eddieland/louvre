@@ -56,6 +56,9 @@ const TOUCH = '(pointer: coarse)'
 const READING: PositionOptions = { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 }
 /** How long Undo stays offered after a thread is resolved, in milliseconds. */
 const UNDO_MS = 5000
+/** How long a new comment waits for the page to say where its words are, in milliseconds: past the longest a map takes
+ *  to pan to a place. */
+const UNPLACED_MS = 2000
 
 function isGone(thread: Thread): boolean {
     return thread.anchor_status === 'passage_gone'
@@ -221,6 +224,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [locating, setLocating] = useState(false)
     // A thread opened from the comparison's summary, to scroll to once the page has placed its passage.
     const pendingScroll = useRef<string | null>(null)
+    // Whether a draft was just started, and is not yet known to be on the screen.
+    const arriving = useRef(false)
+    // How many drafts were started on this visit.
+    const drafts = useRef(0)
     // A place the map is to pan and zoom to, once the frame has been told of its mark.
     const pendingShow = useRef<string | null>(null)
     // The threads with news for the reader on this visit: kept once the page has marked them read, so they still say
@@ -315,8 +322,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 : threadMarks
             : [...changeMarks(wordChanges), ...featureMarks(mapChanges)]
     if (draft?.anchor) {
-        marks.push({ id: 'draft', anchor: draft.anchor, place: draft.place, state: 'draft', n: null })
+        marks.push({ id: draft.mark, anchor: draft.anchor, place: draft.place, state: 'draft', n: null })
     }
+    // What the frame knows a thread or a draft by.
+    const markOf = (id: string | null) => (id === 'draft' ? (draft?.mark ?? null) : id)
     // Each option's passage, lit only while its option is hovered or shown: never while comparing, when its card waits.
     for (const d of comparing === null ? decisions : []) {
         for (const o of d.options) {
@@ -326,6 +335,17 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             }
         }
     }
+
+    // To another version of the page, or into or out of its changes. It is the page they are reading, so they stay
+    // where they were in it; the router would take them to its top.
+    const turnTo = (to: Search, replace = false) =>
+        void navigate({
+            to: '/a/$artifactId',
+            params: { artifactId: artifact.id },
+            search: to,
+            replace,
+            resetScroll: false,
+        })
 
     const activate = (id: string | null) => {
         setActive(id)
@@ -354,7 +374,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         pendingShow.current = id
     }
     const showPending = useEffectEvent(() => {
-        const id = pendingShow.current
+        const id = markOf(pendingShow.current)
         if (id && marks.some((m) => m.id === id)) {
             pendingShow.current = null
             showPlace(frameRef.current, id)
@@ -395,16 +415,25 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const startDraft = (
         anchor: Anchor | null,
         onMap: MapPlace | null = null,
-        start?: Pick<Draft, 'body' | 'answer'>,
+        start?: Pick<Draft, 'body' | 'answer' | 'top'>,
     ) => {
         if (!writable) {
             return
         }
         if (comparing !== null) {
             // A comment goes on the page as it is: the comparison makes way for the threads.
-            void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: here })
+            turnTo(here)
         }
-        setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...start })
+        arriving.current = !narrow
+        drafts.current += 1
+        setDraft({
+            id: 'draft',
+            mark: `draft-${String(drafts.current)}`,
+            anchor,
+            place: onMap,
+            state: 'draft',
+            ...start,
+        })
         setActive('draft')
         setSelection(null)
     }
@@ -412,9 +441,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // Comment on what the reader selected: its words, or an element with none on the page, named on the whole page.
     const commentOn = (selected: Selected) => {
         if (selected.anchor) {
-            startDraft(selected.anchor, selected.place)
+            startDraft(selected.anchor, selected.place, { top: selected.top })
         } else if (selected.label) {
-            startDraft(null, null, { body: `On “${selected.label}”: ` })
+            startDraft(null, null, { body: `On “${selected.label}”: `, top: selected.top })
         } else {
             setToast({ text: 'That passage is too long to comment on; select less.' })
         }
@@ -455,7 +484,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         setHover(null)
         activate(id)
         pendingScroll.current = id
-        void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: here })
+        turnTo(here)
     }
     // The thread that carries the changes last sent, out of edit mode, which has the margin.
     const openSent = () => {
@@ -481,6 +510,34 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
     })
     useEffect(() => scrollPending())
+
+    // A draft's note is by its words once the margin has placed it. What of it is off the screen then, as when it was
+    // started from the toolbar or by the page's own controls, is scrolled to, and no further.
+    const arrive = useEffectEvent((late = false) => {
+        const rail = railRef.current
+        const note = noteOf(rail, 'draft')
+        const known = !draft?.anchor || draft.top !== undefined || places[draft.mark] !== undefined
+        if (!arriving.current || !rail || !note || comparing !== null || !(known || late)) {
+            return
+        }
+        arriving.current = false
+        // Where it comes to rest, as the margin moves its notes there over a moment.
+        const top = rail.getBoundingClientRect().top + Number.parseFloat(note.style.top)
+        const below = top + note.offsetHeight + GAP - innerHeight
+        if (top < GAP || below > 0) {
+            scrollBy({ top: top < GAP ? top - GAP : below, behavior: 'smooth' })
+        }
+    })
+    useEffect(() => arrive())
+    // Its words may be gone from the page by the time they are looked for, as when answering moves the page on: then
+    // its note stays at the top of the margin.
+    useEffect(() => {
+        if (!draft) {
+            return
+        }
+        const timer = setTimeout(() => arrive(true), UNPLACED_MS)
+        return () => clearTimeout(timer)
+    }, [draft])
 
     // Edit mode takes the margin from the threads; what the reader is writing there is theirs to send or drop first.
     const writing = () => {
@@ -516,7 +573,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             const rest = `${stayed} left on version ${roman(from)}: ${why.filter(Boolean).join(', ')}.`
             setToast({ text: `${count(taken, 'change')} taken. ${rest}` })
         }
-        void navigate({ to: '/a/$artifactId', params: { artifactId: artifact.id }, search: framed })
+        turnTo(framed)
     }
 
     const onKey = (key: string) => {
@@ -556,14 +613,14 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             }
             case 'click': {
                 if (message.id) {
-                    openChange(message.id)
+                    openChange(message.id === draft?.mark ? 'draft' : message.id)
                 } else if (active !== 'draft') {
                     setActive(null)
                 }
                 break
             }
             case 'hover': {
-                setHover(message.id)
+                setHover(message.id === draft?.mark ? 'draft' : message.id)
                 break
             }
             case 'key': {
@@ -677,12 +734,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         const waiting = trays.get(was).tray.changes.length
         if (now > was && waiting > 0 && !pinned) {
             // Changes not sent are on the version they were made on, which the page stays at until they are taken on.
-            void navigate({
-                to: '/a/$artifactId',
-                params: { artifactId: artifact.id },
-                search: { ...framed, v: was },
-                replace: true,
-            })
+            turnTo({ ...framed, v: was }, true)
             setToast({
                 text: `Version ${roman(now)} is here. ${count(waiting, 'change')} of yours not sent.`,
                 undo: () => takeEdits(was),
@@ -690,14 +742,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             })
             return
         }
-        const showChanges = () =>
-            void navigate({
-                to: '/a/$artifactId',
-                params: { artifactId: artifact.id },
-                search: { ...framed, changes: base },
-                // It is the page they are reading, so they stay where they were in it.
-                resetScroll: false,
-            })
+        const showChanges = () => turnTo({ ...framed, changes: base })
         // A thread open in the margin holds its reply field, which the comparison would take away, as a draft's.
         const next = follow({ was, now, pinned, writing: draft !== null || active !== null })
         if (next === 'compare') {
@@ -770,8 +815,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     // The margin, placed by hand after every render: each thread level with its passage, moved aside to fit.
     const draftTop = (offset: number) => {
-        const at = places['draft']
-        return draft?.anchor && at ? offset + at.top : 0
+        // Where the frame says its words are, or, before it has, where they were selected.
+        const top = (draft?.anchor ? places[draft.mark]?.top : undefined) ?? draft?.top
+        return top === undefined ? 0 : offset + top
     }
     const layout = useEffectEvent(() => {
         const rail = railRef.current
@@ -942,6 +988,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             to="/a/$artifactId"
                             params={{ artifactId: artifact.id }}
                             search={{ ...(v.n === artifact.latest_version ? {} : { v: v.n }), ...framed }}
+                            resetScroll={false}
                             className="pill"
                             data-current={v.n === version ? '' : undefined}
                             activeOptions={{ includeSearch: true }}
@@ -963,11 +1010,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                                 setHover(null)
                                 // On a narrow screen the summary opens in the sheet; on a wide one it heads the margin.
                                 setActive(comparing === null && narrow ? SUMMARY : null)
-                                void navigate({
-                                    to: '/a/$artifactId',
-                                    params: { artifactId: artifact.id },
-                                    search: comparing === null ? { ...here, changes: version - 1 } : here,
-                                })
+                                turnTo(comparing === null ? { ...here, changes: version - 1 } : here)
                             }}
                         >
                             Changes
@@ -1071,7 +1114,13 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             {latest || stranded === version ? null : (
                 <p className="older">
                     This is version {roman(version)}. Comments go on the latest,{' '}
-                    <Link to="/a/$artifactId" params={{ artifactId: artifact.id }} search={framed} className="link">
+                    <Link
+                        to="/a/$artifactId"
+                        params={{ artifactId: artifact.id }}
+                        search={framed}
+                        resetScroll={false}
+                        className="link"
+                    >
                         version {roman(artifact.latest_version)}
                     </Link>
                     .
@@ -1089,6 +1138,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                                 to="/a/$artifactId"
                                 params={{ artifactId: artifact.id }}
                                 search={{ ...here, changes: v.n }}
+                                resetScroll={false}
                                 className="pill"
                                 data-current={v.n === comparing ? '' : undefined}
                                 aria-label={`Since version ${String(v.n)}`}
@@ -1159,8 +1209,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                             src={`/content/${encodeURIComponent(artifact.id)}/${version}`}
                             title={artifact.title}
                             marks={marks}
-                            active={active}
-                            hover={hover}
+                            active={markOf(active)}
+                            hover={markOf(hover)}
                             theme={theme}
                             frameRef={frameRef}
                             onMessage={onBridge}

@@ -86,11 +86,13 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
 - **Gone passages.** A thread whose words are not in this version waits below the others, under "Not in this version",
   with its quote struck through and the version it was on. It never moves to other words.
 - **Starting one.** Selecting words shows "comment" in the margin level with them (above them on a phone); it, or the
-  `c` key, opens a new thread there.
+  `c` key, opens a new thread there, ready to type in, and the page stays where it is: it scrolls only by what of the
+  note is off the screen.
 - **On a figure or a cell.** A click on a figure, an image, a chart, or a table's cell, not on a link or a control,
   selects its words as a reader selecting them would: a cell's own, a figure's caption, or an SVG's text (REQUIREMENTS
   U20), and shows "comment" level with it. One with no words on the page, such as an image without a caption, opens a
-  thread on the whole page that starts by naming it from its label: On “The new drawer”:.
+  thread on the whole page that starts by naming it from its label: On “The new drawer”:. It is written level with it,
+  and goes to the top of the margin, where such threads sit, once sent.
 - **On a map.** On GeoJSON Louvre draws, a tap on a feature, or off every feature on a point, is a selection too, and
   shows "comment" level with it. A place's thread is marked on the map by a disc ringed in `accent` with its number,
   filled `accent` while hovered or active, `muted` when resolved, and its note sits level with the disc. Its quote is
@@ -156,7 +158,8 @@ off (docs/DEPLOY.md): then the footer leaves the link out, and the page says onl
 
 What a revision changed, for the reader who commented on the version before it (REQUIREMENTS U8). Comparing is a
 state of the artifact's page, linked by `?changes=N`, the earlier version's number: the frame, the toolbar, and the
-margin are the page's own, and the artifact keeps its author's look.
+margin are the page's own, and the artifact keeps its author's look. The reader keeps their place on the page as they
+turn a comparison on or off, or pick another version to read or compare with.
 
 - **In the frame**, the bridge paints the words the later version added or rewrote with a `chg` band, `chg-strong`
   hovered or active, as it paints a thread's passage, changing none of the author's markup. Words removed are not on

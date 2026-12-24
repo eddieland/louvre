@@ -1812,6 +1812,73 @@ def test_a_new_version_and_a_comment_come_at_once_to_a_reader_who_keeps_their_pl
     assert abs(page.evaluate(top) - was) <= 1
 
 
+def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(context: BrowserContext) -> None:
+    secret = mint(context)
+    long = "".join(f"<p>Line {n} of the report.</p>" for n in range(200))
+    made = {"title": "Cache report", "content_type": "text/html"}
+    artifact = json.loads(call(context, secret, "artifact_publish", content=f"<h1>One</h1>{long}", **made))
+    for heading in ("Two", "Three"):
+        revised = f"<h1>{heading}</h1>{long}"
+        call(context, secret, "artifact_publish", artifact_id=artifact["artifact_id"], content=revised, **made)
+    page = context.new_page()
+    page.goto(f"/a/{artifact['artifact_id']}")
+    # As tall as the page in it, thousands of pixels, which its bridge has said.
+    expect(page.locator("iframe.exhibit")).to_have_css("height", re.compile(r"^\d{4,}(\.\d+)?px$"))
+    lines = page.frame_locator("iframe.exhibit").locator("p")
+    top = "document.querySelector('iframe.exhibit').getBoundingClientRect().top"
+
+    # A comment on words far down the page is written beside them.
+    lines.nth(90).scroll_into_view_if_needed()
+    was = page.evaluate(top)
+    select(page, "Line 90", "90")
+    page.click("button.add")
+    field = page.locator(".thread[data-id=draft] textarea")
+    expect(field).to_be_focused()
+    expect(field).to_be_in_viewport(ratio=1)
+    assert abs(page.evaluate(top) - was) <= 1
+    field.press("Escape")
+
+    # What changed, since either version, and back.
+    page.evaluate("scrollTo(0, 1500)")
+    was = page.evaluate(top)
+    changes = page.get_by_role("button", name="Changes", exact=True)
+    since = page.locator(".compare-bar a.pill")
+    for press, compared in ((changes, "II"), (since.first, "I"), (changes, None)):
+        # Not a click of the mouse, for which the test's browser would scroll to what is off the screen.
+        press.evaluate("(control) => control.click()")
+        if compared:
+            expect(page.locator(".compare-bar a.pill[data-current]")).to_have_text(compared)
+            expect(page.locator(".changes-summary")).to_be_attached()
+        else:
+            expect(since).to_have_count(0)
+        assert abs(page.evaluate(top) - was) <= 1
+
+    # A comment on the whole page is written at its top, which comes to the reader.
+    page.get_by_role("button", name="Comment on the page").evaluate("(control) => control.click()")
+    expect(field).to_be_in_viewport(ratio=1)
+
+
+def test_an_answer_that_replaces_another_is_beside_its_own_question(context: BrowserContext) -> None:
+    secret = mint(context)
+    ask = """<p>{0}</p><button onclick="this.textContent = 'Chosen'; louvre.answer('{0}', 'Yes')">Yes to {0}</button>"""
+    long = "".join(f"<p>Line {n} of the report.</p>" for n in range(100))
+    content = ask.format("Ship it?") + long + ask.format("Tell the team?")
+    made = {"title": "Two questions", "content_type": "text/html"}
+    artifact = json.loads(call(context, secret, "artifact_publish", content=content, **made))["artifact_id"]
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    frame = page.frame_locator("iframe.exhibit")
+    field = page.locator(".thread[data-id=draft] textarea")
+
+    for question in ("Ship it?", "Tell the team?"):
+        frame.get_by_role("button", name=f"Yes to {question}").click()
+        expect(field).to_have_value(re.compile(re.escape(question)))
+        expect(field).to_be_focused()
+        scrolled(page)
+        expect(field).to_be_in_viewport(ratio=1)
+        expect(frame.locator("p", has_text=question)).to_be_in_viewport()
+
+
 def test_a_reader_with_seven_pages_shown_still_comments_at_once(context: BrowserContext) -> None:
     # Seven artifacts, as Chromium asks once for two pages that ask the same.
     artifacts = [publish(context) for _ in range(7)]
