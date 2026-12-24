@@ -1812,6 +1812,48 @@ def test_a_new_version_and_a_comment_come_at_once_to_a_reader_who_keeps_their_pl
     assert abs(page.evaluate(top) - was) <= 1
 
 
+def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(context: BrowserContext) -> None:
+    secret = mint(context)
+    long = "".join(f"<p>Line {n} of the report.</p>" for n in range(200))
+    made = {"title": "Cache report", "content_type": "text/html"}
+    artifact = json.loads(call(context, secret, "artifact_publish", content=f"<h1>One</h1>{long}", **made))
+    for heading in ("Two", "Three"):
+        revised = f"<h1>{heading}</h1>{long}"
+        call(context, secret, "artifact_publish", artifact_id=artifact["artifact_id"], content=revised, **made)
+    page = context.new_page()
+    page.goto(f"/a/{artifact['artifact_id']}")
+    frame = page.frame_locator("iframe.exhibit")
+    words = frame.locator("p", has_text="Line 90 of the report.")
+    top = "document.querySelector('iframe.exhibit').getBoundingClientRect().top"
+
+    # A comment on words far down the page is written beside them.
+    words.scroll_into_view_if_needed()
+    was = page.evaluate(top)
+    select(page, "Line 90", "90")
+    page.click("button.add")
+    field = page.locator(".thread[data-id=draft] textarea")
+    expect(field).to_be_focused()
+    expect(field).to_be_in_viewport(ratio=1)
+    assert abs(page.evaluate(top) - was) <= 1
+    page.keyboard.press("Escape")
+
+    # What changed, since either version, and back.
+    page.evaluate("scrollTo(0, 1500)")
+    was = page.evaluate(top)
+    changes = page.get_by_role("button", name="Changes", exact=True)
+    bar = page.locator(".compare-bar")
+    for press in (changes, bar.locator("a.pill").first, changes):
+        # Not a click of the mouse, for which the test's browser would scroll to what is off the screen.
+        press.evaluate("(control) => control.click()")
+        expect(bar).to_have_count(0 if press is changes and "changes=" not in page.url else 1)
+        expect(words).to_be_attached()
+        assert abs(page.evaluate(top) - was) <= 1
+
+    # A comment on the whole page is written at its top, which comes to the reader.
+    page.get_by_role("button", name="Comment on the page").evaluate("(control) => control.click()")
+    expect(field).to_be_in_viewport(ratio=1)
+
+
 def test_a_reader_with_seven_pages_shown_still_comments_at_once(context: BrowserContext) -> None:
     # Seven artifacts, as Chromium asks once for two pages that ask the same.
     artifacts = [publish(context) for _ in range(7)]

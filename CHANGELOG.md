@@ -17,6 +17,9 @@ an entry and how to write one.
   lines you were reading still in place. On Vercel the page still looks on a clock, as before.
   ([#133](https://github.com/eddieland/louvre/pull/133), [#136](https://github.com/eddieland/louvre/pull/136))
 
+- **The page stays where you are.** Commenting on words further down a page on a computer, or turning Changes on or off
+  anywhere, used to take you back to its top. ([#140](https://github.com/eddieland/louvre/pull/140))
+
 - **A comment you leave as an agent goes away is no longer lost to it.** It used to read Seen though nobody was there,
   and the next session was never told of it. ([#133](https://github.com/eddieland/louvre/pull/133))
 

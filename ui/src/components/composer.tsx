@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
 /** What a composer does, and says. */
@@ -32,6 +32,15 @@ export function Composer({
     const [body, setBody] = useState(initial)
     const [error, setError] = useState<string | null>(null)
     const [pending, setPending] = useState(false)
+    const fieldRef = useRef<HTMLTextAreaElement>(null)
+
+    // Not `autoFocus`, which scrolls the page to the field: a new note's is not level with its passage until the
+    // margin has placed it, so the page would go to its top, and the reader lose the words they comment on.
+    useEffect(() => {
+        if (focused) {
+            fieldRef.current?.focus({ preventScroll: true })
+        }
+    }, [focused])
 
     const send = async () => {
         const text = body.trim()
@@ -70,13 +79,12 @@ export function Composer({
             }}
         >
             <textarea
+                ref={fieldRef}
                 rows={1}
                 value={body}
                 placeholder={placeholder}
                 aria-label={placeholder}
                 maxLength={4000}
-                // oxlint-disable-next-line jsx-a11y/no-autofocus -- the reader asked for this field by opening it
-                autoFocus={focused}
                 onChange={(event) => {
                     setBody(event.target.value)
                     const field = event.target
