@@ -2,9 +2,12 @@ import hashlib
 import io
 import os
 import tarfile
+import urllib.request
 import zipfile
+from email.message import Message
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError
 
 import pytest
 
@@ -66,10 +69,53 @@ def test_a_download_that_is_not_the_pinned_build_installs_nothing(personal_home:
     assert list(personal_home.postgres.iterdir()) == []
 
 
-def test_a_download_that_fails_says_what_to_do_instead(personal_home: Home, tmp_path: Path) -> None:
+def test_a_download_that_fails_once_is_tried_again(personal_home: Home, tmp_path: Path) -> None:
+    build = _published(tmp_path)
+    opened = urllib.request.urlopen  # noqa: S310  (a file of this test)
+    tries: list[str] = []
+
+    def flaky(url: str, timeout: float) -> object:
+        tries.append(url)
+        if len(tries) == 1:
+            raise HTTPError(url, 404, "Not Found", Message(), None)
+        return opened(url, timeout=timeout)
+
+    with (
+        mock.patch.object(postgres, "REPOSITORY", (tmp_path / "repository").as_uri()),
+        mock.patch.object(postgres, "RETRY_AFTER", 0),
+        mock.patch.object(urllib.request, "urlopen", autospec=True, side_effect=flaky),
+    ):
+        assert postgres.ensure(personal_home, build)
+
+    assert len(tries) == 2
+
+
+def test_a_download_cut_short_is_not_taken_for_another_build(personal_home: Home, tmp_path: Path) -> None:
+    build = _published(tmp_path)
+    opened = urllib.request.urlopen  # noqa: S310  (a file of this test)
+
+    def cut(url: str, timeout: float) -> object:
+        response = opened(url, timeout=timeout)
+        response.headers.replace_header("Content-Length", "1000000")
+        return response
+
+    with (
+        mock.patch.object(postgres, "REPOSITORY", (tmp_path / "repository").as_uri()),
+        mock.patch.object(postgres, "RETRY_AFTER", 0),
+        mock.patch.object(urllib.request, "urlopen", autospec=True, side_effect=cut),
+        pytest.raises(PersonalError, match=r"of 1000000 bytes\. Run this again"),
+    ):
+        postgres.ensure(personal_home, build)
+
+
+def test_a_download_that_fails_twice_says_to_run_it_again_then_what_to_do_instead(
+    personal_home: Home,
+    tmp_path: Path,
+) -> None:
     with (
         mock.patch.object(postgres, "REPOSITORY", (tmp_path / "nowhere").as_uri()),
-        pytest.raises(PersonalError, match="--database-url"),
+        mock.patch.object(postgres, "RETRY_AFTER", 0),
+        pytest.raises(PersonalError, match=r"Run this again.*--database-url"),
     ):
         postgres.ensure(personal_home, Build("linux-amd64", ""))
 
