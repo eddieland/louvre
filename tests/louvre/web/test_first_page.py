@@ -47,5 +47,5 @@ def test_the_empty_catalogue_says_what_to_do_and_shows_the_first_page_by_itself(
 
     expect(page.get_by_role("link", name="Findings")).to_be_visible()
     # With the filter by its origin, which there was none of before.
-    expect(page.get_by_role("link", name="acme/shop")).to_be_visible()
+    expect(page.locator(".origin-filter")).to_contain_text("acme/shop")
     page.close()
