@@ -2,6 +2,7 @@
 // from the receipt of the thread that carries them, and from who is at work on the artifact now.
 
 import type { Present, Receipt, Thread } from '@/lib/api'
+import { replyingIn } from '@/lib/presence'
 import { leftSaid, steps } from '@/lib/receipts'
 import type { Step } from '@/lib/receipts'
 
@@ -22,7 +23,8 @@ export function heldBy(thread: Thread | undefined, present: readonly Present[], 
     const waiting = present.filter((p) => p.activity === 'waiting').map((p) => p.author.display_name)
     const answered = answering(thread)?.author.display_name
     const has = answered ?? atWork(present) ?? 'An agent'
-    const left = done || answered !== undefined ? null : receipt.left
+    const replying = thread !== undefined && replyingIn(present, thread.id).length > 0
+    const left = done || replying || answered !== undefined ? null : receipt.left
     const said = answered !== undefined && !done ? `${answered} answered.` : sentence(receipt, has, waiting)
     if (left) {
         return { steps: [], said: leftSaid(left, 'them', now), done }

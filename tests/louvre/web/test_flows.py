@@ -1390,21 +1390,25 @@ def test_a_comment_an_agent_read_and_left_says_so_until_the_next_agent_has_it(
         headers=WRITES,
     ).json()["thread_id"]
     call(context, secret, "thread_list", artifact_id=artifact)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}?t={thread}")
+    note = page.locator(f'.thread[data-id="{thread}"]')
+    expect(note.locator(".receipt [data-reached]")).to_have_text(["Seen"])
+
     with db.connect(database_url) as conn:
         # As if it had been given longer ago than an agent has.
         conn.execute("UPDATE holds SET given_at = given_at - %(by)s, until = until - %(by)s", {"by": HELD_FOR})
 
-    page = context.new_page()
-    page.goto(f"/a/{artifact}?t={thread}")
-    note = page.locator(f'.thread[data-id="{thread}"]')
+    # A hold ends without a write, so nothing wakes the page: it hears of it when it next looks.
     expect(note.locator(".left-note")).to_have_text(
         re.compile(r"read this .*at \d\d:\d\d and has not answered\. The next agent to ask what waits is given it\.$"),
+        timeout=30_000,
     )
     expect(note.locator(".receipt")).to_have_count(0)
 
     # The next asks, and the page open on it hears that it has the comment.
     assert json.loads(call(context, secret, "feedback_pending"))["threads"][0]["thread_id"] == thread
-    expect(note.locator(".receipt [data-reached]")).to_have_text(["Seen"], timeout=20_000)
+    expect(note.locator(".receipt [data-reached]")).to_have_text(["Seen"], timeout=10_000)
     expect(note.locator(".left-note")).to_have_count(0)
 
 

@@ -129,7 +129,11 @@ def of(store: Store, artifact_id: str) -> dict[str, dict[str, object]]:
         conn = store.connection
         threads = conn.execute(
             "SELECT t.id, t.state, t.seen_at, max(c.created_at) FILTER (WHERE w.kind = 'person') AS person_at,"
-            " max(c.created_at) AS newest_at FROM threads t JOIN comments c ON c.thread_id = t.id"
+            " max(c.created_at) AS newest_at,"
+            # What waits is told by the words still there, as `pending` tells it.
+            " max(c.created_at) FILTER (WHERE w.kind = 'person' AND c.deleted_at IS NULL) AS asked_at,"
+            " max(c.created_at) FILTER (WHERE c.deleted_at IS NULL) AS said_at"
+            " FROM threads t JOIN comments c ON c.thread_id = t.id"
             " JOIN authors w ON w.id = c.author_id WHERE t.artifact_id = %s GROUP BY t.id",
             (artifact_id,),
         ).fetchall()
@@ -184,10 +188,12 @@ def _left(thread: Row, versions: Iterable[Row], given: Iterable[Row]) -> dict[st
     """Say who read a thread last, once each agent given it has had its time.
 
     Returns:
-        Its name, when it read it, and the newest version since the comment; None while an agent has it still, or once
-        a person has said more, which none has read.
+        Its name, when it read it, and the newest version since the comment; None while an agent has it still, once
+        a person has said more, which none has read, or where what was asked has been deleted.
     """
-    after, seen_at = _time(thread["person_at"]), thread["seen_at"]
+    if thread["asked_at"] is None or thread["asked_at"] != thread["said_at"]:
+        return None
+    after, seen_at = _time(thread["asked_at"]), thread["seen_at"]
     readers = [g for g in given if g["thread_id"] == thread["id"]]
     if not readers or seen_at is None or _time(seen_at) < after or any(int(str(g["seconds"])) > 0 for g in readers):
         return None

@@ -19,10 +19,11 @@ describe('receipts', () => {
         const left = { name: 'worker', read_at: '2026-12-18T12:03:00Z', version: null }
 
         expect(leftSaid(left, 'this', NOW)).toMatch(
-            /^worker read this at \d\d:03 and has not answered\. The next agent to ask what waits is given it\.$/u,
+            /^worker read this at \d\d:\d\d and has not answered\. The next agent to ask what waits is given it\.$/u,
         )
         const later = leftSaid({ ...left, version: 3 }, 'them', NOW + 48 * 3600 * 1000)
-        expect(later).toMatch(/^worker read them on December 1\d at \d\d:03\. Version III came since/u)
+        expect(later).toMatch(/^worker read them on December 1\d at \d\d:\d\d\. Version III is newer, and/u)
+        expect(leftSaid(left, 'this', NOW + 400 * 24 * 3600 * 1000)).toMatch(/ on December 1\d, 2026 at \d\d:\d\d /u)
         expect(later).toContain('may answer them. While this is open, the next agent to ask what waits is given them.')
     })
 })

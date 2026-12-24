@@ -38,6 +38,6 @@ export function leftSaid(left: Left, it: 'this' | 'them' = 'this', now: number =
     if (left.version === null) {
         return `${read} and has not answered. The ${given}`
     }
-    const may = `Version ${roman(left.version)} came since and may answer ${it === 'this' ? 'it' : 'them'}.`
+    const may = `Version ${roman(left.version)} is newer, and may answer ${it === 'this' ? 'it' : 'them'}.`
     return `${read}. ${may} While this is open, the ${given}`
 }

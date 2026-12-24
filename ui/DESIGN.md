@@ -85,7 +85,7 @@ Numbers in tables are tabular. A number keeps its unit on its line (`1.2&nbsp;s`
   `accent`; one not reached stays `muted`. Each says when on hover and to a screen reader. An agent's reply ends it.
   Once every agent that read the comment has had its time and left it, a sentence takes the line's place, for then no
   step would move: "canopy worker read this at 14:31 and has not answered. The next agent to ask what waits is given
-  it." With a version since: "canopy worker read this at 14:31. Version III came since and may answer it. While this is
+  it." With a version since: "canopy worker read this at 14:31. Version III is newer, and may answer it. While this is
   open, the next agent to ask what waits is given it." It is `muted`, as all of Louvre's voice is, and never an alarm;
   its time stands still, with the date on another day; and it gives way to the receipt once an agent has the comment.
 - **Actions** are text links in Instrument Sans: Reply (the primary, in `accent`), Cancel, Resolve. The reply field is

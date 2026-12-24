@@ -29,11 +29,19 @@ export function clock(iso: string): string {
 }
 
 const DAY = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long' })
+const DATE = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', year: 'numeric' })
 
-/** Say when an ISO 8601 time was, to be read later too: "at 14:32", or "on December 23 at 14:32" on another day. */
+/**
+ * Say when an ISO 8601 time was, to be read later too: "at 14:32", or "on December 23 at 14:32" on another day, with
+ * its year if another.
+ */
 export function moment(iso: string, now: number = Date.now()): string {
     const [then, today] = [new Date(iso), new Date(now)]
-    return then.toDateString() === today.toDateString() ? `at ${clock(iso)}` : `on ${DAY.format(then)} at ${clock(iso)}`
+    if (then.toDateString() === today.toDateString()) {
+        return `at ${clock(iso)}`
+    }
+    const day = then.getFullYear() === today.getFullYear() ? DAY : DATE
+    return `on ${day.format(then)} at ${clock(iso)}`
 }
 
 const NUMERALS: [number, string][] = [

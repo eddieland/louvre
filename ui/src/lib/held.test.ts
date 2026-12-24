@@ -82,5 +82,11 @@ describe('heldBy', () => {
 
         expect(held.steps).toEqual([])
         expect(held.said).toMatch(/^worker read them at .* and has not answered\./u)
+
+        // One that is replying now has them after all.
+        const replying = { ...here('reviewer', 'replying'), thread_id: 't' }
+        expect(heldBy(thread({ seen_at: AT, working_at: AT, left }), [replying], NOW).said).toBe(
+            'reviewer is working on them.',
+        )
     })
 })
