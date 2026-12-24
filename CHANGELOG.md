@@ -33,7 +33,7 @@ an entry and how to write one.
   fail. ([#133](https://github.com/eddieland/louvre/pull/133))
 
 - **A question stays on the page while its changes are shown.** One that came with a new version was hidden until you
-  left the changes, and nothing said so. ([#146](https://github.com/eddieland/louvre/pull/146))
+  left the changes, and nothing said so. ([#147](https://github.com/eddieland/louvre/pull/147))
 
 - **Installing gets past a download that fails once.** `louvre up` tries Postgres's download again before it gives up,
   and then says to run it again before anything else.
