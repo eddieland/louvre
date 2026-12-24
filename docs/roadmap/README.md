@@ -128,9 +128,8 @@ what to do), and typing and the agent's own work are left out. So the seconds co
 not how long a person takes; a second run of each came within a second a round.
 
 `make rounds` plays them again. Every number here is by that script. A checkout from before the script takes a copy of
-`scripts/rounds/`. "At first" is before #139, "then" is after #144, and "now" is with
-
-## 147, #148, and #150 to #152
+`scripts/rounds/`. "At first" is before #139, and "then" is after #144. "Now" is with the board that follows its pages
+(#148), and with #147, #150, #151, and #152.
 
 | Over 15 rounds | Laptop, at first | then | now | Phone, at first | then | now |
 |---|---|---|---|---|---|---|
@@ -164,7 +163,7 @@ What still hurts, the worst first:
 - **An agent waiting on a whole origin** (`feedback_wait` by `origin`) shows as waiting on none of its pages. Proposal:
   show it on every page of that origin.
 
-### Later
+## Later
 
 Themes with a reason to build, not yet milestones; each becomes one when it is next, at the operator's word.
 
