@@ -1,15 +1,16 @@
 """Presence: an agent's calls keep it present on the artifacts they name, and what it says it is doing lasts a while."""
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final
 
 import pytest
 from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor
 
-from louvre.core import accounts
+from louvre.core import accounts, receipts
 from louvre.core.db import Connection
+from louvre.core.holds import MOST_HELD
 from louvre.core.presence import (
     MAX_NOTE,
     MOST_FOR,
@@ -54,7 +55,8 @@ def call(store: Store, do: Callable[[Store], object], completes: Activity | None
 def aged(conn: Connection, by: timedelta) -> None:
     """Move every presence back in time by `by`, as if its calls had come that much earlier."""
     conn.execute(
-        "UPDATE presence SET since = since - %(by)s, seen_at = seen_at - %(by)s, expires_at = expires_at - %(by)s",
+        "UPDATE presence SET since = since - %(by)s, said_at = said_at - %(by)s, seen_at = seen_at - %(by)s,"
+        " expires_at = expires_at - %(by)s",
         {"by": by},
     )
 
@@ -159,7 +161,7 @@ def test_replying_names_its_thread_and_a_comment_ends_it(conn: Connection, agent
     assert [(p["activity"], p["thread_id"]) for p in reader(conn).present(artifact)] == [("here", None)]
 
 
-def test_replying_needs_a_thread_on_the_artifact_and_only_replying_names_one(agent: MakeAgent, artifact: str) -> None:
+def test_replying_needs_a_thread_on_the_artifact_and_reading_names_none(agent: MakeAgent, artifact: str) -> None:
     store = agent()
     other = str(store.publish(title="Other", content_type="text/html", content=PAGE)["artifact_id"])
     thread = str(store.comment(other, None, "On the other page.")["thread_id"])
@@ -393,3 +395,218 @@ def test_a_wait_that_is_over_ends_its_own_waiting_and_no_other(
 
     Presence(agent()).waited(artifact, new)
     assert reader(conn).present(artifact) == []
+
+
+def asked(conn: Connection, artifact: str, body: str = "Measured?") -> str:
+    """Comment as Ana on the page's passage.
+
+    Returns:
+        The thread's id.
+    """
+    return str(reader_store(conn).comment(artifact, Anchor.of("Batch the tax quote."), body)["thread_id"])
+
+
+def at_work(conn: Connection, artifact: str) -> dict[str, object]:
+    """What each agent present is at work on, as Ana's page is told.
+
+    Returns:
+        By its name, the threads.
+    """
+    return {
+        str(p["author"]["display_name"]): p["threads"]
+        for p in reader(conn).present(artifact)
+        if isinstance(p["author"], dict)
+    }
+
+
+def test_an_agent_revising_is_at_work_on_the_comments_it_was_given_before_it_said_so(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    given = asked(conn, artifact)
+    receipts.saw(agent(), [given])
+    unread = asked(conn, artifact, "And this?")
+
+    Presence(agent()).say(artifact, Activity.REVISING, note="Adding the measurement")
+    assert at_work(conn, artifact) == {"canopy worker": [given]}
+
+    # Read since, it is not what the agent set out to do, until it says so again, though it has been at it all along.
+    receipts.saw(agent(), [unread])
+    assert at_work(conn, artifact) == {"canopy worker": [given]}
+    Presence(agent()).say(artifact, Activity.REVISING, note="And the second")
+    assert at_work(conn, artifact) == {"canopy worker": [given, unread]}
+
+    call(agent(), lambda s: s.read(artifact), completes=Activity.REVISING)
+    assert at_work(conn, artifact) == {"canopy worker": []}
+
+
+def test_a_thread_written_in_last_is_the_last_an_agent_is_at_work_on(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    first, second = asked(conn, artifact), asked(conn, artifact, "And this?")
+    reader_store(conn).reply(first, "Against what?")
+    receipts.saw(agent(), [first, second])
+
+    Presence(agent()).say(artifact, Activity.REVISING)
+
+    assert at_work(conn, artifact) == {"canopy worker": [second, first]}
+
+
+def test_more_said_as_an_agent_works_leaves_it_at_work_on_the_thread(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = asked(conn, artifact)
+    receipts.saw(agent(), [thread])
+    Presence(agent()).say(artifact, Activity.REVISING)
+
+    reader_store(conn).reply(thread, "And bolder.")
+    assert at_work(conn, artifact) == {"canopy worker": [thread]}
+    receipts.saw(agent(), [thread])
+    assert at_work(conn, artifact) == {"canopy worker": [thread]}
+
+
+def test_an_agent_is_not_at_work_on_what_another_read_or_what_is_answered_or_over(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    others, answered, resolved = (asked(conn, artifact, body) for body in ("Measured?", "And this?", "Or this?"))
+    checker = agent(name="checker")
+    receipts.saw(checker, [others])
+    receipts.saw(agent(), [answered, resolved])
+
+    Presence(agent()).say(artifact, Activity.REVISING)
+    assert at_work(conn, artifact) == {"canopy worker": [answered, resolved]}
+
+    checker.reply(answered, "Yes.")
+    reader_store(conn).resolve(resolved, resolved=True)
+    assert at_work(conn, artifact) == {"canopy worker": []}
+    # What is said once it was answered is new: nobody is at work on that.
+    reader_store(conn).reply(answered, "By how much?")
+    assert at_work(conn, artifact) == {"canopy worker": []}
+    Presence(agent()).say(artifact, Activity.REVISING, note="Something else")
+    assert at_work(conn, artifact) == {"canopy worker": []}
+
+
+def test_what_an_agent_left_long_ago_is_not_what_it_revises_now(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = asked(conn, artifact)
+    receipts.saw(agent(), [thread])
+    conn.execute("UPDATE holds SET given_at = given_at - %(by)s, until = until - %(by)s", {"by": MOST_HELD})
+
+    # The next session of the same agent, at something else.
+    Presence(agent()).say(artifact, Activity.REVISING)
+
+    assert at_work(conn, artifact) == {"canopy worker": []}
+
+
+def test_a_comment_whose_time_is_ahead_of_the_databases_clock_is_worked_on_all_the_same(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = asked(conn, artifact)
+    [row] = conn.execute(
+        "UPDATE comments SET created_at = now() + interval '100 milliseconds' RETURNING created_at",
+    ).fetchall()
+    ahead = row["created_at"]
+    assert isinstance(ahead, datetime)
+    receipts.saw(agent(), [thread], {thread: ahead})
+    conn.execute("UPDATE comments SET created_at = created_at - interval '1 second'")
+    conn.execute("UPDATE threads SET seen_at = seen_at - interval '1 second'")
+    conn.execute("UPDATE holds SET given_at = given_at - interval '1 second'")
+
+    Presence(agent()).say(artifact, Activity.REVISING)
+
+    assert at_work(conn, artifact) == {"canopy worker": [thread]}
+
+
+def test_what_an_agent_let_go_of_it_is_not_at_work_on_until_it_reads_it_again(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = asked(conn, artifact)
+    receipts.saw(agent(), [thread])
+    Presence(agent()).say(artifact, None)
+
+    Presence(agent()).say(artifact, Activity.REVISING, note="Something else")
+    assert at_work(conn, artifact) == {"canopy worker": []}
+
+    receipts.saw(agent(), [thread])
+    Presence(agent()).say(artifact, Activity.REVISING)
+    assert at_work(conn, artifact) == {"canopy worker": [thread]}
+
+
+def test_the_thread_a_presence_names_is_the_one_whoever_wrote_it(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    first, second = asked(conn, artifact), asked(conn, artifact, "And this?")
+    Presence(agent()).say(artifact, Activity.REVISING, thread_id=first)
+
+    # As a process from before `threads` was kept writes over it.
+    conn.execute("UPDATE presence SET activity = 'replying', thread_id = %s", (second,))
+
+    assert at_work(conn, artifact) == {"canopy worker": [second]}
+
+
+def test_an_agent_at_it_past_its_hold_is_at_work_on_it_still(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = asked(conn, artifact)
+    receipts.saw(agent(), [thread])
+    Presence(agent()).say(artifact, Activity.REVISING, lasting=MOST_FOR)
+    conn.execute("UPDATE holds SET given_at = given_at - %(by)s, until = until - %(by)s", {"by": MOST_HELD})
+    conn.execute("UPDATE comments SET created_at = created_at - %s", (MOST_HELD,))
+
+    Presence(agent()).say(artifact, Activity.REVISING, note="Nearly there")
+
+    assert at_work(conn, artifact) == {"canopy worker": [thread]}
+
+
+def test_an_agent_that_names_a_thread_as_it_revises_is_at_work_on_that_one(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    first, second = asked(conn, artifact), asked(conn, artifact, "And this?")
+    receipts.saw(agent(), [first, second])
+
+    Presence(agent()).say(artifact, Activity.REVISING, thread_id=first)
+    assert at_work(conn, artifact) == {"canopy worker": [first]}
+
+    Presence(agent()).say(artifact, Activity.REPLYING, thread_id=second)
+    assert at_work(conn, artifact) == {"canopy worker": [second]}
+    Presence(agent()).say(artifact, Activity.READING)
+    assert at_work(conn, artifact) == {"canopy worker": []}
+
+
+def test_two_sessions_of_one_agent_are_one_and_show_what_either_said_last(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = asked(conn, artifact)
+    one, other = agent(), agent()
+    receipts.saw(one, [thread])
+
+    # They share a token: what one was given, the other is shown at work on.
+    Presence(other).say(artifact, Activity.REVISING, note="Something else")
+    assert at_work(conn, artifact) == {"canopy worker": [thread]}
+
+    Presence(one).say(artifact, Activity.REVISING, note="Measuring it")
+    Presence(other).say(artifact, Activity.WAITING)
+    [present] = reader(conn).present(artifact)
+    assert (present["activity"], present["threads"]) == ("waiting", [])

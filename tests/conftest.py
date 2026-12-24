@@ -147,11 +147,15 @@ type MakeAgent = Callable[..., Store]
 
 @pytest.fixture
 def agent(conn: db.Connection) -> MakeAgent:
-    """Make a store as an agent of Sam's, with a token of `scopes` in `namespace`."""
+    """Make a store as an agent of Sam's, called `name`, with a token of `scopes` in `namespace`."""
 
-    def make(namespace: str = "canopy/sam", scopes: tuple[str, ...] = ("read", "publish", "comment")) -> Store:
+    def make(
+        namespace: str = "canopy/sam",
+        scopes: tuple[str, ...] = ("read", "publish", "comment"),
+        name: str = "canopy worker",
+    ) -> Store:
         sam = person(conn, "sam", "Sam Okafor")
-        _, secret = accounts.mint(conn, sam, "canopy worker", namespace, set(scopes))
+        _, secret = accounts.mint(conn, sam, name, namespace, set(scopes))
         scope = accounts.token_scope(conn, secret)
         assert scope is not None
         return Store(conn, scope, base_url=BASE_URL)

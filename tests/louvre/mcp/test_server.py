@@ -424,6 +424,8 @@ def test_presence_set_refuses_what_it_cannot_show(client: Client) -> None:
 
     assert client.refused("presence_set", artifact_id=artifact, activity="napping") == "invalid"
     assert client.refused("presence_set", artifact_id=artifact, activity="replying") == "invalid"
+    thread = client.call("comment_create", artifact_id=artifact, body="Measured?")["thread_id"]
+    assert client.refused("presence_set", artifact_id=artifact, activity="reading", thread_id=thread) == "invalid"
     assert client.refused("presence_set", artifact_id=artifact, activity="reading", seconds=3600) == "invalid"
     assert client.refused("presence_set", artifact_id="a_missing", activity="reading") == "not_found"
 

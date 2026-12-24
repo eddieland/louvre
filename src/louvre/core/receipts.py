@@ -5,12 +5,13 @@ has a receipt of three steps, each the time it happened or None, every one obser
 
 - **seen**: an agent's call read the thread since that comment, through `thread_list`, `comment_feed`,
   `feedback_wait`, or `edits_read` (`saw`);
-- **working**: a version was published since it, or an agent is replying in the thread now, and has not gone quiet
-  (louvre.core.presence);
+- **working**: a version was published since it, or an agent is at work on it now (louvre.core.presence.at_work): it
+  read it, or knew of it, before it said it is replying in the thread or revising the page, and has not gone quiet;
 - **done**: an agent wrote in the thread since it, or resolved it.
 
-Where every agent that was given the thread has had its time and left it unanswered, the receipt says so too, `left`:
-who read it last, and when, for the next agent that asks what waits is given it (louvre.core.pending).
+Where every agent that was given the thread has had its time and left it unanswered, and none is at work on it, the
+receipt says so too, `left`: who read it last, and when, for the next agent that asks what waits is given it
+(louvre.core.pending).
 
 A later step implies the earlier, so a step reached is never shown unreached before it. A receipt is the moment's view,
 derived on reading; it is in no feed (D011), and only when a thread was last seen is kept, on the thread, and which
@@ -23,7 +24,7 @@ from datetime import datetime
 from typing import LiteralString
 
 from louvre.core import holds
-from louvre.core.presence import IS_QUIET, QUIET_AFTER
+from louvre.core.presence import at_work
 from louvre.core.store import Row, Store, Via, iso
 
 
@@ -149,14 +150,11 @@ def of(store: Store, artifact_id: str) -> dict[str, dict[str, object]]:
             " WHERE t.artifact_id = %(a)s AND w.kind = 'agent' AND ch.kind = 'thread_resolved'",
             {"a": artifact_id},
         ).fetchall()
-        replying = conn.execute(
-            "SELECT p.thread_id, p.since FROM presence p WHERE p.artifact_id = %(a)s AND p.activity = 'replying'"  # noqa: S608  (constant SQL; values are bound)
-            f" AND p.expires_at > now() AND NOT {IS_QUIET}",
-            {"a": artifact_id, "quiet": QUIET_AFTER},
-        ).fetchall()
+        working = [w for w in at_work(store, artifact_id) if not w["quiet"]]
         given = holds.of(store, [str(t["id"]) for t in threads if t["state"] == "open"])
     return {
-        str(t["id"]): _receipt(t, versions, agents, replying) | {"left": _left(t, versions, given)}
+        str(t["id"]): _receipt(t, versions, agents, working)
+        | {"left": None if any(w["thread_id"] == t["id"] for w in working) else _left(t, versions, given)}
         for t in threads
         if t["person_at"] is not None and t["person_at"] == t["newest_at"]
     }
@@ -166,18 +164,19 @@ def _receipt(
     thread: Row,
     versions: Iterable[Row],
     agents: Iterable[Row],
-    replying: Iterable[Row],
+    at_it: Iterable[Row],
 ) -> dict[str, object]:
     after = _time(thread["person_at"])
+    seen_at = thread["seen_at"]
+    seen = _time(seen_at) if seen_at is not None and _time(seen_at) >= after else None
     done = _first(at for r in agents if r["thread_id"] == thread["id"] and (at := _time(r["at"])) > after)
     working = _first(
         [
             *(at for v in versions if (at := _time(v["created_at"])) > after),
-            *(_time(r["since"]) for r in replying if r["thread_id"] == thread["id"]),
+            # It may have been at it for an earlier comment, and then have said so again once it had read this one.
+            *(max(_time(w["since"]), seen or after) for w in at_it if w["thread_id"] == thread["id"] and w["read"]),
         ],
     )
-    seen_at = thread["seen_at"]
-    seen = _time(seen_at) if seen_at is not None and _time(seen_at) >= after else None
     # A later step implies the earlier: what was done was worked on, and what was worked on was seen.
     working = _first(at for at in (working, done) if at is not None)
     seen = _first(at for at in (seen, working) if at is not None)
