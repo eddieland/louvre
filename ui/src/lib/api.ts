@@ -359,6 +359,8 @@ export interface Board {
     board: { id: string; title: string; namespace: string }
     /** Its frames, in the order it lists them. */
     frames: BoardFrame[]
+    /** What to watch it from for a change (lib/watch), or null where the server lets no page wait. */
+    watch: string | null
 }
 
 /** One page of the design study on its board, from the repository's pages: no artifact, nothing stored. */

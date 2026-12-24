@@ -32,6 +32,9 @@ an entry and how to write one.
 - **Louvre stops at once, even while an agent waits.** Stopping or upgrading it then could take most of a minute, or
   fail. ([#133](https://github.com/eddieland/louvre/pull/133))
 
+- **A board follows its pages while you have it open.** A frame moves to its new version as your agent publishes it, says
+  "New" until you open it, and opens with what changed marked. ([#148](https://github.com/eddieland/louvre/pull/148))
+
 - **A question stays on the page while its changes are shown.** One that came with a new version was hidden until you
   left the changes, and nothing said so. ([#147](https://github.com/eddieland/louvre/pull/147))
 

@@ -1725,6 +1725,56 @@ def test_an_agent_puts_its_pages_on_a_board_and_a_reader_opens_a_frame_from_the_
     page.wait_for_url(re.compile(rf"/b/{board_id}$"))
 
 
+def test_an_open_board_moves_a_frame_to_its_new_version_and_opens_it_with_what_changed(context: BrowserContext) -> None:
+    secret = mint(context)
+
+    def publish(words: str, **which: str) -> str:
+        html = f"<h1>Direction</h1><p>{words}</p>"
+        said = call(
+            context,
+            secret,
+            "artifact_publish",
+            title="Checkout",
+            content_type="text/html",
+            content=html,
+            **which,
+        )
+        return str(json.loads(said)["artifact_id"])
+
+    def hang(*artifacts: str, **which: str) -> str:
+        rows = [[{"artifact_id": a, "label": "Phone, 390", "width": 390, "height": 844} for a in artifacts]]
+        return str(json.loads(call(context, secret, "board_publish", title="Ways", rows=rows, **which))["board_id"])
+
+    a, b = publish("Arrives today."), publish("Arrives at six.")
+    board = hang(a, b)
+    page = context.new_page()
+    page.goto(f"/b/{board}")
+    frames = page.locator(".board-frame")
+    first = frames.first.locator("iframe").content_frame
+    expect(first.get_by_text("Arrives today.")).to_be_visible()
+    steps = page.evaluate("history.length")
+
+    publish("Arrives today, by six.", artifact_id=a)
+    expect(first.get_by_text("Arrives today, by six.")).to_be_visible()
+    expect(frames.first.locator(".board-label")).to_contain_text(re.compile(r"^New"))
+    expect(frames.nth(1).locator(".board-label")).not_to_contain_text(re.compile(r"^New"))
+    # It is no step on the way back.
+    assert page.evaluate("history.length") == steps
+
+    page.get_by_role("link", name="Open Checkout, Phone, 390, new version").click()
+    page.wait_for_url(re.compile(rf"/a/{a}\?board={board}&frame=f1&changes=1$"))
+    expect(page.locator(".rail > .change", has_text="by six")).to_be_visible()
+
+    page.get_by_role("link", name="Back to Ways").click()
+    expect(frames).to_have_count(2)
+    expect(frames.first.locator(".board-label")).not_to_contain_text(re.compile(r"^New"))
+
+    # Another frame comes, and the board, not moved by its reader, is fitted again.
+    hang(a, b, publish("Arrives when it does."), board_id=board)
+    expect(frames).to_have_count(3)
+    expect(frames.nth(2)).to_be_in_viewport(ratio=1)
+
+
 def draw_box(page: Page, frame: FrameLocator, west: tuple[float, float], east: tuple[float, float]) -> None:
     """Draw a box on a map with the mouse, from 30 pixels south-west of `west` to 30 pixels north-east of `east`."""
     on_page = frame.locator("#map").bounding_box()

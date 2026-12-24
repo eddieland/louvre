@@ -141,7 +141,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         #: Where Louvre's pages are, for the links it gives.
         self.base_url = base_url.rstrip("/")
         #: Each artifact the calls through this store found by its id, or by a thread's or a decision's on it: where
-        #: an agent's call keeps it present (louvre.core.presence).
+        #: an agent's call keeps it present (louvre.core.presence), and whom a write wakes (louvre.core.wake), a board
+        #: published again among them.
         self.named: set[str] = set()
 
     def publish(

@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from pydantic import TypeAdapter
 
 from louvre.core import accounts, edit_sources, page_errors, patches, receipts, wait
+from louvre.core.boards import Boards, Framed
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions, Option
 from louvre.core.edit_sources import Found
@@ -375,16 +376,21 @@ def signed_in(url: str) -> Iterator[httpx2.Client]:
 
 
 @contextmanager
-def watching(app: FastAPI, client: httpx2.Client, artifact: str) -> Iterator[Future[httpx2.Response]]:
-    """Have `client`'s page watch `artifact` from now, holding nothing, while the block runs.
+def watching(
+    app: FastAPI,
+    client: httpx2.Client,
+    watched: str,
+    what: str = "artifacts",
+) -> Iterator[Future[httpx2.Response]]:
+    """Have `client`'s page watch an artifact, or a board, from now, holding nothing, while the block runs.
 
     Yields:
         What the watch will answer.
     """
-    since = client.get(f"/api/artifacts/{artifact}").json()["watch"]
+    since = client.get(f"/api/{what}/{watched}").json()["watch"]
     before = listening(app)
     with ThreadPoolExecutor(1) as pool:
-        answer = pool.submit(client.get, f"/api/artifacts/{artifact}/watch", params={"since": since})
+        answer = pool.submit(client.get, f"/api/{what}/{watched}/watch", params={"since": since})
         until(lambda: listening(app) == before + 1, "nobody watches")
         yield answer
 
@@ -474,3 +480,53 @@ def test_a_server_that_lets_no_page_wait_gives_none_a_token(web: MakeWeb, artifa
     sign_in(ana, "ana")
 
     assert ana.get(f"/api/artifacts/{artifact}").json()["watch"] is None
+
+
+def test_a_board_s_watch_ends_with_a_version_or_a_thread_on_a_frame_and_as_it_is_published_again(
+    app: FastAPI,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    sam = agent()
+    acting = Store(sam.connection, sam.scope, wake=app.state.database.wake)
+    other = str(acting.publish(title="Other", content_type="text/markdown", content="# O")["artifact_id"])
+    boards = Boards(acting)
+    board = str(boards.publish(title="Two ways", rows=[[Framed(artifact, "Phone, 390", 390, 844)]])["board_id"])
+
+    def version() -> object:
+        return acting.publish(title="R", content_type="text/markdown", content="# R2", artifact_id=artifact)
+
+    def thread() -> object:
+        return acting.comment(artifact, None, "Shorter?")
+
+    def again() -> object:
+        # Not a frame it had is on it any more.
+        rows = [[Framed(other, "Phone, 390", 390, 844)]]
+        return boards.publish(title="Two ways", rows=rows, board_id=board)
+
+    with running(app) as url, signed_in(url) as ana:
+        for happens in (version, thread, again):
+            with watching(app, ana, board, "boards") as answer:
+                happens()
+                found = answer.result(DEADLINE).json()
+                assert (found["changed"], found["held"]) == (["board"], True)
+                assert found["token"] == ana.get(f"/api/boards/{board}").json()["watch"]
+
+
+def test_a_board_s_watch_is_refused_as_the_board_is_and_has_no_token_where_no_page_waits(
+    web: MakeWeb,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    board = Boards(agent()).publish(title="One way", rows=[[Framed(artifact, "Phone, 390", 390, 844)]])["board_id"]
+    ana, reader, still = web(), web(demo=True), web(watches=0)
+    sign_in(ana, "ana")
+    sign_in(still, "ana")
+
+    assert still.get(f"/api/boards/{board}").json()["watch"] is None
+    for client, board_id, status in ((ana, "b_missing", 404), (reader, board, 403)):
+        shown = client.get(f"/api/boards/{board_id}")
+        watched = client.get(f"/api/boards/{board_id}/watch", params={"since": "x"})
+
+        assert watched.status_code == status
+        assert (watched.status_code, watched.json()) == (shown.status_code, shown.json())
