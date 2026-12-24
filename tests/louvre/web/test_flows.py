@@ -1812,6 +1812,14 @@ def test_a_new_version_and_a_comment_come_at_once_to_a_reader_who_keeps_their_pl
     assert abs(page.evaluate(top) - was) <= 1
 
 
+def is_seen(field: Locator) -> bool:
+    """Whether any of a field is on the screen."""
+    seen = (
+        "(field) => { const { top, bottom } = field.getBoundingClientRect(); return bottom > 0 && top < innerHeight; }"
+    )
+    return bool(field.evaluate(seen))
+
+
 def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(context: BrowserContext) -> None:
     secret = mint(context)
     long = "".join(f"<p>Line {n} of the report.</p>" for n in range(200))
@@ -1822,12 +1830,13 @@ def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(con
         call(context, secret, "artifact_publish", artifact_id=artifact["artifact_id"], content=revised, **made)
     page = context.new_page()
     page.goto(f"/a/{artifact['artifact_id']}")
-    frame = page.frame_locator("iframe.exhibit")
-    words = frame.locator("p", has_text="Line 90 of the report.")
+    # As tall as the page in it, thousands of pixels, which its bridge has said.
+    expect(page.locator("iframe.exhibit")).to_have_css("height", re.compile(r"^\d{4,}(\.\d+)?px$"))
+    lines = page.frame_locator("iframe.exhibit").locator("p")
     top = "document.querySelector('iframe.exhibit').getBoundingClientRect().top"
 
     # A comment on words far down the page is written beside them.
-    words.scroll_into_view_if_needed()
+    lines.nth(90).scroll_into_view_if_needed()
     was = page.evaluate(top)
     select(page, "Line 90", "90")
     page.click("button.add")
@@ -1835,18 +1844,33 @@ def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(con
     expect(field).to_be_focused()
     expect(field).to_be_in_viewport(ratio=1)
     assert abs(page.evaluate(top) - was) <= 1
-    page.keyboard.press("Escape")
+
+    # And so is one that takes its place, on words elsewhere.
+    lines.nth(150).click()
+    was = page.evaluate(top)
+    select(page, "Line 150", "150")
+    # Pressed until the page has heard of the selection, which nothing on it shows while a comment is open.
+    deadline = time.monotonic() + DEADLINE
+    while not is_seen(field) and time.monotonic() < deadline:
+        page.keyboard.press("c")
+        page.wait_for_timeout(50)
+    expect(field).to_be_in_viewport(ratio=1)
+    assert abs(page.evaluate(top) - was) <= 1
+    field.press("Escape")
 
     # What changed, since either version, and back.
     page.evaluate("scrollTo(0, 1500)")
     was = page.evaluate(top)
     changes = page.get_by_role("button", name="Changes", exact=True)
-    bar = page.locator(".compare-bar")
-    for press in (changes, bar.locator("a.pill").first, changes):
+    since = page.locator(".compare-bar a.pill")
+    for press, compared in ((changes, "II"), (since.first, "I"), (changes, None)):
         # Not a click of the mouse, for which the test's browser would scroll to what is off the screen.
         press.evaluate("(control) => control.click()")
-        expect(bar).to_have_count(0 if press is changes and "changes=" not in page.url else 1)
-        expect(words).to_be_attached()
+        if compared:
+            expect(page.locator(".compare-bar a.pill[data-current]")).to_have_text(compared)
+            expect(page.locator(".changes-summary")).to_be_attached()
+        else:
+            expect(since).to_have_count(0)
         assert abs(page.evaluate(top) - was) <= 1
 
     # A comment on the whole page is written at its top, which comes to the reader.

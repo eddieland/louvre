@@ -159,7 +159,7 @@ function DraftBody({ thread, onReply, onClose }: ThreadNoteProps) {
                 placeholder={thread.anchor ? 'Comment on this passage' : 'Comment on the page'}
                 submitLabel="Comment"
                 initial={body}
-                focused
+                focused="still"
                 onSubmit={onReply}
                 onCancel={onClose}
             />

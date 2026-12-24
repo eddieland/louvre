@@ -9,8 +9,9 @@ export interface ComposerProps {
     submitLabel: string
     /** The text it starts with, when editing. */
     initial?: string
-    /** Whether the field takes the focus when it appears: when the reader opened it themselves. */
-    focused?: boolean
+    /** Whether the field takes the focus when it appears: when the reader opened it themselves. `still` takes it
+     *  without scrolling to the field, for a note the margin has yet to place. */
+    focused?: boolean | 'still'
     /** Send the text: resolves once it is saved, and rejects with why it was not. */
     onSubmit: (body: string) => Promise<unknown>
     /** Leave without sending. */
@@ -37,8 +38,8 @@ export function Composer({
     // Not `autoFocus`, which scrolls the page to the field: a new note's is not level with its passage until the
     // margin has placed it, so the page would go to its top, and the reader lose the words they comment on.
     useEffect(() => {
-        if (focused) {
-            fieldRef.current?.focus({ preventScroll: true })
+        if (focused !== false) {
+            fieldRef.current?.focus({ preventScroll: focused === 'still' })
         }
     }, [focused])
 

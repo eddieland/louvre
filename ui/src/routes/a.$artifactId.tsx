@@ -56,6 +56,8 @@ const TOUCH = '(pointer: coarse)'
 const READING: PositionOptions = { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 }
 /** How long Undo stays offered after a thread is resolved, in milliseconds. */
 const UNDO_MS = 5000
+/** How long a new comment waits for the page to say where its words are, in milliseconds. */
+const UNPLACED_MS = 500
 
 function isGone(thread: Thread): boolean {
     return thread.anchor_status === 'passage_gone'
@@ -418,6 +420,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             turnTo(here)
         }
         arriving.current = !narrow
+        // Where the draft before this one was is not where this one is.
+        setPlaces((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== 'draft')))
         setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...start })
         setActive('draft')
         setSelection(null)
@@ -498,10 +502,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     // A draft's note is by its words once the margin has placed it. What of it is still off the screen, as when it was
     // started from the toolbar or by the page's own controls, is scrolled to, and no further.
-    const arrive = useEffectEvent(() => {
+    const arrive = useEffectEvent((late = false) => {
         const rail = railRef.current
         const note = noteOf(rail, 'draft')
-        if (!arriving.current || !rail || !note || (draft?.anchor && !places['draft'])) {
+        const waiting = comparing !== null || (draft?.anchor && !places['draft'] && !late)
+        if (!arriving.current || !rail || !note || waiting) {
             return
         }
         arriving.current = false
@@ -513,6 +518,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         }
     })
     useEffect(() => arrive())
+    // Its words may be gone from the page by the time they are looked for, as when answering moves the page on: then
+    // its note stays at the top of the margin.
+    useEffect(() => {
+        if (!draft) {
+            return
+        }
+        const timer = setTimeout(() => arrive(true), UNPLACED_MS)
+        return () => clearTimeout(timer)
+    }, [draft])
 
     // Edit mode takes the margin from the threads; what the reader is writing there is theirs to send or drop first.
     const writing = () => {
