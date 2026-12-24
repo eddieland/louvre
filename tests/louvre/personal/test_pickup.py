@@ -107,7 +107,7 @@ def test_one_an_agent_left_says_who_and_what_came_since_and_one_held_when_to_ask
 
     assert lines[1] == (
         '- "Checkout" (a_1, thread t_1): Ana Lima: Measured? (canopy worker read this at 2026-12-24T14:31:00.000Z and '
-        "did not answer; version 3 came since and may answer it)"
+        "did not answer; version 3 is newer and may answer it)"
     )
     assert lines[2] == (
         "- 1 comment is with a session that was given it before. Unless that was you, leave it, and call "

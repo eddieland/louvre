@@ -36,7 +36,7 @@ const thread = (receipt: Partial<Receipt> | null, more: Partial<Thread> = {}): T
     comments: [comment({ id: 'ana', display_name: 'Ana', kind: 'person', on_behalf_of: null })],
     anchor_status: 'found',
     unread: false,
-    receipt: receipt && { seen_at: null, working_at: null, done_at: null, ...receipt },
+    receipt: receipt && { seen_at: null, working_at: null, done_at: null, left: null, ...receipt },
     ...more,
 })
 const reached = (held: ReturnType<typeof heldBy>) => held.steps.filter((s) => s.reached).map((s) => s.label)
@@ -73,5 +73,20 @@ describe('heldBy', () => {
             ['Seen', 'Working', 'Done'],
             'worker is done with them.',
         ])
+    })
+
+    it('says who left them, and shows no steps that would not move', () => {
+        const left = { name: 'worker', read_at: AT, version: null }
+
+        const held = heldBy(thread({ seen_at: AT, left }), [], NOW)
+
+        expect(held.steps).toEqual([])
+        expect(held.said).toMatch(/^worker read them at .* and has not answered\./u)
+
+        // One that is replying now has them after all.
+        const replying = { ...here('reviewer', 'replying'), thread_id: 't' }
+        expect(heldBy(thread({ seen_at: AT, working_at: AT, left }), [replying], NOW).said).toBe(
+            'reviewer is working on them.',
+        )
     })
 })

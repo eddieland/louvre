@@ -7,8 +7,9 @@ from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts, receipts, watch
 from louvre.core.db import Connection
+from louvre.core.pending import pending
 from louvre.core.presence import QUIET_AFTER, Activity, Presence
-from louvre.core.store import Store
+from louvre.core.store import Store, iso
 from tests.conftest import BASE_URL, MakeAgent, person
 
 #: A page with a passage to comment on.
@@ -97,6 +98,80 @@ def test_an_agent_gone_quiet_is_not_working_on_it(conn: Connection, sam: Store, 
 
     assert steps(conn, artifact, thread) == (True, False, False)
     assert set(watch.changed(token, watch.token(ana(conn), artifact))) == {watch.Part.THREADS, watch.Part.PRESENCE}
+
+
+def test_a_thread_read_and_left_says_who_read_it_last_and_what_came_since(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    def left(thread: str) -> object:
+        return receipts.of(ana(conn), artifact)[thread]["left"]
+
+    thread, unread = (str(ana(conn).comment(artifact, None, words)["thread_id"]) for words in ("Fast?", "Cheap?"))
+    receipts.saw(sam, [thread])
+    assert left(thread) is None
+
+    # Its time over: a page watching hears of it.
+    token = watch.token(ana(conn), artifact)
+    conn.execute("UPDATE holds SET until = now()")
+    given = conn.execute("SELECT given_at FROM holds").fetchone()
+    assert given is not None
+    read_at = iso(given["given_at"])
+    assert left(thread) == {"name": "canopy worker", "read_at": read_at, "version": None}
+    assert left(unread) is None
+    assert watch.changed(token, watch.token(ana(conn), artifact)) == [watch.Part.THREADS]
+
+    sam.publish(title="Checkout", content_type="text/html", content=PAGE + "<p>Measured.</p>", artifact_id=artifact)
+    assert left(thread) == {"name": "canopy worker", "read_at": read_at, "version": 2}
+
+    # Given to the next, it is no longer left, and a page watching hears of that too.
+    token = watch.token(ana(conn), artifact)
+    pending(sam)
+    assert left(thread) is None
+    assert watch.changed(token, watch.token(ana(conn), artifact)) == [watch.Part.THREADS]
+
+
+@pytest.mark.parametrize("by", ["a person writing", "resolving"])
+def test_a_thread_left_no_longer_waits_for_an_agent_once_more_is_said_or_it_is_resolved(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+    by: str,
+) -> None:
+    thread = str(ana(conn).comment(artifact, None, "Fast?")["thread_id"])
+    receipts.saw(sam, [thread])
+    conn.execute("UPDATE holds SET until = now()")
+
+    if by == "resolving":
+        ana(conn).resolve(thread, resolved=True)
+    else:
+        ana(conn).reply(thread, "And cheap?")
+
+    assert receipts.of(ana(conn), artifact)[thread]["left"] is None
+
+
+@pytest.mark.parametrize("before", ["nothing", "an answer"])
+def test_a_thread_left_says_so_no_more_once_what_was_asked_is_deleted(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+    before: str,
+) -> None:
+    asked = ana(conn).comment(artifact, None, "Fast?")
+    thread, newest = str(asked["thread_id"]), str(asked["comment_id"])
+    if before == "an answer":
+        sam.reply(thread, "Yes: 40 ms.")
+        newest = str(ana(conn).reply(thread, "Against what?")["comment_id"])
+    receipts.saw(sam, [thread])
+    conn.execute("UPDATE holds SET until = now()")
+    assert receipts.of(ana(conn), artifact)[thread]["left"] is not None
+
+    ana(conn).delete(newest)
+
+    # Nothing waits, so the next agent to ask is given nothing, and the page may not say it is.
+    assert pending(sam)["threads"] == []
+    assert receipts.of(ana(conn), artifact).get(thread, {}).get("left") is None
 
 
 def test_an_agent_resolving_it_is_done(conn: Connection, sam: Store, artifact: str) -> None:

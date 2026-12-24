@@ -2,12 +2,13 @@
 // from the receipt of the thread that carries them, and from who is at work on the artifact now.
 
 import type { Present, Receipt, Thread } from '@/lib/api'
-import { steps } from '@/lib/receipts'
+import { replyingIn } from '@/lib/presence'
+import { leftSaid, steps } from '@/lib/receipts'
 import type { Step } from '@/lib/receipts'
 
 /** Where the changes a reader sent stand. */
 export interface Held {
-    /** Seen, Working, and Done, as a receipt shows them. */
+    /** Seen, Working, and Done, as a receipt shows them; none once whoever read them left them. */
     steps: Step[]
     /** Who has them, in a sentence. */
     said: string
@@ -22,7 +23,12 @@ export function heldBy(thread: Thread | undefined, present: readonly Present[], 
     const waiting = present.filter((p) => p.activity === 'waiting').map((p) => p.author.display_name)
     const answered = answering(thread)?.author.display_name
     const has = answered ?? atWork(present) ?? 'An agent'
+    const replying = thread !== undefined && replyingIn(present, thread.id).length > 0
+    const left = done || replying || answered !== undefined ? null : receipt.left
     const said = answered !== undefined && !done ? `${answered} answered.` : sentence(receipt, has, waiting)
+    if (left) {
+        return { steps: [], said: leftSaid(left, 'them', now), done }
+    }
     return { steps: steps(receipt, now), said, done }
 }
 
@@ -44,7 +50,7 @@ function sentence(receipt: Receipt, has: string, waiting: readonly string[]): st
 /** A thread's receipt. One an agent has the last word in has none, and that word says it was seen and worked on. */
 function receiptOf(thread: Thread | undefined): Receipt {
     const answered = answering(thread)?.created_at ?? null
-    const read = thread?.receipt ?? { seen_at: answered, working_at: answered, done_at: null }
+    const read = thread?.receipt ?? { seen_at: answered, working_at: answered, done_at: null, left: null }
     // Resolved by the reader themselves, it is over all the same.
     const over = thread?.state === 'resolved' ? (read.done_at ?? answered ?? read.working_at ?? read.seen_at) : null
     return { ...read, done_at: read.done_at ?? over }

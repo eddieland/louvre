@@ -81,8 +81,7 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M18. An agent learns how its page ran](M18-page-errors.md): built, for the operator to accept (#120).
 - [M19. Louvre's tools, settled with canopy](M19-contract-settled.md): proposed; not started.
 - [M20. Reaching people away from Louvre](M20-reach.md): proposed; not started. After M6.
-- [M21. No comment stranded](M21-no-comment-stranded.md): in progress: the page no longer shows an agent that stopped
-  as at work, and a comment an agent left is given to the next that asks.
+- [M21. No comment stranded](M21-no-comment-stranded.md): built 2026-12-24, for the operator to accept.
 - [M22. An agent's work shows at your comment](M22-work-at-the-comment.md): proposed 2026-12-24; not started.
 - [M23. What changed since you were here](M23-since-you-were-here.md): proposed 2026-12-24; not started.
 - [M24. Several agents, one calm line](M24-several-agents-calm.md): proposed 2026-12-24; not started.
@@ -90,7 +89,8 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 ## Five moments
 
 What an excellent page is, as five moments one can see and measure. Measured 2026-12-24 on `main` as of #143, in
-Chromium at 1440 by 900 and 390 by 844, with a scripted agent, and a real one over MCP where a row says so.
+Chromium at 1440 by 900 and 390 by 844, with a scripted agent, and a real one over MCP where a row says so. The rows
+that name M21 were measured again once it was built, the same day.
 
 | Moment | Measure | Laptop today | Phone today | Wanted |
 |---|---|---|---|---|
@@ -101,12 +101,12 @@ Chromium at 1440 by 900 and 390 by 844, with a scripted agent, and a real one ov
 | | Said there what it will do, while it revises | never | never | 0.5 s after it says so (M22) |
 | | From the comment to the version, a real agent | 23 s | 24 s | the agent's own time |
 | | Of that, the agent at work and only Seen shown | 19 s | 20 s | under 0.5 s (M22) |
-| | Read by an agent that then died | lost | lost | given to the next one (M21) |
+| | Read by an agent that then died, a real one | the next one's after 2 minutes | the same | given to the next one (M21) |
 | The page changes before your eyes | From the version to its changes marked | 0.16 to 0.23 s | 0.15 to 0.21 s | under 0.5 s |
 | | The reader's place moves | 0 px | 0 px | 0 px |
 | | Changes since you last read, on opening | not said | not said | one act away (M23) |
-| An agent that stopped is not shown as working | After a crash, still "revising", its default time (900 s at most) | 300 s | 300 s | 120 s at most (M21) |
-| | After its client closed, still "waiting", in a five-minute wait (65 s in a default one) | 312 s | 312 s | 2 s (M21) |
+| An agent that stopped is not shown as working | After a crash, still "revising" | 91 s | 91 s | 120 s at most (M21) |
+| | After its client closed, still "waiting" | 1.3 s | 1.3 s | 2 s (M21) |
 
 Each holds with several agents at once, on a phone, with reduced motion, and for a screen reader, or it does not count.
 

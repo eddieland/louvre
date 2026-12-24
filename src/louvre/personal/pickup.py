@@ -156,7 +156,7 @@ def _left(thread: Mapping[str, object]) -> str:
     if not readers:
         return ""
     versions = [str(n) for n in _list(thread.get("versions"))]
-    since = f"; version {versions[-1]} came since and may answer it" if versions else ""
+    since = f"; version {versions[-1]} is newer and may answer it" if versions else ""
     return f" ({readers[0].get('name')} read this at {readers[0].get('at')} and did not answer{since})"
 
 

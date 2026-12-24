@@ -21,8 +21,8 @@ one is.
   what a person writes in a thread already resolved: it is given once, as any unread word is, and not again.
 - An agent silent past its hold may be alive, writing a long page, and then two have the comment. That is better than
   none having it. The page shows both, or one where they are sessions of one agent, which cannot be told apart.
-- The thread says so where the person reads it, in place of a receipt that no longer moves: that the agent that read it
-  was last heard from at such a time, and that the next one to ask what waits is given it. A sentence, not an alarm.
+- The thread says so where the person reads it, in place of a receipt that no longer moves: which agent read it, and
+  when, and that the next one to ask what waits is given it. A sentence, not an alarm.
 - What the page says of an agent is held to what Louvre has heard. One that said it is at work is shown so while its
   calls come and for ninety seconds past the last; from then until its time runs out the page says when it was last
   heard from, a time that stands still, and not that it is working. That changes U14, and "no last seen" in
@@ -45,5 +45,5 @@ agent killed while it waits, the page stops saying so within two seconds. `feedb
 once, gives a comment to one of them, and to no other while the first is within its hold and no person has written more;
 `feedback_wait` and the feeds still give every reader everything (L3).
 
-Status: in progress: the page no longer shows an agent that stopped as at work, and a comment an agent left is given to
-the next that asks. Next: what the thread says.
+Status: built 2026-12-24, for the operator to accept: tried with real agents killed as they read, worked, and waited,
+two started at once, slow ones, a restart, and an upgrade. A decision's answers wait their turn, as above.
