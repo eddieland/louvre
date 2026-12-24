@@ -138,6 +138,14 @@ def _map_changes_shown(page: Page) -> None:
         }""",
         timeout=DEADLINE * 1000,
     )
+    # Its labels fade in once it stops: it is idle when they have.
+    map_frame.evaluate(
+        """() => new Promise((done) => {
+            const map = document.querySelector('.l-map').louvreMap;
+            map.once('idle', () => done());
+            map.triggerRepaint();
+        })""",
+    )
 
 
 def _edited(page: Page) -> None:
