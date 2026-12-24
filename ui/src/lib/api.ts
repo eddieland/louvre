@@ -546,6 +546,11 @@ export async function request<T>(method: string, path: string, body?: unknown, s
     return data as T
 }
 
+/** Whether the server refused a request, so that asking again will not help, rather than being away for a moment. */
+export function isRefusal(error: unknown): boolean {
+    return error instanceof ApiError && error.status < 500
+}
+
 /** How often an artifact's threads are read again while its page is open, in milliseconds. */
 export const THREADS_POLL = 15_000
 

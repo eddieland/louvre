@@ -311,6 +311,10 @@ the next by a hairline. Under the title, in Instrument Sans and `muted`: the nam
 in `accent` when one waits on the reader. The open threads' count sits at the right in `accent`; none is a muted
 dash. The tokens page and signing in are the same column.
 
+**Nothing published yet.** The empty catalogue says the one thing to do next. In a personal instance that is what
+`louvre up` ends by saying, in `ink`: restart your agent, then ask it to publish a page to Louvre. In a deployment it is
+to mint a token. The first page then appears by itself, within two seconds, while the catalogue is on the screen.
+
 **Archived.** Under the whole catalogue at `/`, never a filtered or searched one, the artifacts the reader archived,
 the latest archived first, under "Archived" and a line of `muted` saying they are gone from every list until restored.
 Each is a row as a token's is: its title in `muted`, its namespace and when it was archived, and Restore at its right.
