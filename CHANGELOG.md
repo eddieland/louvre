@@ -32,7 +32,8 @@ an entry and how to write one.
 - **A comment is no longer lost when the agent that read it stops.** Left unanswered for two minutes, or for as long as
   the agent said it would take, it is given to the next session that asks what waits, with who read it before and what
   was published since, and the thread says so. Comments your agents read before you upgrade stay as they are until
-  someone writes in them again. ([#155](https://github.com/eddieland/louvre/pull/155))
+  someone writes in them again. ([#155](https://github.com/eddieland/louvre/pull/155),
+  [#156](https://github.com/eddieland/louvre/pull/156))
 
 - **An agent that stopped is no longer shown at work.** One not heard from for a minute and a half is shown with the
   time it last was, and one that was waiting for your comments is gone from the page a moment after it leaves.
