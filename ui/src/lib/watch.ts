@@ -28,8 +28,8 @@ export interface Watching {
     signal: AbortSignal
     /** Ask the server what has changed since a token; it answers once something has, or after a while. */
     ask: (since: string) => Promise<Watched>
-    /** Read again what changed, given the token to watch from next. */
-    onChange: (changed: readonly Part[], token: string) => void
+    /** Read again what changed, given the token to watch from next; done once it is read. */
+    onChange: (changed: readonly Part[], token: string) => Promise<unknown>
     /** Wait, in milliseconds. */
     pause: (ms: number) => Promise<void>
     /** The time, in milliseconds. */
@@ -42,6 +42,10 @@ export const PLACES = 3
 /** How long the page waits before it asks again after a change, doubling while they come at once, in milliseconds: a
  *  burst of them, or a server that calls everything changed each time, is read at a bounded rate. */
 export const FIRST_PAUSE = 250
+/** The longest it waits after one, in milliseconds. What changes in a pause is told at once after it, which reads as
+ *  more of the burst, so an agent's steady calls take the pause to its bound and keep it there: it is no longer than a
+ *  reader may be left behind the agent they are talking with. */
+export const LONGEST_PAUSE = 1000
 /** How long an answer takes to come when changes are no longer coming at once, in milliseconds. */
 export const SETTLED = 1000
 
@@ -68,6 +72,9 @@ export async function watch({ since, signal, ask, onChange, pause, now }: Watchi
     const stopped = () => signal.aborted
     while (!stopped()) {
         let wait = 0
+        // What is being read again. The next question waits for it, as its answer would start the read over: on a slow
+        // connection, one that keeps being started over never lands.
+        let reading: Promise<unknown> | undefined
         const asked = now()
         try {
             // oxlint-disable-next-line eslint/no-await-in-loop -- one question at a time, each from the last's answer
@@ -78,9 +85,9 @@ export async function watch({ since, signal, ask, onChange, pause, now }: Watchi
             failed = 0
             token = said.token
             if (said.changed.length > 0) {
-                onChange(said.changed, token)
+                reading = onChange(said.changed, token)
                 rush = now() - asked < SETTLED ? rush + 1 : 0
-                wait = Math.min(FIRST_PAUSE * 2 ** rush, THREADS_POLL)
+                wait = Math.min(FIRST_PAUSE * 2 ** rush, LONGEST_PAUSE)
             } else {
                 rush = 0
             }
@@ -94,7 +101,7 @@ export async function watch({ since, signal, ask, onChange, pause, now }: Watchi
             if (error instanceof ApiError && REFUSED.has(error.status)) {
                 // Archived, or the reader signed out: the page finds out as it reads the artifact again, and ends its
                 // watch unless the artifact was restored by then.
-                onChange(['artifact'], token)
+                reading = onChange(['artifact'], token)
                 wait = THREADS_POLL
             } else {
                 wait = Math.min(FIRST_BACKOFF * 2 ** failed, LONGEST_BACKOFF)
@@ -103,7 +110,7 @@ export async function watch({ since, signal, ask, onChange, pause, now }: Watchi
         }
         if (wait > 0) {
             // oxlint-disable-next-line eslint/no-await-in-loop -- as above
-            await pause(wait)
+            await Promise.all([reading, pause(wait)])
         }
     }
 }
@@ -143,9 +150,9 @@ export function useWatch(id: string, token: string | null | undefined): void {
                         ),
                     onChange: (changed, next) => {
                         since = next
-                        for (const part of changed) {
-                            void client.invalidateQueries({ queryKey: KEYS[part](id) })
-                        }
+                        return Promise.all(
+                            changed.map((part) => client.invalidateQueries({ queryKey: KEYS[part](id) })),
+                        )
                     },
                     pause: (ms) => paused(ms, signal),
                     now: () => performance.now(),
