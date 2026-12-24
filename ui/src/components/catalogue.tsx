@@ -9,6 +9,9 @@ import { ApiError, boardsQuery, inboxQuery, listArtifacts, originsQuery, session
 import type { Listed, ListedBoard } from '@/lib/api'
 import { ago, count, provenance } from '@/lib/format'
 
+/** How often a list with nothing in it is read again while it is shown, in milliseconds. */
+const FIRST_POLL = 2000
+
 /** What a catalogue lists, and what it says around the list. */
 export interface CatalogueProps {
     /** The one namespace to list, or every one the reader reaches but the demo's. */
@@ -29,15 +32,18 @@ export interface CatalogueProps {
 
 /** A list of artifacts, newest first, under the boards there are (ui/DESIGN.md, "Catalogue"). */
 export function Catalogue({ namespace, origin, query, title, intro, empty, after }: CatalogueProps) {
+    // Boards are neither filtered by origin nor searched: a filtered or searched list is the artifacts alone.
+    const whole = origin === undefined && query === undefined
     const list = useInfiniteQuery({
         queryKey: ['artifacts', namespace ?? null, origin ?? null, query ?? null],
         queryFn: ({ pageParam }) => listArtifacts(pageParam, namespace, origin, query),
         initialPageParam: null as string | null,
         getNextPageParam: (last) => last.next_cursor,
+        // The first page appears by itself, for whoever has just asked their agent for it.
+        refetchInterval: ({ state }) =>
+            whole && state.data?.pages.every((page) => page.artifacts.length === 0) ? FIRST_POLL : false,
     })
     const artifacts = list.data?.pages.flatMap((page) => page.artifacts) ?? []
-    // Boards are neither filtered by origin nor searched: a filtered or searched list is the artifacts alone.
-    const whole = origin === undefined && query === undefined
     const listedBoards = useQuery({ ...boardsQuery(namespace), enabled: whole }).data?.boards ?? []
     // A query turned off still answers with what it fetched before, as the whole list did before a search.
     const boards = whole ? listedBoards : []
