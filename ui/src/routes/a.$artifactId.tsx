@@ -359,8 +359,8 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     }
     // What the frame knows a thread or a draft by.
     const markOf = (id: string | null) => (id === 'draft' ? (draft?.mark ?? null) : id)
-    // Each option's passage, lit only while its option is hovered or shown: never while comparing, when its card waits.
-    for (const d of comparing === null ? decisions : []) {
+    // Each option's passage, lit only while its option is hovered or shown.
+    for (const d of decisions) {
         for (const o of d.options) {
             if (o.anchor) {
                 const onMap = mapPlace(o.place)
@@ -1249,7 +1249,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                     {shown?.note ? <span className="compare-note">{shown.note}</span> : null}
                 </nav>
             )}
-            {comparing === null && decisions.length > 0 ? (
+            {decisions.length > 0 ? (
                 <section className="decisions" aria-label="Decisions">
                     {decisions.map((d) => (
                         <DecisionCard

@@ -414,6 +414,8 @@ starts reading; the margin stays the conversation's.
   margin: the name in small caps, the choice, the note under it.
 - **Open or closed up.** An open decision shows whole; a closed one shows as its question and outcome, and opens on a
   tap. A link to it (`?decision=`) opens the page scrolled to it, shown whole.
+- **While changes are shown** the decisions stay where they are, as a version and the question about it often come
+  together.
 - **Closing** is for whoever asked, or the person their agent writes for: Close, then the option decided on and why,
   in a row of small fields.
 - **The list of decisions**, `/decisions`, is the catalogue's column: waiting on the reader, then open, then decided,
