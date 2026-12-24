@@ -20,4 +20,4 @@ marks the changes and brings the first into view, without reloading or choosing 
 apart, the changes of both are marked. A change out of view is announced with its direction, and the page moves 0 pixels
 until the reader asks.
 
-Status: proposed 2026-12-24; not started.
+Status: in progress: a page opened again offers what changed (#159); versions that land while it is open are next.

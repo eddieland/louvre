@@ -84,7 +84,8 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M21. No comment stranded](M21-no-comment-stranded.md): built 2026-12-24, for the operator to accept.
 - [M22. An agent's work shows at your comment](M22-work-at-the-comment.md): built 2026-12-24, for the operator to
   accept.
-- [M23. What changed since you were here](M23-since-you-were-here.md): proposed 2026-12-24; not started.
+- [M23. What changed since you were here](M23-since-you-were-here.md): in progress: a page opened again offers what
+  changed (#159); versions that land while it is open are next.
 - [M24. Several agents, one calm line](M24-several-agents-calm.md): proposed 2026-12-24; not started.
 
 ## Five moments

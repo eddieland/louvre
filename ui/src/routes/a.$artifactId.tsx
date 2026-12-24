@@ -253,13 +253,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // writing, its changes to be marked after.
     const followed = useRef(artifact.latest_version)
     const told = useRef(artifact.latest_version)
-    // The newest version the reader had read before they opened the page, until they are shown what changed since it.
-    const [lastRead, setLastRead] = useState(detail.read_version)
-    if (lastRead !== null && comparing !== null && comparing <= lastRead) {
-        setLastRead(null)
+    // What came between the newest version the reader had read and the one they opened, until they are shown it: what
+    // lands while they are here is no part of it.
+    const [offer, setOffer] = useState(
+        detail.read_version !== null && detail.read_version < artifact.latest_version
+            ? { read: detail.read_version, through: artifact.latest_version }
+            : null,
+    )
+    if (offer && comparing !== null && comparing <= offer.read && version >= offer.through) {
+        setOffer(null)
     }
-    // Whether the page is to go to the comparison's first change, once it is placed.
-    const pendingFirst = useRef(false)
+    // The comparison whose first change the page is to go to, once it is placed, and whether the page is at it yet:
+    // left, it is asked for no more.
+    const pendingFirst = useRef<{ base: number; head: number; begun: boolean } | null>(null)
     // The change it went to, whose note is to have the focus once it is open: in the sheet, none can before.
     const pendingFocus = useRef<string | null>(null)
     // How many drafts were started on this visit.
@@ -472,33 +478,43 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         setHover(null)
         setActive(null)
         followed.current = artifact.latest_version
-        pendingFirst.current = true
+        pendingFirst.current = { base: read, head: version, begun: false }
         turnTo({ ...here, changes: read })
     }
+    const focusPending = useEffectEvent(() => {
+        const id = pendingFocus.current
+        pendingFocus.current = null
+        if (id !== null && active === id) {
+            // What led here is gone from the page, and the focus with it.
+            const note = noteOf(railRef.current, id)
+            ;(note?.querySelector<HTMLElement>('.thread-open') ?? note)?.focus({ preventScroll: true })
+        }
+    })
+    // Before the page goes to a change, whose note is open by the render after.
+    useEffect(() => focusPending())
     const goToFirst = useEffectEvent((late = false) => {
-        // One with no words to find has no place in the page, and its note is at the top of the margin.
-        const first = placedChanges[0] ?? (late ? unplacedChanges[0] : undefined)
-        if (!pendingFirst.current || !comparison || (!first && changes.length > 0)) {
+        const asked = pendingFirst.current
+        if (!asked) {
             return
         }
-        pendingFirst.current = false
+        const there = comparing === asked.base && version === asked.head
+        if ((!there && asked.begun) || comparisonResult.isError) {
+            pendingFirst.current = null
+            return
+        }
+        asked.begun = there
+        // One with no words to find has no place in the page, and its note is at the top of the margin.
+        const first = placedChanges[0] ?? (late ? unplacedChanges[0] : undefined)
+        if (!there || !comparison || (!first && changes.length > 0)) {
+            return
+        }
+        pendingFirst.current = null
         const id = first?.id ?? SUMMARY
         pendingFocus.current = id
         openChange(id)
         scrollToPassage(id)
     })
     useEffect(() => goToFirst())
-    const focusPending = useEffectEvent(() => {
-        const id = pendingFocus.current
-        if (id === null || active !== id) {
-            return
-        }
-        pendingFocus.current = null
-        // What led here is gone from the page, and the focus with it.
-        const note = noteOf(railRef.current, id)
-        ;(note?.querySelector<HTMLElement>('.thread-open') ?? note)?.focus({ preventScroll: true })
-    })
-    useEffect(() => focusPending())
     useEffect(() => {
         if (!comparison) {
             return
@@ -1289,11 +1305,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             {held && editing.sent && !editing.on ? (
                 <HeldLine held={held} changes={editing.sent.changes} onOpen={openSent} />
             ) : null}
-            {lastRead !== null && lastRead < version && latest && comparing === null && !editing.on ? (
+            {offer && latest && comparing === null && !editing.on ? (
                 <SinceLine
-                    read={lastRead}
-                    versions={versions.filter((v) => v.n > lastRead)}
-                    onShow={() => showSince(lastRead)}
+                    read={offer.read}
+                    versions={versions.filter((v) => v.n > offer.read && v.n <= offer.through)}
+                    onShow={() => showSince(offer.read)}
                 />
             ) : null}
             {signedIn && comparing === null && stranded !== null ? (

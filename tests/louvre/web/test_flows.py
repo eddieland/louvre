@@ -2075,7 +2075,8 @@ def test_a_reader_back_after_three_versions_is_offered_what_changed_and_taken_to
     opened()
     expect(since).to_have_count(0)
 
-    page.goto("/")
+    page.get_by_role("link", name="Louvre", exact=True).click()
+    expect(page.locator("h1")).to_have_text("Artifacts")
     for line, note in ((70, "Naming the seventieth"), (90, ""), (110, "Naming the last ones")):
         lines[line] = f"The line numbered {line}, reworded."
         publish(note, artifact_id=artifact)
@@ -2104,6 +2105,76 @@ def test_a_reader_back_after_three_versions_is_offered_what_changed_and_taken_to
     page.reload()
     opened()
     expect(since).to_have_count(0)
+
+
+def test_the_offer_goes_nowhere_by_itself_and_stays_until_all_of_it_is_shown(context: BrowserContext) -> None:
+    secret = mint(context)
+    lines = [f"Line {n} of the report." for n in range(120)]
+    made = {"title": "Cache report", "content_type": "text/html"}
+
+    def publish(line: int, **which: str) -> str:
+        lines[line] = f"The line numbered {line}, reworded."
+        content = "".join(f"<p>{text}</p>" for text in lines)
+        return str(
+            json.loads(call(context, secret, "artifact_publish", content=content, **made, **which))["artifact_id"],
+        )
+
+    artifact = publish(100)
+    read = context.request.post(
+        f"/api/artifacts/{artifact}/read",
+        data={"version": 1, "through": 0},
+        headers=WRITES,
+    )
+    assert read.ok
+    publish(80, artifact_id=artifact)
+    publish(90, artifact_id=artifact)
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    since = page.get_by_role("region", name="Since you were here")
+    changes = page.get_by_role("button", name="Changes", exact=True)
+    changed = page.locator(".rail > .change")
+    expect(since).to_contain_text("2 versions since you were here, at version I.")
+
+    # Shown only what the first of them changed, the reader is still offered the rest.
+    page.get_by_role("link", name="Version 2", exact=True).click()
+    changes.click()
+    expect(changed).to_have_count(1)
+    page.get_by_role("link", name="Version 3", exact=True).click()
+    expect(since).to_contain_text("2 versions since you were here, at version I.")
+
+    # A version that lands as they write adds nothing to it, so it moves nothing under them.
+    page.get_by_role("button", name="Comment on the page").click()
+    field = page.locator(".thread[data-id=draft] textarea")
+    field.fill("Half a thought")
+    page.evaluate("scrollTo(0, 0)")
+    top = "document.querySelector('iframe.exhibit').getBoundingClientRect().top"
+    was = page.evaluate(top)
+    publish(95, artifact_id=artifact)
+    expect(page.locator(".toast")).to_contain_text("Version IV is here.", timeout=DEADLINE * 1000)
+    expect(since).to_contain_text("2 versions since you were here, at version I.")
+    assert abs(page.evaluate(top) - was) <= 1
+    field.press("Escape")
+    expect(changed).to_have_count(1)
+    changes.click()
+
+    # Asked for, and left before it came: a version that lands after goes nowhere.
+    held: list[Route] = []
+    page.route("**/compare?base=1*", held.append)
+    since.get_by_role("button", name="Show what changed").click()
+    expect(page.locator(".compare-bar")).to_contain_text("Comparing")
+    changes.click()
+    page.unroute("**/compare?base=1*")
+    expect(page.locator(".compare-bar")).to_have_count(0)
+    page.evaluate("scrollTo(0, 0)")
+    publish(110, artifact_id=artifact)
+    expect(changed.first).to_be_attached(timeout=DEADLINE * 1000)
+    # Its changes placed, one more frame is when the page would have gone.
+    next(f for f in page.frames if "/content/" in f.url).wait_for_function(
+        "() => CSS.highlights.get('louvre-change')?.size > 0",
+    )
+    page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert page.evaluate("scrollY") < 100
+    expect(page.locator(".change.is-active")).to_have_count(0)
 
 
 def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(context: BrowserContext) -> None:

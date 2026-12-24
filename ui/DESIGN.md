@@ -294,8 +294,9 @@ the agent said of each version that carries a note (REQUIREMENTS U17), the newes
 note in `ink`: three of them, and the rest behind "2 earlier notes".
 
 - **It offers, and never starts.** They may have come to read: nothing is marked, moved, or said in a toast until they
-  ask. It goes once they have been shown those changes, whichever way they came to them, and is not there the next time
-  they open the page, since opening it is reading it.
+  ask. It counts what had come as they opened the page, not what lands while they are here ("Following"). It goes once
+  they have been shown those changes, whichever way they came to them, and is not there the next time they open the
+  page, since opening it is reading it; so is "Mark all read" in the inbox.
 - **The one act** turns the comparison on since the version they had read ("Changes") and goes to its first change: the
   note open, in the margin or in the sheet, its passage a third of the way down the screen, and the keyboard's focus on
   the note. With no text changed, it opens the summary, which says so. Under reduced motion the page goes there at once.
