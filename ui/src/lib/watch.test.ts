@@ -38,7 +38,7 @@ async function watched(...answers: (Watched | Late | Error)[]) {
             time += 'after' in answer ? answer.after : 0
             return Promise.resolve('after' in answer ? answer.answer : answer)
         },
-        onChange: (changed) => void heard.push(changed),
+        onChange: (changed) => Promise.resolve(heard.push(changed)),
         pause: (ms) => {
             pauses.push(ms)
             time += ms
@@ -117,12 +117,33 @@ describe('watch', () => {
         expect(found.pauses).toEqual([FIRST_PAUSE])
     })
 
-    it('asks less often while changes keep coming at once, but at least once a second', async () => {
+    it('asks less often while changes keep coming at once, but never waits over a second', async () => {
         const found = await watched(...Array.from({ length: 12 }, (_, n) => threads(`t${n}`)))
 
-        expect(found.pauses.slice(0, 2)).toEqual([2 * FIRST_PAUSE, LONGEST_PAUSE])
-        expect(Math.max(...found.pauses)).toBe(LONGEST_PAUSE)
+        expect(found.pauses).toEqual([2 * FIRST_PAUSE, ...Array.from({ length: 11 }, () => LONGEST_PAUSE)])
         expect(LONGEST_PAUSE).toBeLessThanOrEqual(1000)
+    })
+
+    it('asks again only once what changed is read, however slow the connection', async () => {
+        const stop = new AbortController()
+        const slow = new EventTarget()
+        const reading = new Promise((resolve) => {
+            slow.addEventListener('read', resolve)
+        })
+        const ask = vi.fn<(since: string) => Promise<Watched>>((since) => {
+            if (since === 't1') {
+                stop.abort()
+            }
+            return Promise.resolve(threads('t1'))
+        })
+        const pause = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve())
+        const done = watch({ since: 't0', signal: stop.signal, ask, onChange: () => reading, pause, now: () => 0 })
+
+        await vi.waitFor(() => expect(pause).toHaveBeenCalled())
+        expect(ask).toHaveBeenCalledTimes(1)
+        slow.dispatchEvent(new Event('read'))
+        await done
+        expect(ask).toHaveBeenCalledTimes(2)
     })
 
     it('is quick again once changes stop coming at once', async () => {
@@ -160,7 +181,7 @@ describe('watch', () => {
 
     it('says nothing of an answer that comes once it is told to stop', async () => {
         const stop = new AbortController()
-        const onChange = vi.fn<(changed: readonly Part[]) => void>()
+        const onChange = vi.fn<(changed: readonly Part[]) => Promise<void>>(() => Promise.resolve())
 
         await watch({
             since: 't0',
