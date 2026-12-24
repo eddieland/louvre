@@ -382,9 +382,9 @@ but the canvas, to the screen's edges, under one hairline.
 - **While it is open** it follows its frames, as an artifact's page follows its versions ("Following"): a frame moves to
   its artifact's new version as it is published, its open threads are counted again, and a frame its agent adds or takes
   away comes or goes, under the reader's own view. The label of a frame whose artifact has a version the reader has not
-  seen says "New" in `accent`, before its title, until they open it, and it opens with what changed since the version
-  they saw last marked ("Changes"). What they saw is kept for the tab. One question to the server is open for the whole
-  board, whatever its frames.
+  seen says "New" in `accent`, before its title, until they open it there, and it opens with what changed since the
+  version they saw last marked ("Changes"). What they saw is kept for the tab. A board on the screen stays there while
+  the server is away. One question to the server is open for the whole board, whatever its frames.
 - **On a phone** (600 px and below on the screen's shorter side), two frames' pages are drawn at most, at any zoom:
   those nearest the middle of the screen, where the reader looks. Six pages at once are more than a phone has the
   memory for. The rest show their sheets and labels, and a frame's page fills in as the reader pans or zooms to it.

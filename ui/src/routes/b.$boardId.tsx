@@ -31,7 +31,9 @@ function BoardPage() {
             }
         }
     }, [frames])
-    if (board.error) {
+    // One already on the screen stays there while the server is away, and only a refusal takes it from its reader.
+    const refused = board.error instanceof ApiError && board.error.status < 500
+    if (board.error && (refused || !board.data)) {
         const missing = board.error instanceof ApiError && board.error.status === 404
         const signIn = board.error instanceof ApiError && board.error.status === 401
         return (

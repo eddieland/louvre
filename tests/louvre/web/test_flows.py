@@ -52,6 +52,8 @@ TWO_WIDE: Final = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAC0lEQVR4nGNgg
 CLOSE: Final = 0.001
 #: How long a board may take to be drawn as a test expects, in seconds.
 DEADLINE: Final = 5.0
+#: How many times a page tries a read that fails before it says so (TanStack Query's default).
+TRIES: Final = 4
 #: The board's least zoom (ui/src/lib/canvas.ts, MIN_SCALE).
 MIN_SCALE: Final = 0.05
 #: How many frames' pages a phone draws live at most (ui/src/lib/canvas.ts, LIVE_COUNT).
@@ -1723,6 +1725,45 @@ def test_an_agent_puts_its_pages_on_a_board_and_a_reader_opens_a_frame_from_the_
 
     page.get_by_role("link", name="Back to Checkout, two ways").click()
     page.wait_for_url(re.compile(rf"/b/{board_id}$"))
+
+
+def test_a_board_stays_on_the_screen_while_the_server_is_away(context: BrowserContext) -> None:
+    secret = mint(context)
+    made = {"title": "Checkout", "content_type": "text/html"}
+    artifact = json.loads(call(context, secret, "artifact_publish", content="<p>Arrives today.</p>", **made))[
+        "artifact_id"
+    ]
+    rows = [[{"artifact_id": artifact, "label": "Phone, 390", "width": 390, "height": 844}]]
+    board = json.loads(call(context, secret, "board_publish", title="Ways", rows=rows))["board_id"]
+    page = context.new_page()
+    page.clock.install()
+    page.goto(f"/b/{board}")
+    shown = page.locator(".board-frame iframe").content_frame
+    expect(shown.get_by_text("Arrives today.")).to_be_visible()
+    page.get_by_role("button", name="Zoom in").click()
+    page.wait_for_selector(".world[data-ready]:not([data-zooming])", state="attached")
+    view = page.locator(".world").evaluate("world => world.style.transform")
+
+    # Every read of it fails, until the page has stopped trying.
+    failed: list[str] = []
+
+    def away(route: Route) -> None:
+        failed.append(route.request.url)
+        route.fulfill(status=503, body="")
+
+    page.route(f"**/api/boards/{board}", away)
+    call(context, secret, "artifact_publish", content="<p>Arrives by six.</p>", artifact_id=artifact, **made)
+    deadline = time.monotonic() + DEADLINE
+    while len(failed) < TRIES and time.monotonic() < deadline:
+        page.clock.fast_forward(1000)
+        page.evaluate("() => new Promise(requestAnimationFrame)")
+    assert len(failed) == TRIES
+
+    # Back, it brings what came meanwhile to the board as its reader left it.
+    page.unroute(f"**/api/boards/{board}")
+    page.clock.fast_forward(15_000)
+    expect(shown.get_by_text("Arrives by six.")).to_be_visible()
+    assert page.locator(".world").evaluate("world => world.style.transform") == view
 
 
 def test_an_open_board_moves_a_frame_to_its_new_version_and_opens_it_with_what_changed(context: BrowserContext) -> None:
