@@ -1,7 +1,7 @@
 """Presence: an agent's calls keep it present on the artifacts they name, and what it says it is doing lasts a while."""
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final
 
 import pytest
@@ -508,7 +508,28 @@ def test_what_an_agent_left_long_ago_is_not_what_it_revises_now(
     assert at_work(conn, artifact) == {"canopy worker": []}
 
 
-def test_what_an_agent_let_go_of_it_is_not_at_work_on_until_given_it_again(
+def test_a_comment_whose_time_is_ahead_of_the_databases_clock_is_worked_on_all_the_same(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = asked(conn, artifact)
+    [row] = conn.execute(
+        "UPDATE comments SET created_at = now() + interval '100 milliseconds' RETURNING created_at",
+    ).fetchall()
+    ahead = row["created_at"]
+    assert isinstance(ahead, datetime)
+    receipts.saw(agent(), [thread], {thread: ahead})
+    conn.execute("UPDATE comments SET created_at = created_at - interval '1 second'")
+    conn.execute("UPDATE threads SET seen_at = seen_at - interval '1 second'")
+    conn.execute("UPDATE holds SET given_at = given_at - interval '1 second'")
+
+    Presence(agent()).say(artifact, Activity.REVISING)
+
+    assert at_work(conn, artifact) == {"canopy worker": [thread]}
+
+
+def test_what_an_agent_let_go_of_it_is_not_at_work_on_until_it_reads_it_again(
     conn: Connection,
     agent: MakeAgent,
     artifact: str,
@@ -520,7 +541,7 @@ def test_what_an_agent_let_go_of_it_is_not_at_work_on_until_given_it_again(
     Presence(agent()).say(artifact, Activity.REVISING, note="Something else")
     assert at_work(conn, artifact) == {"canopy worker": []}
 
-    receipts.saw(agent(), [thread], given=True)
+    receipts.saw(agent(), [thread])
     Presence(agent()).say(artifact, Activity.REVISING)
     assert at_work(conn, artifact) == {"canopy worker": [thread]}
 

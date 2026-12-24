@@ -216,7 +216,7 @@ nobody has answered; not once it has gone quiet. An agent's reply ends the recei
 step is what Louvre observes, and nothing is asked of the agent. Only when an agent last read the thread, and which
 agents were given it, until when (U15), are kept; the rest is read from the thread, the versions, and presence, and a
 receipt is in no feed (D011). Two sessions of one agent cannot be told apart (D010): what either was given in the last
-fifteen minutes is shown as worked on when either says it is revising.
+fifteen minutes is shown as worked on when either says it is revising, and one saying it is done lets go of it for both.
 Once every agent that read the comment has had its time and left it unanswered (U15), no step would move: the thread
 says instead who read it last, and when, the version since that may answer it, and that the next agent to ask what waits
 is given it (M21).

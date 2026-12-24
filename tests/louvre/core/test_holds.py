@@ -255,6 +255,19 @@ def test_saying_it_is_done_lets_go_at_once(conn: Connection, sam: Store, artifac
     assert given(pending(sam)) == [thread]
 
 
+def test_one_it_let_go_of_is_its_own_again_once_it_names_it(conn: Connection, sam: Store, artifact: str) -> None:
+    thread = comment(conn, artifact)
+    receipts.saw(sam, [thread])
+    Presence(sam).say(artifact, None)
+
+    Presence(sam).say(artifact, Activity.REVISING)
+    assert holds.unanswered(sam, artifact) == []
+    Presence(sam).say(artifact, Activity.REPLYING, thread_id=thread)
+
+    found = pending(sam)
+    assert (given(found), given(found, "held")) == ([], [thread])
+
+
 def test_nothing_it_does_keeps_it_past_the_most(conn: Connection, sam: Store, artifact: str) -> None:
     thread = comment(conn, artifact)
     receipts.saw(sam, [thread])
