@@ -1963,6 +1963,54 @@ def test_an_answer_that_replaces_another_is_beside_its_own_question(context: Bro
         expect(frame.locator("p", has_text=question)).to_be_in_viewport()
 
 
+def test_a_control_does_what_its_page_made_it_do_and_is_then_there_to_comment_on(context: BrowserContext) -> None:
+    content = """<h1>Order</h1>
+        <button id="send">Yes, send it</button>
+        <button id="open" onclick="this.textContent = 'Close'; event.stopPropagation()">Open the menu</button>
+        <button id="ship" onclick="louvre.answer('Ship it?', 'Yes')">Ship it</button>
+        <p><a id="out" href="/about">Out</a></p>"""
+    page = context.new_page()
+    artifact = publish(context, content)
+    page.goto(f"/a/{artifact}")
+    frame = page.frame_locator("iframe.exhibit")
+    offer = page.locator("button.add")
+    draft = page.locator(".thread[data-id=draft]")
+    field = draft.locator("textarea")
+
+    # On its own words.
+    frame.locator("#send").click()
+    expect(frame.locator("#send")).to_be_focused()
+    offer.click()
+    expect(field).to_be_empty()
+    field.fill("Say what it sends.")
+    page.keyboard.press("Control+Enter")
+    expect(page.locator(".thread:not([data-id=draft])")).to_have_count(1)
+    threads = context.request.get(f"/api/artifacts/{artifact}/threads").json()["threads"]
+    assert [t["anchor"]["exact"] for t in threads] == ["Yes, send it"]
+
+    # Named, once its press has changed its words, though the page kept the click to itself.
+    frame.locator("#open").click()
+    expect(frame.locator("#open")).to_have_text("Close")
+    offer.click()
+    expect(field).to_have_value("On “Open the menu”: ")
+    page.keyboard.press("Escape")
+    expect(draft).to_have_count(0)
+
+    # One that answers has its draft, and nothing more is offered once that is dropped.
+    frame.locator("#ship").click()
+    expect(field).to_have_value(re.compile(r"Yes"))
+    page.keyboard.press("Escape")
+    expect(draft).to_have_count(0)
+    expect(offer).to_have_count(0)
+
+    frame.locator("h1").click()
+    frame.locator("#open").click()
+    expect(offer).to_be_visible()
+    with context.expect_page():
+        frame.locator("#out").click()
+    expect(offer).to_have_count(0)
+
+
 def test_a_reader_with_seven_pages_shown_still_comments_at_once(context: BrowserContext) -> None:
     # Seven artifacts, as Chromium asks once for two pages that ask the same.
     artifacts = [publish(context) for _ in range(7)]

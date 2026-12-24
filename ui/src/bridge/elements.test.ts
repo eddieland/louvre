@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ELEMENTS, labelOf, wordsOf } from './elements'
+import { controlOf, ELEMENTS, labelOf, nameOf, wordsOf } from './elements'
 
 function element(html: string, selector: string): Element {
     const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -35,5 +35,25 @@ describe('elements', () => {
         expect(wordsOf(element('<img alt="The  new  drawer">', 'img'))).toBeNull()
         expect(labelOf(element('<img alt="The  new  drawer">', 'img'))).toBe('The new drawer')
         expect(labelOf(element('<canvas></canvas>', 'canvas'))).toBeNull()
+    })
+
+    it.each([
+        ['<button aria-label="Send"><b>Yes,\n send it</b></button>', 'b', 'Yes, send it'],
+        ['<button aria-label="Close"><svg><path/></svg></button>', 'path', 'Close'],
+        ['<a href="#two">Two</a>', 'a', 'Two'],
+        ['<label for="q">How many</label><input id="q" placeholder="0">', 'input', 'How many'],
+        ['<input placeholder="Search">', 'input', 'Search'],
+        ['<input type="submit" value="Order">', 'input', 'Order'],
+        ['<label>Size <select><option>S</option></select></label>', 'select', 'Size'],
+        ['<button></button>', 'button', null],
+    ])('calls the control of %s by its words, or its label', (html, selector, name) => {
+        const control = controlOf(element(html, selector))
+        expect(control && nameOf(control)).toBe(name)
+    })
+
+    it('leaves alone a link to another page, what is edited, and what is no control', () => {
+        expect(controlOf(element('<a href="https://example.com/">Out</a>', 'a'))).toBeNull()
+        expect(controlOf(element('<div contenteditable>Words</div>', 'div'))).toBeNull()
+        expect(controlOf(element('<p>Words</p>', 'p'))).toBeNull()
     })
 })
