@@ -489,6 +489,8 @@ def test_an_agent_is_not_at_work_on_what_another_read_or_what_is_answered_or_ove
     # What is said once it was answered is new: nobody is at work on that.
     reader_store(conn).reply(answered, "By how much?")
     assert at_work(conn, artifact) == {"canopy worker": []}
+    Presence(agent()).say(artifact, Activity.REVISING, note="Something else")
+    assert at_work(conn, artifact) == {"canopy worker": []}
 
 
 def test_what_an_agent_left_long_ago_is_not_what_it_revises_now(
@@ -506,6 +508,37 @@ def test_what_an_agent_left_long_ago_is_not_what_it_revises_now(
     assert at_work(conn, artifact) == {"canopy worker": []}
 
 
+def test_what_an_agent_let_go_of_it_is_not_at_work_on_until_given_it_again(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = asked(conn, artifact)
+    receipts.saw(agent(), [thread])
+    Presence(agent()).say(artifact, None)
+
+    Presence(agent()).say(artifact, Activity.REVISING, note="Something else")
+    assert at_work(conn, artifact) == {"canopy worker": []}
+
+    receipts.saw(agent(), [thread], given=True)
+    Presence(agent()).say(artifact, Activity.REVISING)
+    assert at_work(conn, artifact) == {"canopy worker": [thread]}
+
+
+def test_the_thread_a_presence_names_is_the_one_whoever_wrote_it(
+    conn: Connection,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    first, second = asked(conn, artifact), asked(conn, artifact, "And this?")
+    Presence(agent()).say(artifact, Activity.REVISING, thread_id=first)
+
+    # As a process from before `threads` was kept writes over it.
+    conn.execute("UPDATE presence SET activity = 'replying', thread_id = %s", (second,))
+
+    assert at_work(conn, artifact) == {"canopy worker": [second]}
+
+
 def test_an_agent_at_it_past_its_hold_is_at_work_on_it_still(
     conn: Connection,
     agent: MakeAgent,
@@ -515,6 +548,7 @@ def test_an_agent_at_it_past_its_hold_is_at_work_on_it_still(
     receipts.saw(agent(), [thread])
     Presence(agent()).say(artifact, Activity.REVISING, lasting=MOST_FOR)
     conn.execute("UPDATE holds SET given_at = given_at - %(by)s, until = until - %(by)s", {"by": MOST_HELD})
+    conn.execute("UPDATE comments SET created_at = created_at - %s", (MOST_HELD,))
 
     Presence(agent()).say(artifact, Activity.REVISING, note="Nearly there")
 

@@ -307,7 +307,7 @@ def at_work(store: Store, artifact_id: str, present: Iterable[Row] | None = None
 
     Returns:
         A row a thread and an agent, the thread a person wrote in last at the end of each agent's: `author_id`,
-        `thread_id`, and `since` when it has been at it; whether what a person last wrote there was `read` before it
+        `thread_id`, and `since` when it has been at it; whether it had `read` what a person last wrote there before it
         said so; and whether it has gone `quiet`, so may be at it no longer.
     """
     if present is not None and not any(p["activity"] in _AT_WORK for p in present):
@@ -316,18 +316,22 @@ def at_work(store: Store, artifact_id: str, present: Iterable[Row] | None = None
         # Each thread's comments are read once, however many agents are at work on it.
         "WITH p AS (SELECT * FROM presence WHERE artifact_id = %(artifact)s AND expires_at > now()"  # noqa: S608  (constant SQL; values are bound)
         " AND activity IN ('revising', 'replying')),"
+        # The thread it named is the one, whoever wrote the row: a process from before `threads` was kept leaves it be.
+        " on_it AS (SELECT p.*, unnest(CASE WHEN p.thread_id IS NULL THEN p.threads ELSE ARRAY[p.thread_id] END) AS id"
+        " FROM p),"
         " c AS (SELECT c.thread_id, c.created_at, w.kind, max(c.created_at) FILTER (WHERE w.kind = 'agent')"
         " OVER (PARTITION BY c.thread_id) AS answered_at FROM comments c JOIN authors w ON w.id = c.author_id"
-        " WHERE c.thread_id IN (SELECT unnest(p.threads) FROM p) AND c.deleted_at IS NULL),"
+        " WHERE c.thread_id IN (SELECT id FROM on_it) AND c.deleted_at IS NULL),"
         " said AS (SELECT thread_id, max(created_at) AS person_at,"
         " min(created_at) FILTER (WHERE created_at > coalesce(answered_at, '-infinity')) AS asked_at"
         " FROM c WHERE kind = 'person' GROUP BY thread_id)"
         f" SELECT p.author_id, t.id AS thread_id, p.since, {IS_QUIET} AS quiet,"
-        # One no agent has read may be named all the same, by an agent told of it some other way.
-        " coalesce(said.person_at <= least(p.said_at, t.seen_at), false) AS read"
-        " FROM p CROSS JOIN unnest(p.threads) AS on_it (id) JOIN threads t ON t.id = on_it.id"
-        " LEFT JOIN said ON said.thread_id = t.id"
+        # One it has not read may be named all the same, told of it some other way: `least` passes over a NULL.
+        " coalesce(said.person_at <= least(p.said_at, t.seen_at, h.given_at), false) AS read"
+        " FROM on_it p JOIN threads t ON t.id = p.id LEFT JOIN said ON said.thread_id = t.id"
+        " LEFT JOIN holds h ON h.thread_id = t.id AND h.author_id = p.author_id"
         " WHERE p.thread_id IS NOT NULL OR t.state = 'open' AND said.asked_at <= p.said_at"
+        " AND said.asked_at <= h.given_at"
         " ORDER BY p.author_id, said.person_at, t.id",
         {"artifact": artifact_id, "quiet": QUIET_AFTER},
     ).fetchall()

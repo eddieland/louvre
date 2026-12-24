@@ -167,16 +167,16 @@ def _receipt(
     at_it: Iterable[Row],
 ) -> dict[str, object]:
     after = _time(thread["person_at"])
+    seen_at = thread["seen_at"]
+    seen = _time(seen_at) if seen_at is not None and _time(seen_at) >= after else None
     done = _first(at for r in agents if r["thread_id"] == thread["id"] and (at := _time(r["at"])) > after)
     working = _first(
         [
             *(at for v in versions if (at := _time(v["created_at"])) > after),
-            # It may have been at it for an earlier comment, and then have said so again for this one.
-            *(max(_time(w["since"]), after) for w in at_it if w["thread_id"] == thread["id"] and w["read"]),
+            # It may have been at it for an earlier comment, and then have said so again once it had read this one.
+            *(max(_time(w["since"]), seen or after) for w in at_it if w["thread_id"] == thread["id"] and w["read"]),
         ],
     )
-    seen_at = thread["seen_at"]
-    seen = _time(seen_at) if seen_at is not None and _time(seen_at) >= after else None
     # A later step implies the earlier: what was done was worked on, and what was worked on was seen.
     working = _first(at for at in (working, done) if at is not None)
     seen = _first(at for at in (seen, working) if at is not None)

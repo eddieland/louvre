@@ -55,8 +55,8 @@ def give(store: Store, thread_ids: Collection[str], afresh: Collection[str]) -> 
         f" least(now() + %(most)s, greatest(now() + %(held_for)s, {_NAMED})) FROM threads t"
         f" WHERE t.id = ANY(%(ids)s) AND (t.id = ANY(%(afresh)s) OR {UNTIL} IS NOT NULL AND NOT EXISTS (SELECT 1"
         " FROM holds h WHERE h.thread_id = t.id AND h.author_id = %(author)s AND h.given_at >= (SELECT"
-        " max(c.created_at) FROM comments c JOIN authors w ON w.id = c.author_id WHERE c.thread_id = t.id"
-        " AND w.kind = 'person'))) ORDER BY t.id"
+        " coalesce(max(c.created_at), '-infinity') FROM comments c JOIN authors w ON w.id = c.author_id"
+        " WHERE c.thread_id = t.id AND w.kind = 'person'))) ORDER BY t.id"
         " ON CONFLICT (thread_id, author_id) DO UPDATE SET display_name = excluded.display_name,"
         " given_at = excluded.given_at, until = greatest(h.until, excluded.until)",
         {
@@ -74,19 +74,21 @@ def keep(store: Store, artifact_ids: Collection[str], lasting: timedelta) -> Non
     """Have the scope's agent hold what it was lately given on `artifact_ids` for `lasting` from now, and no longer.
 
     Longer only while it says it is revising or replying there, for as long as it named; for no time, once it says it
-    is done, it lets go of it. None of it is held past `MOST_HELD` from when it was given.
+    is done, it lets go of it, until it is given it again. None of it is held past `MOST_HELD` from when it was given.
     """
     who = {"author": store.scope.author.id, "most": MOST_HELD}
     # Locked in one order, so two calls by one agent never wait on each other in turn.
     held = store.connection.execute(
         "SELECT h.thread_id FROM holds h JOIN threads t ON t.id = h.thread_id WHERE h.author_id = %(author)s"
-        " AND h.given_at > now() - %(most)s AND t.artifact_id = ANY(%(ids)s) ORDER BY h.thread_id"
-        " FOR NO KEY UPDATE OF h",
+        # One it let go of ended as it was given it.
+        " AND h.until > h.given_at AND h.given_at > now() - %(most)s AND t.artifact_id = ANY(%(ids)s)"
+        " ORDER BY h.thread_id FOR NO KEY UPDATE OF h",
         who | {"ids": sorted(artifact_ids)},
     ).fetchall()
     if held:
         store.connection.execute(
-            f"UPDATE holds h SET until = least(h.given_at + %(most)s, greatest(now() + %(lasting)s, {_NAMED}))"  # noqa: S608  (constant SQL; values are bound)
+            "UPDATE holds h SET until = CASE WHEN %(lasting)s = interval '0' THEN h.given_at ELSE"  # noqa: S608  (constant SQL; values are bound)
+            f" least(h.given_at + %(most)s, greatest(now() + %(lasting)s, {_NAMED})) END"
             " FROM threads t WHERE t.id = h.thread_id AND h.author_id = %(author)s AND h.thread_id = ANY(%(threads)s)",
             who | {"lasting": lasting, "threads": [str(h["thread_id"]) for h in held]},
         )

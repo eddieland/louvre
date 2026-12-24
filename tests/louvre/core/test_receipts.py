@@ -114,6 +114,38 @@ def test_an_agent_that_read_it_and_says_it_is_revising_is_working_on_it(
     assert steps(conn, artifact, thread) == (True, False, False)
 
 
+def test_a_comment_only_another_agent_read_is_not_worked_on(
+    conn: Connection,
+    sam: Store,
+    agent: MakeAgent,
+    artifact: str,
+) -> None:
+    thread = str(ana(conn).comment(artifact, PASSAGE, "Measured?")["thread_id"])
+    receipts.saw(sam, [thread])
+    ana(conn).reply(thread, "No, delete it instead.")
+    receipts.saw(agent(name="reviewer"), [thread])
+
+    Presence(sam).say(artifact, Activity.REVISING)
+
+    assert steps(conn, artifact, thread) == (True, False, False)
+
+
+def test_work_said_again_for_a_later_comment_began_no_sooner_than_it_was_read(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    Presence(sam).say(artifact, Activity.REVISING)
+    thread = str(ana(conn).comment(artifact, PASSAGE, "Measured?")["thread_id"])
+    receipts.saw(sam, [thread])
+    seen = receipts.of(ana(conn), artifact)[thread]["seen_at"]
+
+    Presence(sam).say(artifact, Activity.REVISING)
+
+    receipt = receipts.of(ana(conn), artifact)[thread]
+    assert (receipt["seen_at"], receipt["working_at"]) == (seen, seen)
+
+
 def test_a_thread_an_agent_is_at_work_on_is_not_left_though_its_hold_ended(
     conn: Connection,
     sam: Store,

@@ -404,7 +404,7 @@ class PresenceSet(Request):
         StrictStr | None,
         Field(
             description="The thread replying is in, or the one revising is for. Omitted, revising is shown at each "
-            "comment you have read and nobody has answered.",
+            "comment you read in the last fifteen minutes that nobody has answered.",
         ),
     ] = None
     seconds: Annotated[
