@@ -16,7 +16,8 @@ Next: how that changes later milestones, docs, or open questions.
 The milestones after M0 were written down 2026-10-23 from [REQUIREMENTS](../REQUIREMENTS.md): the UI and the
 interaction first, over mock data, then the store under them, at the operator's word. M8 onward were written down
 2026-10-24, at the operator's word: comparing versions, files beside a version, then maps. M14 onward were written down
-2026-12-21, from where Louvre stands then, below.
+2026-12-21, from where Louvre stands then, below. M21 onward were written down 2026-12-24, from the five moments
+below.
 
 ## Where Louvre stands
 
@@ -81,8 +82,7 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M19. Louvre's tools, settled with canopy](M19-contract-settled.md): proposed; not started.
 - [M20. Reaching people away from Louvre](M20-reach.md): proposed; not started. After M6.
 - [M21. No comment stranded](M21-no-comment-stranded.md): proposed 2026-12-24; not started.
-- [M22. An agent's work shows at your comment](M22-work-at-the-comment.md): proposed 2026-12-24; tried in a draft pull
-  request, for the operator to judge.
+- [M22. An agent's work shows at your comment](M22-work-at-the-comment.md): proposed 2026-12-24; not started.
 - [M23. What changed since you were here](M23-since-you-were-here.md): proposed 2026-12-24; not started.
 - [M24. Several agents, one calm line](M24-several-agents-calm.md): proposed 2026-12-24; not started.
 
@@ -97,13 +97,15 @@ Chromium at 1440 by 900 and 390 by 844, with a scripted agent, and a real one ov
 | | The page moves as five arrive, read from the top | 91 px | 150 px | 0 px (M24) |
 | Where it works | Shown on the page | no | no | on your comment's passage (M22) |
 | Your comment is picked up, and answered | Seen, with a real agent | 0.3 s | 0.4 s | under 0.5 s |
-| | Said at the comment what the agent will do | never | never | 0.5 s after it says so (M22) |
+| | Said there what it will do, while it revises | never | never | 0.5 s after it says so (M22) |
+| | From the comment to the version, a real agent | 23 s | 24 s | the agent's own time |
+| | Of that, the agent at work and only Seen shown | 19 s | 20 s | under 0.5 s (M22) |
 | | Read by an agent that then died | lost | lost | given to the next one (M21) |
 | The page changes before your eyes | From the version to its changes marked | 0.16 to 0.23 s | 0.15 to 0.21 s | under 0.5 s |
 | | The reader's place moves | 0 px | 0 px | 0 px |
 | | Changes since you last read, on opening | not said | not said | one act away (M23) |
-| An agent that stopped is not shown as working | After a crash, still "revising" | 300 s | 300 s | 120 s at most (M21) |
-| | After its client closed, still "waiting" | 312 s | 312 s | 2 s (M21) |
+| An agent that stopped is not shown as working | After a crash, still "revising", its default time (900 s at most) | 300 s | 300 s | 120 s at most (M21) |
+| | After its client closed, still "waiting", in a five-minute wait (65 s in a default one) | 312 s | 312 s | 2 s (M21) |
 
 Each holds with several agents at once, on a phone, with reduced motion, and for a screen reader, or it does not count.
 
@@ -148,8 +150,8 @@ What still hurts, the worst first:
   `louvre up` says, and let the catalogue read itself again while it is empty.
 - **A download of Postgres that fails once** ends the install with advice about `--database-url`. A 404 from Maven
   Central did, and was gone on the next run. Proposal: try again, then say first to run the line again.
-- **Two versions seconds apart** are each compared with the one before, so the first one's marks go before they are
-  read. Proposal: compare with the version the reader last commented on, until they comment again.
+- **Two versions seconds apart** (M23) are each compared with the one before, so the first one's marks go before they
+  are read. Proposal: compare with the version the reader last acted on, until they act again.
 - **Many versions on a phone** push Changes, Edit, and Comment off the toolbar's edge, which scrolls sideways and does
   not say so. Proposal: the versions scroll by themselves, and the actions stay.
 - **An agent waiting on a whole origin** (`feedback_wait` by `origin`) shows as waiting on none of its pages. Proposal:
