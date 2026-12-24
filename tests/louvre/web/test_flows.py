@@ -1878,6 +1878,26 @@ def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(con
     expect(field).to_be_in_viewport(ratio=1)
 
 
+def test_an_answer_that_replaces_another_is_beside_its_own_question(context: BrowserContext) -> None:
+    secret = mint(context)
+    ask = """<p>{0}</p><button onclick="this.textContent = 'Chosen'; louvre.answer('{0}', 'Yes')">Yes to {0}</button>"""
+    long = "".join(f"<p>Line {n} of the report.</p>" for n in range(100))
+    content = ask.format("Ship it?") + long + ask.format("Tell the team?")
+    made = {"title": "Two questions", "content_type": "text/html"}
+    artifact = json.loads(call(context, secret, "artifact_publish", content=content, **made))["artifact_id"]
+    page = context.new_page()
+    page.goto(f"/a/{artifact}")
+    frame = page.frame_locator("iframe.exhibit")
+    field = page.locator(".thread[data-id=draft] textarea")
+
+    for question in ("Ship it?", "Tell the team?"):
+        frame.get_by_role("button", name=f"Yes to {question}").click()
+        expect(field).to_have_value(re.compile(re.escape(question)))
+        expect(field).to_be_focused()
+        expect(field).to_be_in_viewport(ratio=1)
+        expect(frame.locator("p", has_text=question)).to_be_in_viewport()
+
+
 def test_a_reader_with_seven_pages_shown_still_comments_at_once(context: BrowserContext) -> None:
     # Seven artifacts, as Chromium asks once for two pages that ask the same.
     artifacts = [publish(context) for _ in range(7)]

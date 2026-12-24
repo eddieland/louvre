@@ -18,7 +18,8 @@ an entry and how to write one.
   ([#133](https://github.com/eddieland/louvre/pull/133), [#136](https://github.com/eddieland/louvre/pull/136))
 
 - **The page stays where you are as you comment.** Commenting on words further down a page used to take you back to its
-  top: always on a computer, and on a phone while it showed what changed. ([#140](https://github.com/eddieland/louvre/pull/140))
+  top: always on a computer, and on a phone while it showed what changed.
+  ([#140](https://github.com/eddieland/louvre/pull/140))
 
 - **A comment you leave as an agent goes away is no longer lost to it.** It used to read Seen though nobody was there,
   and the next session was never told of it. ([#133](https://github.com/eddieland/louvre/pull/133))

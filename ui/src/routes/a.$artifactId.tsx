@@ -56,8 +56,9 @@ const TOUCH = '(pointer: coarse)'
 const READING: PositionOptions = { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 }
 /** How long Undo stays offered after a thread is resolved, in milliseconds. */
 const UNDO_MS = 5000
-/** How long a new comment waits for the page to say where its words are, in milliseconds. */
-const UNPLACED_MS = 500
+/** How long a new comment's note is kept on the screen while the page says where its words are, in milliseconds: past
+ *  the longest a map takes to pan to a place. */
+const PLACED_MS = 2000
 
 function isGone(thread: Thread): boolean {
     return thread.anchor_status === 'passage_gone'
@@ -223,8 +224,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [locating, setLocating] = useState(false)
     // A thread opened from the comparison's summary, to scroll to once the page has placed its passage.
     const pendingScroll = useRef<string | null>(null)
-    // Whether a draft was just started, and is not yet known to be on the screen.
-    const arriving = useRef(false)
+    // Where a draft just started was last placed on the page, for its note to be brought to the screen; null once it
+    // has settled there.
+    const arriving = useRef<number | null>(null)
     // A place the map is to pan and zoom to, once the frame has been told of its mark.
     const pendingShow = useRef<string | null>(null)
     // The threads with news for the reader on this visit: kept once the page has marked them read, so they still say
@@ -419,7 +421,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             // A comment goes on the page as it is: the comparison makes way for the threads.
             turnTo(here)
         }
-        arriving.current = !narrow
+        arriving.current = narrow ? null : Number.NaN
         // Where the draft before this one was is not where this one is.
         setPlaces((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== 'draft')))
         setDraft({ id: 'draft', anchor, place: onMap, state: 'draft', ...start })
@@ -500,18 +502,22 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     })
     useEffect(() => scrollPending())
 
-    // A draft's note is by its words once the margin has placed it. What of it is still off the screen, as when it was
+    // A draft's note is by its words once the margin has placed it. What of it is off the screen then, as when it was
     // started from the toolbar or by the page's own controls, is scrolled to, and no further.
     const arrive = useEffectEvent((late = false) => {
         const rail = railRef.current
         const note = noteOf(rail, 'draft')
         const waiting = comparing !== null || (draft?.anchor && !places['draft'] && !late)
-        if (!arriving.current || !rail || !note || waiting) {
+        if (arriving.current === null || !rail || !note || waiting) {
             return
         }
-        arriving.current = false
         // Where it comes to rest, as the margin moves its notes there over a moment.
         const top = rail.getBoundingClientRect().top + Number.parseFloat(note.style.top)
+        const at = Math.round(top + scrollY)
+        if (at === arriving.current) {
+            return
+        }
+        arriving.current = at
         const below = top + note.offsetHeight + GAP - innerHeight
         if (top < GAP || below > 0) {
             scrollBy({ top: top < GAP ? top - GAP : below, behavior: 'smooth' })
@@ -524,7 +530,10 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         if (!draft) {
             return
         }
-        const timer = setTimeout(() => arrive(true), UNPLACED_MS)
+        const timer = setTimeout(() => {
+            arrive(true)
+            arriving.current = null
+        }, PLACED_MS)
         return () => clearTimeout(timer)
     }, [draft])
 
