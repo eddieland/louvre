@@ -285,6 +285,23 @@ revising. A reader never sees which of the two brought a change, nor that a ques
 - **A reader of an older version**, chosen by its pill, stays on it; the toast says the new one is out, and the note
   under the toolbar links to it.
 
+## Since you were here
+
+Most versions land while nobody watches, so a page opened again says what came since (REQUIREMENTS U8). To a signed-in
+reader who had read an earlier version, the latest one says under the toolbar, at the page's width, in Instrument Sans
+at 13 and `muted`: "3 versions since you were here, at version I." and "Show what changed" in `accent`. Under it, what
+the agent said of each version that carries a note (REQUIREMENTS U17), the newest first, its numeral in `muted` and the
+note in `ink`: three of them, and the rest behind "2 earlier notes".
+
+- **It offers, and never starts.** They may have come to read: nothing is marked, moved, or said in a toast until they
+  ask. It goes once they have been shown those changes, whichever way they came to them, and is not there the next time
+  they open the page, since opening it is reading it.
+- **The one act** turns the comparison on since the version they had read ("Changes") and goes to its first change: the
+  note open, in the margin or in the sheet, its passage a third of the way down the screen, and the keyboard's focus on
+  the note. With no text changed, it opens the summary, which says so. Under reduced motion the page goes there at once.
+  A comment being written is sent or cancelled first, as a toast says.
+- What a reader had read is one number for each artifact, theirs alone: no agent, owner, or other reader is told it.
+
 ## Answers
 
 An artifact's own controls, such as an option's button or a checklist, can answer from the page with

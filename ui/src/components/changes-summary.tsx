@@ -30,6 +30,7 @@ export function ChangesSummary({ comparison, threads, since, active, onOpenThrea
         <section
             className={active ? 'thread changes-summary is-active' : 'thread changes-summary'}
             data-id={SUMMARY}
+            tabIndex={-1}
             aria-label="What changed"
         >
             <span className="change-kind">Since version {roman(comparison.base)}</span>

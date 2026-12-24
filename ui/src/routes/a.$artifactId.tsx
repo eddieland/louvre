@@ -14,6 +14,7 @@ import { Frame, MOST_HEIGHT } from '@/components/frame'
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
 import { PresenceLine } from '@/components/presence'
+import { SinceLine } from '@/components/since'
 import { ThreadNote } from '@/components/thread-note'
 import type { Draft } from '@/components/thread-note'
 import { SignInLink } from '@/components/sign-in'
@@ -163,7 +164,9 @@ function ArtifactPage() {
             </>
         )
     }
-    if (!detail.data || !session.data) {
+    // Opened afresh, never from what this tab kept of it: what came while its reader was away is offered to them, and
+    // what they had read is as the server has it now.
+    if (!detail.data || !detail.isFetchedAfterMount || !session.data) {
         return <Header />
     }
     return (
@@ -250,6 +253,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // writing, its changes to be marked after.
     const followed = useRef(artifact.latest_version)
     const told = useRef(artifact.latest_version)
+    // The newest version the reader had read before they opened the page, until they are shown what changed since it.
+    const [lastRead, setLastRead] = useState(detail.read_version)
+    if (lastRead !== null && comparing !== null && comparing <= lastRead) {
+        setLastRead(null)
+    }
+    // Whether the page is to go to the comparison's first change, once it is placed.
+    const pendingFirst = useRef(false)
+    // The change it went to, whose note is to have the focus once it is open: in the sheet, none can before.
+    const pendingFocus = useRef<string | null>(null)
     // How many drafts were started on this visit.
     const drafts = useRef(0)
     // A place the map is to pan and zoom to, once the frame has been told of its mark.
@@ -412,9 +424,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         const at = places[id]
         if (frame && at) {
             const top = frame.getBoundingClientRect().top + scrollY + at.top
-            scrollTo({ top: Math.max(0, top - innerHeight / 3), behavior: 'smooth' })
+            scrollTo({ top: Math.max(0, top - innerHeight / 3), behavior: glide() })
         } else {
-            noteOf(railRef.current, id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+            noteOf(railRef.current, id)?.scrollIntoView({ block: 'center', behavior: glide() })
         }
     }
 
@@ -451,6 +463,49 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             scrollToPassage(id)
         }
     }
+
+    // What changed since the reader last read it, marked, and the page taken to the first of it.
+    const showSince = (read: number) => {
+        if (writing('see what changed')) {
+            return
+        }
+        setHover(null)
+        setActive(null)
+        followed.current = artifact.latest_version
+        pendingFirst.current = true
+        turnTo({ ...here, changes: read })
+    }
+    const goToFirst = useEffectEvent((late = false) => {
+        // One with no words to find has no place in the page, and its note is at the top of the margin.
+        const first = placedChanges[0] ?? (late ? unplacedChanges[0] : undefined)
+        if (!pendingFirst.current || !comparison || (!first && changes.length > 0)) {
+            return
+        }
+        pendingFirst.current = false
+        const id = first?.id ?? SUMMARY
+        pendingFocus.current = id
+        openChange(id)
+        scrollToPassage(id)
+    })
+    useEffect(() => goToFirst())
+    const focusPending = useEffectEvent(() => {
+        const id = pendingFocus.current
+        if (id === null || active !== id) {
+            return
+        }
+        pendingFocus.current = null
+        // What led here is gone from the page, and the focus with it.
+        const note = noteOf(railRef.current, id)
+        ;(note?.querySelector<HTMLElement>('.thread-open') ?? note)?.focus({ preventScroll: true })
+    })
+    useEffect(() => focusPending())
+    useEffect(() => {
+        if (!comparison) {
+            return
+        }
+        const timer = setTimeout(() => goToFirst(true), UNPLACED_MS)
+        return () => clearTimeout(timer)
+    }, [comparison])
 
     // To the next thread with news after the active one, open or resolved, in the order they were started.
     const nextFresh = () => {
@@ -600,15 +655,15 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
         const editingOne = railRef.current?.querySelector('.comments textarea') ?? null
         return draft !== null || editingOne !== null || (active !== null && Boolean(replies[active]?.trim()))
     }
-    const writing = () => {
+    const writing = (then: string) => {
         const found = unsent()
         if (found) {
-            setToast({ text: 'Send or cancel your comment, then edit the page.' })
+            setToast({ text: `Send or cancel your comment, then ${then}.` })
         }
         return found
     }
     const toggleEditing = () => {
-        if (!editing.on && writing()) {
+        if (!editing.on && writing('edit the page')) {
             return
         }
         setActive(null)
@@ -631,7 +686,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
 
     // The reader's unsent changes, taken to the version that came while they made them.
     const takeEdits = (from: number) => {
-        if (!editing.on && writing()) {
+        if (!editing.on && writing('edit the page')) {
             return
         }
         const { taken, clashed, from: old } = editing.take(from, artifact.latest_version)
@@ -1234,6 +1289,13 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             {held && editing.sent && !editing.on ? (
                 <HeldLine held={held} changes={editing.sent.changes} onOpen={openSent} />
             ) : null}
+            {lastRead !== null && lastRead < version && latest && comparing === null && !editing.on ? (
+                <SinceLine
+                    read={lastRead}
+                    versions={versions.filter((v) => v.n > lastRead)}
+                    onShow={() => showSince(lastRead)}
+                />
+            ) : null}
             {signedIn && comparing === null && stranded !== null ? (
                 <p className="older">
                     {left === 1 ? '1 change of yours, not sent, is' : `${left} changes of yours, not sent, are`} on
@@ -1471,6 +1533,11 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
             ) : null}
         </>
     )
+}
+
+/** How the page goes to what its reader asked for: over a moment, or at once under reduced motion. */
+function glide(): ScrollBehavior {
+    return globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 }
 
 /** Whether the keyboard is in the artifact's frame, kept current: the browser's `:focus` is not of a frame it is in. */

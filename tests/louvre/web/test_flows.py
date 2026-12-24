@@ -2042,6 +2042,70 @@ def test_a_version_comes_with_its_changes_marked_beside_the_thread_that_asked_fo
     expect(page.locator(".rail > .change")).to_have_count(3)
 
 
+@pytest.mark.parametrize("width", [1440, 390], ids=["laptop", "phone"])
+def test_a_reader_back_after_three_versions_is_offered_what_changed_and_taken_to_the_first_of_it(
+    context: BrowserContext,
+    width: int,
+) -> None:
+    secret = mint(context)
+    lines = [f"Line {n} of the report." for n in range(120)]
+    made = {"title": "Cache report", "content_type": "text/html"}
+
+    def publish(note: str = "", **which: str) -> str:
+        if note:
+            call(context, secret, "presence_set", activity="revising", note=note, **which)
+        content = "".join(f"<p>{text}</p>" for text in lines)
+        said = call(context, secret, "artifact_publish", content=content, **made, **which)
+        return str(json.loads(said)["artifact_id"])
+
+    def opened() -> None:
+        """Wait until the page is drawn, thousands of pixels tall, and the server knows that it was read."""
+        expect(page.locator("iframe.exhibit")).to_have_css("height", re.compile(r"^\d{4,}(\.\d+)?px$"))
+        path = f"/api/artifacts/{artifact}"
+        deadline = time.monotonic() + DEADLINE
+        while (said := context.request.get(path).json())["read_version"] != said["artifact"]["latest_version"]:
+            assert time.monotonic() < deadline, "the page was never marked read"
+            page.wait_for_timeout(50)
+
+    artifact = publish()
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 844})
+    since = page.get_by_role("region", name="Since you were here")
+    page.goto(f"/a/{artifact}")
+    opened()
+    expect(since).to_have_count(0)
+
+    page.goto("/")
+    for line, note in ((70, "Naming the seventieth"), (90, ""), (110, "Naming the last ones")):
+        lines[line] = f"The line numbered {line}, reworded."
+        publish(note, artifact_id=artifact)
+    # Back by the page's own links, so the tab still holds what it read before: it is offered, and nothing is marked.
+    page.go_back()
+    expect(since).to_contain_text("3 versions since you were here, at version I.")
+    expect(since.locator("li")).to_have_text(["IV Naming the last ones", "II Naming the seventieth"])
+    opened()
+    expect(page.locator(".compare-bar, .rail > .change, .toast")).to_have_count(0)
+    assert page.evaluate("scrollY") == 0
+
+    # By the keyboard, whose place is then the first change's note.
+    since.get_by_role("button", name="Show what changed").press("Enter")
+    changed = page.locator(".rail > .change")
+    expect(changed).to_have_count(3)
+    first = page.frame_locator("iframe.exhibit").locator("p", has_text="numbered 70")
+    expect(first).to_be_in_viewport(ratio=1)
+    expect(page.locator(".change.is-active")).to_contain_text("numbered 70")
+    expect(page.locator(".change.is-active button")).to_be_focused()
+    expect(since).to_have_count(0)
+
+    # What they have been shown is not offered again, nor what they opened and left.
+    page.get_by_role("button", name="Changes", exact=True).evaluate("(control) => control.click()")
+    expect(changed).to_have_count(0)
+    expect(since).to_have_count(0)
+    page.reload()
+    opened()
+    expect(since).to_have_count(0)
+
+
 def test_the_page_stays_put_as_its_reader_comments_and_looks_at_what_changed(context: BrowserContext) -> None:
     secret = mint(context)
     long = "".join(f"<p>Line {n} of the report.</p>" for n in range(200))

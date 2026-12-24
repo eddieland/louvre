@@ -167,6 +167,7 @@ def test_a_new_version_is_news_to_those_who_take_part(conn: Connection, agent: M
 def test_a_read_never_moves_back_or_past_what_the_artifact_has(conn: Connection, agent: MakeAgent, ana: Store) -> None:
     worker = agent()
     artifact = publish(worker)
+    assert inbox.last_read(conn, "dev:ana", artifact) is None
     ana.comment(artifact, None, "Shorter, please.")
     worker.publish(title="Checkout", content_type="text/html", content="<p>Shorter.</p>", artifact_id=artifact)
     inbox.read(conn, "dev:ana", artifact, version=99, through=10**12)
@@ -177,6 +178,8 @@ def test_a_read_never_moves_back_or_past_what_the_artifact_has(conn: Connection,
 
     [entry] = inbox.inbox(conn, "dev:ana")
     assert (entry["read_version"], entry["unread"]) == (2, 1)
+    assert inbox.last_read(conn, "dev:ana", artifact) == 2
+    assert inbox.last_read(conn, "dev:raj", artifact) is None
 
 
 def test_reading_everything_empties_the_inbox_and_a_deleted_artifact_leaves_it(

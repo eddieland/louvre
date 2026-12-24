@@ -183,6 +183,8 @@ export interface Detail {
     versions: Version[]
     /** Whether the signed-in person owns it, and so may delete it. */
     owned: boolean
+    /** The newest version the signed-in person had read as this was asked, or null for none or nobody. */
+    read_version: number | null
     /** What to watch it from for a change (lib/watch), or null where the server lets no page wait. */
     watch: string | null
 }
