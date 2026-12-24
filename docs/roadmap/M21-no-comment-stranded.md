@@ -17,9 +17,10 @@ one is.
 - While a comment is held, `feedback_pending` and `louvre pending` say so, and when the hold ends, so a session that
   starts meanwhile knows to ask again.
 - Threads read before this ships are not listed until a person writes in them again, so an upgrade brings no flood. A
-  decision's answers can be stranded the same way; they wait until this has worked for comments.
+  decision's answers can be stranded the same way; they wait until this has worked for comments. So can
+  what a person writes in a thread already resolved: it is given once, as any unread word is, and not again.
 - An agent silent past its hold may be alive, writing a long page, and then two have the comment. That is better than
-  none having it, and the page shows both.
+  none having it. The page shows both, or one where they are sessions of one agent, which cannot be told apart.
 - The thread says so where the person reads it, in place of a receipt that no longer moves: that the agent that read it
   was last heard from at such a time, and that the next one to ask what waits is given it. A sentence, not an alarm.
 - What the page says of an agent is held to what Louvre has heard. One that said it is at work is shown so while its
@@ -41,8 +42,8 @@ Accept: with two comments read, a version published for one, and the agent then 
 work within two minutes and says what happens next; a new session of the same agent, started at once, is told that the
 other comment is held and until when, is given it by `feedback_pending` within three minutes, and answers it. With an
 agent killed while it waits, the page stops saying so within two seconds. `feedback_pending`, asked by two sessions at
-once, gives a comment to one of them, and to no other while the first is within its hold; `feedback_wait` and the feeds
-still give every reader everything (L3).
+once, gives a comment to one of them, and to no other while the first is within its hold and no person has written more;
+`feedback_wait` and the feeds still give every reader everything (L3).
 
 Status: in progress: the page no longer shows an agent that stopped as at work, and a comment an agent left is given to
 the next that asks. Next: what the thread says.

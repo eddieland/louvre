@@ -12,7 +12,7 @@ import pytest
 from louvre.core import accounts, db, presence, purge, receipts
 from louvre.core.db import Connection
 from louvre.core.holds import HELD_FOR, MOST_HELD
-from louvre.core.pending import pending
+from louvre.core.pending import MOST, pending
 from louvre.core.presence import Activity, Presence
 from louvre.core.store import Store
 from tests.conftest import BASE_URL, MakeAgent, person
@@ -173,6 +173,38 @@ def test_reading_and_waiting_never_keep_it_as_they_may_be_the_next_sessions(
     aged(conn, timedelta(seconds=30))
 
     assert given(pending(sam)) == [thread]
+
+
+def test_reading_it_again_once_its_hold_ended_does_not_keep_it_from_the_next(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    thread = comment(conn, artifact)
+    receipts.saw(sam, [thread])
+    aged(conn, HELD_FOR)
+
+    # A session looking around, over and over, takes nothing: only one that asks what waits does.
+    for _ in range(3):
+        receipts.saw(sam, [thread])
+        aged(conn, timedelta(seconds=30))
+
+    assert given(pending(sam)) == [thread]
+    assert given(pending(sam), "held") == [thread]
+
+
+def test_the_held_are_told_beside_the_most_it_gives(conn: Connection, sam: Store, artifact: str) -> None:
+    held = comment(conn, artifact, "Held")
+    receipts.saw(sam, [held])
+    for n in range(MOST):
+        comment(conn, artifact, f"Comment {n}")
+
+    found = pending(sam)
+
+    assert (len(given(found)), given(found, "held")) == (MOST, [held])
+    # Past the most, how many more are held is said.
+    assert found["more"] == {"threads": 0, "decisions": 0, "held": 0}
+    assert pending(sam)["more"] == {"threads": 0, "decisions": 0, "held": 1}
 
 
 def test_saying_it_is_at_work_keeps_it_for_as_long_as_it_names(conn: Connection, sam: Store, artifact: str) -> None:

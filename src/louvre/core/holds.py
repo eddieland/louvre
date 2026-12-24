@@ -1,8 +1,8 @@
 """Holds: which agents were given a comment, and until when it is theirs to answer (REQUIREMENTS U15, U18).
 
 An agent that is given a thread, by whichever call reads it, holds it for `HELD_FOR`. Until then `feedback_pending`
-(louvre.core.pending) gives it to nobody else and says when to ask again; after, unanswered, it gives it to the next
-session that asks. So a comment never waits on an agent that is no longer there.
+(louvre.core.pending) gives it to nobody else, unless a person writes more in it, and says when to ask again; after,
+unanswered, it gives it to the next session that asks. So a comment never waits on an agent that is no longer there.
 
 Two sessions of one agent look the same: they share a token, a client sends nothing that tells one from the next, and
 MCP has no sessions since its version of 2026-07-28 (D010). So a hold is safe without telling them apart. A call that
@@ -36,20 +36,21 @@ _NAMED: Final = (
 )
 
 
-def give(store: Store, thread_ids: Collection[str], unread: Collection[str]) -> None:
-    """Have the scope's agent hold the threads `thread_ids` its call read, of which `unread` had words new to agents.
+def give(store: Store, thread_ids: Collection[str], afresh: Collection[str]) -> None:
+    """Have the scope's agent hold the threads `thread_ids` its call read, `afresh` those named, though it did before.
 
-    For `HELD_FOR`, or for as long as it has said it is at work there: an agent may say so in the same breath. One it
-    holds already it holds no longer for reading again. One no agent has held, read before holds were kept, it
-    does not hold.
+    For `HELD_FOR`, or for as long as it has said it is at work there: an agent may say so in the same breath. Afresh
+    are those with words new to agents, and those `feedback_pending` gives it. Any other it has held before it does not
+    hold again for reading it again, or one looking on and on would keep it from everyone; nor one no agent has held,
+    read before holds were kept.
     """
     author = store.scope.author
     store.connection.execute(
         "INSERT INTO holds AS h (thread_id, author_id, display_name, given_at, until)"  # noqa: S608  (constant SQL; values are bound)
         " SELECT t.id, %(author)s, %(name)s, now(),"
         f" least(now() + %(most)s, greatest(now() + %(held_for)s, {_NAMED})) FROM threads t"
-        f" WHERE t.id = ANY(%(ids)s) AND (t.id = ANY(%(unread)s) OR {UNTIL} IS NOT NULL AND NOT EXISTS (SELECT 1"
-        " FROM holds h WHERE h.thread_id = t.id AND h.author_id = %(author)s AND h.until > now())) ORDER BY t.id"
+        f" WHERE t.id = ANY(%(ids)s) AND (t.id = ANY(%(afresh)s) OR {UNTIL} IS NOT NULL AND NOT EXISTS (SELECT 1"
+        " FROM holds h WHERE h.thread_id = t.id AND h.author_id = %(author)s)) ORDER BY t.id"
         " ON CONFLICT (thread_id, author_id) DO UPDATE SET display_name = excluded.display_name,"
         " given_at = excluded.given_at, until = greatest(h.until, excluded.until)",
         {
@@ -58,7 +59,7 @@ def give(store: Store, thread_ids: Collection[str], unread: Collection[str]) -> 
             "held_for": HELD_FOR,
             "most": MOST_HELD,
             "ids": list(thread_ids),
-            "unread": list(unread),
+            "afresh": list(afresh),
         },
     )
 

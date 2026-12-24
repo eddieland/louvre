@@ -472,7 +472,9 @@ def test_what_a_person_says_as_a_wait_s_answer_is_made_is_still_to_read(
 
     assert (len(listed(given["comments"])), len(listed(given["edits"]))) == (1, 1)
     unread = pending(agent())
-    assert [[c["body"] for c in t["comments"]] for t in listed(unread["threads"])] == [["Nor the next."]]
+    # With what it answers to, as no agent has written since.
+    [[*_, newest]] = [[c["body"] for c in t["comments"]] for t in listed(unread["threads"])]
+    assert newest == "Nor the next."
     assert [[a["choices"] for a in d["answers"]] for d in listed(unread["decisions"])] == [[["Wait"]]]
 
 

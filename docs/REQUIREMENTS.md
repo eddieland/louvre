@@ -175,14 +175,15 @@ pending` says the same in a few lines, and nothing when nothing waits, for whate
 Reading them is seeing them.
 
 A comment never waits on an agent that is no longer there (M21, 2026-12-24). An agent given a thread, by whichever call
-reads it, holds it for two minutes. Until then `feedback_pending` gives it to no other, and says who holds it and until
-when; after, while it is open and unanswered, it gives it to the next session that asks, alone, with who read it before
-and what was published since. Two sessions of one agent cannot be told apart (D010), so what only reads or waits, which
-the next session does too, keeps nothing. What an agent does keeps it: saying with `presence_set` that it revises or
-replies, for as long as it names, and publishing or commenting on the artifact, for two minutes more; never past fifteen
-minutes from when it was given. Saying it is done lets go. An agent silent for longer may be alive, and then two have
-the comment, which is better than none. A thread read before holds were kept is given to nobody until a person writes in
-it again, so an upgrade brings no flood. `feedback_wait` and the feeds still give every reader everything (L3).
+reads it, holds it for two minutes. Until then `feedback_pending` gives it to no other, unless a person writes more in
+it, and says who holds it and until when; after, while it is open and unanswered, it gives it to the next session that
+asks, alone, with who read it before and what was published since. Two sessions of one agent cannot be told apart
+(D010), so what only reads or waits, which the next session does too, keeps nothing. What an agent does keeps it: saying
+with `presence_set` that it revises or replies, for as long as it names, and publishing or commenting on the artifact,
+for two minutes more; never past fifteen minutes from when it was given. Saying it is done lets go. An agent silent for
+longer may be alive, and then two have the comment, which is better than none. A thread read before holds were kept is
+given to nobody until a person writes in it again, so an upgrade brings no flood. `feedback_wait` and the feeds still
+give every reader everything (L3).
 
 ### U16. The open page follows the agent's new versions
 

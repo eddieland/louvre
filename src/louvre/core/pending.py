@@ -62,7 +62,7 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
     found_decisions = [_decision(d, answers) for d in decisions]
     # Before they are marked seen: were this to fail, they would read Seen and no agent have them.
     edits = patches.carried(store, _ids(waiting), within=FINDING_WITHIN)
-    threads, held = _taken(store, where, _ids(waiting))
+    threads, held, more_held = _taken(store, where, _ids(waiting))
     # Seen up to what was read, not now: an answer given since this read is still to find.
     receipts.saw_answers(store, *_newest(decisions, "decision_id", "answered_at"))
     assert cursors is not None  # noqa: S101  (an aggregate answers one row)
@@ -72,7 +72,7 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
         "decisions": found_decisions,
         "held": held,
         "edits": [e for e in edits if e["thread_id"] in given],
-        "more": {"threads": _more(waiting), "decisions": _more(decisions)},
+        "more": {"threads": _more(waiting), "decisions": _more(decisions), "held": more_held},
         "since": int(str(cursors["since"])),
         "decisions_since": int(str(cursors["decisions_since"])),
     }
@@ -98,9 +98,10 @@ _WAITING: Final = (
     f"{_PERSONS}{_THEIRS_IS_NEWEST} AND (t.seen_at IS NULL OR t.seen_at < max(c.created_at)"
     f" OR t.state = 'open' AND {holds.UNTIL} <= now()){_NEWEST_FIRST}"
 )
-#: And the ones an agent has now, which are not given again until its hold ends.
+#: And the ones an agent has now, but for those just `given`: not given again until its hold ends, or a person writes.
 _HELD: Final = (
-    f"{_PERSONS} AND t.id IN (SELECT h.thread_id FROM holds h WHERE h.until > now()){_THEIRS_IS_NEWEST}"  # noqa: S608  (constant SQL)
+    f"{_PERSONS} AND t.id IN (SELECT h.thread_id FROM holds h WHERE h.until > now())"  # noqa: S608  (constant SQL)
+    f" AND t.id <> ALL(%(given)s){_THEIRS_IS_NEWEST}"
     f" AND t.state = 'open' AND t.seen_at >= max(c.created_at){_NEWEST_FIRST}"
 )
 #: A decision waits while it is open and holds an answer newer than when an agent last read its answers.
@@ -121,17 +122,19 @@ def _taken(
     store: Store,
     where: Mapping[str, object],
     waiting: Collection[str],
-) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+) -> tuple[list[dict[str, object]], list[dict[str, object]], int]:
     """Give the scope's agent the threads `waiting`, as they are now, but for those another took since they were found.
 
     A person is shown them, and given none.
 
     Returns:
-        The threads, and those held by others.
+        The threads, those held by others, and how many more of those there are.
     """
-    with store.writing():
+    taking = bool(waiting) and store.scope.via == Via.MCP
+    # Nothing is written, and nobody woken, where there is nothing to give.
+    with store.writing() if taking else store.reading():
         conn = store.connection
-        if waiting and store.scope.via == Via.MCP:
+        if taking:
             # Whoever asks at the same moment waits here, and then finds them held.
             conn.execute("SELECT 1 FROM threads WHERE id = ANY(%s) ORDER BY id FOR NO KEY UPDATE", (sorted(waiting),))
         rows = conn.execute(_WAITING, {**where, "only": list(waiting)}).fetchall() if waiting else []
@@ -149,10 +152,10 @@ def _taken(
         readers = holds.of(store, ids)
         threads = [_thread(r, comments, versions, readers) for r in rows]
         # Seen up to what was read, not now: a comment written since is still to find.
-        receipts.saw(store, *_newest(rows, "thread_id", "person_at"))
-        others = [r for r in conn.execute(_HELD, {**where, "only": None}).fetchall() if r["thread_id"] not in ids]
+        receipts.saw(store, *_newest(rows, "thread_id", "person_at"), given=True)
+        others = conn.execute(_HELD, {**where, "only": None, "given": ids}).fetchall()
         given = holds.of(store, _ids(others))
-    return threads, [_held(r, given) for r in others]
+    return threads, [_held(r, given) for r in others], _more(others)
 
 
 def _thread(

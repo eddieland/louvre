@@ -24,13 +24,20 @@ from louvre.core.presence import IS_QUIET, QUIET_AFTER
 from louvre.core.store import Row, Store, Via, iso
 
 
-def saw(store: Store, thread_ids: Iterable[str], through: Mapping[str, datetime] | None = None) -> None:
+def saw(
+    store: Store,
+    thread_ids: Iterable[str],
+    through: Mapping[str, datetime] | None = None,
+    *,
+    given: bool = False,
+) -> None:
     """Note that an agent's call, through `store`, read the threads `thread_ids`; a person's notes nothing.
 
-    The agent then holds them (louvre.core.holds). A thread is written only when a person has commented in it since an
-    agent last saw it, so reading over and over writes nothing. A thread is seen up to the newest comment its
-    call read where `through` gives it, else up to now, which can pass a comment written while the call ran: `pending`,
-    which finds unread threads by this mark alone, gives it, as a call that may take long after its read does (`fed`).
+    The agent then holds them, those it left before only where they are `given` to it (louvre.core.holds). A thread is
+    written only when a person has commented in it since an agent last saw it, so reading over and over writes nothing.
+    A thread is seen up to the newest comment its call read where `through` gives it, else up to now, which can pass a
+    comment written while the call ran: `pending`, which finds unread threads by this mark alone, gives it, as a call
+    that may take long after its read does (`fed`).
     """
     found = sorted(set(thread_ids))
     if not found or not _by_agent(store):
@@ -46,7 +53,7 @@ def saw(store: Store, thread_ids: Iterable[str], through: Mapping[str, datetime]
             " SELECT max(c.created_at) FROM comments c JOIN authors w ON w.id = c.author_id"
             " WHERE c.thread_id = t.id AND w.kind = 'person')) RETURNING t.id",
         )
-        holds.give(store, found, unread)
+        holds.give(store, found, found if given else unread)
 
 
 def saw_answers(store: Store, decision_ids: Iterable[str], through: Mapping[str, datetime] | None = None) -> None:

@@ -162,6 +162,6 @@ def test_past_the_most_it_says_how_many_more_wait(conn: Connection, sam: Store) 
     found = pending(sam)
 
     assert len(listed(found, "threads")) == MOST
-    assert found["more"] == {"threads": 2, "decisions": 0}
+    assert found["more"] == {"threads": 2, "decisions": 0, "held": 0}
     # The two left out were not read, so they wait still.
     assert len(listed(pending(sam), "threads")) == 2
