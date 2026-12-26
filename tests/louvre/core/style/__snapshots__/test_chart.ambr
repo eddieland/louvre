@@ -115,3 +115,35 @@
   
   '''
 # ---
+# name: test_dot_axis_explains_a_small_range_at_a_large_offset
+  '''
+  <figure class="l-plot">
+  <figcaption><span class="l-say">f</span>
+  <span class="l-measure">m</span></figcaption>
+  <svg class="l-chart" viewBox="0 0 440 122" role="img">
+  <title>f. m</title>
+  <line x1="31.2" x2="31.2" y1="22" y2="96" stroke="var(--l-rule)"/>
+  <text x="31.2" y="114" text-anchor="middle">0</text>
+  <line x1="108.96" x2="108.96" y1="22" y2="96" stroke="var(--l-rule)"/>
+  <text x="108.96" y="114" text-anchor="middle">1</text>
+  <line x1="186.72" x2="186.72" y1="22" y2="96" stroke="var(--l-rule)"/>
+  <text x="186.72" y="114" text-anchor="middle">2</text>
+  <line x1="264.48" x2="264.48" y1="22" y2="96" stroke="var(--l-rule)"/>
+  <text x="264.48" y="114" text-anchor="middle">3</text>
+  <line x1="342.24" x2="342.24" y1="22" y2="96" stroke="var(--l-rule)"/>
+  <text x="342.24" y="114" text-anchor="middle">4</text>
+  <line x1="420" x2="420" y1="22" y2="96" stroke="var(--l-rule)"/>
+  <text x="420" y="114" text-anchor="middle">5</text>
+  <text class="l-name" x="0" y="50" fill="var(--l-ink)">a</text>
+  <line x1="62.3" x2="62.3" y1="45" y2="45" stroke="var(--l-muted)" stroke-width="1.5"/>
+  <circle cx="62.3" cy="45" r="4.5" fill="var(--l-accent)"/>
+  <text class="l-name" x="0" y="84" fill="var(--l-ink)">b</text>
+  <line x1="373.34" x2="373.34" y1="79" y2="79" stroke="var(--l-muted)" stroke-width="1.5"/>
+  <circle cx="373.34" cy="79" r="4.5" fill="var(--l-accent)"/>
+  <text class="l-label" x="62.3" y="16" text-anchor="middle" fill="var(--l-accent)">s</text>
+  </svg>
+  <p class="l-source">Axis value = 999999999980 + label × 5 ms.</p>
+  </figure>
+  
+  '''
+# ---

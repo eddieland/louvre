@@ -5,6 +5,9 @@ an entry and how to write one.
 
 ## 0.3.0 (unreleased)
 
+- **Charts can show small differences between large numbers.** Their axes keep distinct, readable labels, and a chart
+  whose values are all the same no longer fails to draw.
+
 - **Change the page yourself, and send the changes.** Press Edit on an HTML or Markdown page to rewrite its words where
   they are, restyle, hide, or move anything on it, and see each change at once. Undo what you do not want, add a note,
   and send the rest together: the agent that is waiting gets them as edits to make to its source, and its next version
