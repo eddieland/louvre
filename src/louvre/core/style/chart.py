@@ -11,6 +11,7 @@ script, and nothing to load.
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 from enum import StrEnum
 from html import escape
 from itertools import pairwise
@@ -94,6 +95,8 @@ WIDTH: Final = 440
 _CHAR: Final = 7.2
 #: The most labels written under a line chart: more would overlap, so some are skipped.
 _WRITTEN: Final = 7
+#: The widest axis label that fits between dot-chart ticks at the narrowest plot width.
+_AXIS_LABEL_LENGTH: Final = 6
 #: The least space between two labels at the end of a line chart, in SVG units.
 _LABEL_GAP: Final = 15
 #: A row's height in a bar or dot chart.
@@ -126,13 +129,18 @@ def figure(chart: Chart) -> str:
         if wrong:
             raise ValueError(message)
     noted = {chart.labels.index(n.label): i + 1 for i, n in enumerate(chart.notes)}
+    axis = None
     match chart.kind:
         case Kind.LINE:
-            height, drawn = _LINE_HEIGHT, list(_line(chart, noted))
+            values = _values(chart)
+            axis = _axis(min(0.0, *values), max(0.0, *values), chart.unit)
+            height, drawn = _LINE_HEIGHT, list(_line(chart, noted, axis))
         case Kind.BAR:
             height, drawn = len(chart.labels) * _ROW + 4, list(_bar(chart, noted))
         case Kind.DOT:
-            height, drawn = _DOT_TOP + len(chart.labels) * _ROW + 26, list(_dot(chart, noted))
+            values = _values(chart)
+            axis = _axis(min(values), max(values), chart.unit, horizontal=True)
+            height, drawn = _DOT_TOP + len(chart.labels) * _ROW + 26, list(_dot(chart, noted, axis))
         case _:
             assert_never(chart.kind)
     lines = [
@@ -143,6 +151,7 @@ def figure(chart: Chart) -> str:
         f"<title>{escape(chart.finding.rstrip('.'))}. {escape(chart.measure)}</title>",
         *drawn,
         "</svg>",
+        *([f'<p class="l-source">{axis.note}</p>'] if axis and axis.note else []),
         *(
             ['<ol class="l-notes">', *(f"<li>{escape(n.text)}</li>" for n in chart.notes), "</ol>"]
             if chart.notes
@@ -225,7 +234,16 @@ def _values(chart: Chart) -> list[float]:
     return [v for s in chart.series for v in s.values] + ([chart.target.value] if chart.target else [])
 
 
-def _line(chart: Chart, noted: Mapping[int, int]) -> Iterator[str]:
+@dataclass(frozen=True)
+class _Axis:
+    """An axis's positions and their labels, with an explanation when labels are relative."""
+
+    ticks: Sequence[Decimal]
+    labels: Sequence[str]
+    note: str = ""
+
+
+def _line(chart: Chart, noted: Mapping[int, int], axis: _Axis) -> Iterator[str]:
     """Draw a line chart: gridlines labeled above, lines labeled at their ends, the first series in the accent.
 
     Yields:
@@ -234,14 +252,14 @@ def _line(chart: Chart, noted: Mapping[int, int]) -> Iterator[str]:
     top, bottom = 24.0, _LINE_HEIGHT - 28
     ends = [s.name for s in chart.series] + ([chart.target.name] if chart.target else [])
     right = WIDTH - min(max(len(name) for name in ends) * _CHAR + 14, 130)
-    values = _values(chart)
-    ticks = _ticks(min(0.0, *values), max(0.0, *values))
+    ticks = axis.ticks
     scale = _Scale(ticks[0], ticks[-1], bottom, top)
     count = len(chart.labels)
     # The lines start right of the values written over the gridlines, so the first point never runs into one.
-    left = max(len(_number(t)) for t in ticks) * _CHAR + 10
+    left = max(len(label) for label in axis.labels) if axis.note else max(len(_number(float(t))) for t in ticks)
+    left = left * _CHAR + 10
     xs = [round(left + (right - left - 8) * i / (count - 1), 2) for i in range(count)]
-    yield from _gridlines(ticks, scale, right, chart.unit)
+    yield from _gridlines(axis, scale, right)
     labels: list[tuple[float, str, str]] = []
     if chart.target is not None:
         y = scale(chart.target.value)
@@ -307,22 +325,21 @@ def _bar(chart: Chart, noted: Mapping[int, int]) -> Iterator[str]:
             yield f'<text class="l-mark" x="{past:g}" y="{y + 14:g}">{noted[i]}</text>'
 
 
-def _dot(chart: Chart, noted: Mapping[int, int]) -> Iterator[str]:
+def _dot(chart: Chart, noted: Mapping[int, int], axis: _Axis) -> Iterator[str]:
     """Draw a dot chart: a row to each label, its values as dots on one scale, joined by a hairline.
 
     Yields:
         Each mark.
     """
     names = min(max(len(label) for label in chart.labels) * _CHAR + 16, 160)
-    values = _values(chart)
-    ticks = _ticks(min(values), max(values))
-    scale = _Scale(ticks[0], ticks[-1], names + 8, WIDTH - 20)
-    axis = _DOT_TOP + len(chart.labels) * _ROW
-    for i, tick in enumerate(ticks):
+    ticks = axis.ticks
+    end = WIDTH - max(20, len(axis.labels[-1]) * _CHAR / 2 + 2)
+    scale = _Scale(ticks[0], ticks[-1], names + 8, end)
+    bottom = _DOT_TOP + len(chart.labels) * _ROW
+    for tick, text in zip(ticks, axis.labels, strict=True):
         x = scale(tick)
-        text = _with_unit(tick, chart.unit) if i == len(ticks) - 1 else _number(tick)
-        yield f'<line x1="{x:g}" x2="{x:g}" y1="{_DOT_TOP - 6:g}" y2="{axis:g}" stroke="var(--l-rule)"/>'
-        yield f'<text x="{x:g}" y="{axis + 18:g}" text-anchor="middle">{text}</text>'
+        yield f'<line x1="{x:g}" x2="{x:g}" y1="{_DOT_TOP - 6:g}" y2="{bottom:g}" stroke="var(--l-rule)"/>'
+        yield f'<text x="{x:g}" y="{bottom + 18:g}" text-anchor="middle">{text}</text>'
     for row, label in enumerate(chart.labels):
         y = _DOT_TOP + row * _ROW + _ROW / 2
         xs = [scale(s.values[row]) for s in chart.series]
@@ -359,29 +376,34 @@ def _key(series: Sequence[Series], xs: Sequence[float], y: float) -> Iterator[st
 class _Scale:
     """Maps a range of values to a range of positions."""
 
-    low: float
-    high: float
+    low: Decimal | float
+    high: Decimal | float
     start: float
     end: float
 
-    def __call__(self, value: float) -> float:
+    def __call__(self, value: Decimal | float) -> float:
         """Place a value.
 
         Returns:
             Its position, to two decimals.
         """
-        return round(self.start + (value - self.low) / (self.high - self.low) * (self.end - self.start), 2)
+        if isinstance(self.low, Decimal) and isinstance(self.high, Decimal):
+            with localcontext() as context:
+                context.prec = 1200
+                fraction = float((Decimal(value) - self.low) / (self.high - self.low))
+        else:
+            fraction = (float(value) - float(self.low)) / (float(self.high) - float(self.low))
+        return round(self.start + fraction * (self.end - self.start), 2)
 
 
-def _gridlines(ticks: Sequence[float], scale: _Scale, right: float, unit: str) -> Iterator[str]:
+def _gridlines(axis: _Axis, scale: _Scale, right: float) -> Iterator[str]:
     """Draw a line chart's gridlines, each value written above its line at the left, the top one with the unit.
 
     Yields:
         Each gridline, and each value.
     """
-    for i, tick in enumerate(ticks):
+    for tick, text in zip(axis.ticks, axis.labels, strict=True):
         y = scale(tick)
-        text = _with_unit(tick, unit) if i == len(ticks) - 1 else _number(tick)
         yield f'<line x1="0" x2="{right:g}" y1="{y:g}" y2="{y:g}" stroke="var(--l-rule)"/>'
         yield f'<text x="0" y="{y - 5:g}">{text}</text>'
 
@@ -403,22 +425,48 @@ def _spread(labels: Sequence[tuple[float, str, str]], top: float, bottom: float)
     return [(max(y, top - 10), name, color) for y, (_, name, color) in zip(ys, placed, strict=True)]
 
 
-def _ticks(low: float, high: float) -> list[float]:
-    """Choose the axis's round values, from at or below `low` to at or above `high`.
+def _axis(low: float, high: float, unit: str, *, horizontal: bool = False) -> _Axis:
+    """Choose round ticks and distinct, short labels for every finite range the chart accepts.
 
     Returns:
-        The values, lowest first, a round step apart; zero among them when the range spans it.
+        Tick positions and labels, with a shared offset and step if ordinary labels would be ambiguous or too long.
     """
-    # A range a quarter of which rounds to nothing, such as 0 to 5e-324, is drawn as flat.
-    if (high - low) / 4 <= 0:
-        high = low + 1
-    raw = (high - low) / 4
-    power = 10 ** math.floor(math.log10(raw))
-    step = next(m * power for m in (1, 2, 2.5, 5, 10) if m * power >= raw)
-    first = math.floor(low / step) * step
-    last = math.ceil(high / step) * step
-    # Each value is a whole number of steps, written to 12 digits, so 0.1 * 3 reads 0.3 and a tiny step stays above 0.
-    return [float(f"{(first / step + i) * step:.12g}") for i in range(round((last - first) / step) + 1)]
+    # Exact float endpoints and decimal steps retain even subnormal ranges and small differences on large offsets.
+    with localcontext() as context:
+        context.prec = 1200
+        lower, upper = Decimal(float(low)), Decimal(float(high))
+        if lower == upper:
+            margin = max(abs(lower) / 100, Decimal(math.ulp(float(low))) * 4) if low else Decimal(1)
+            lower, upper = lower - margin, upper + margin
+        raw = (upper - lower) / 4
+        power = Decimal(1).scaleb(raw.adjusted())
+        factors = (Decimal(1), Decimal(2), Decimal("2.5"), Decimal(5), Decimal(10))
+        step = next(m * power for m in factors if m * power >= raw)
+        first = int((lower / step).to_integral_value(rounding=ROUND_FLOOR))
+        last = int((upper / step).to_integral_value(rounding=ROUND_CEILING))
+        origin = first * step
+        positions = [origin + i * step for i in range(last - first + 1)]
+        labels = [_number(float(position)) for position in positions]
+        if len(set(labels)) == len(labels) and all(len(label) <= _AXIS_LABEL_LENGTH for label in labels):
+            last_label = _with_unit(float(positions[-1]), unit)
+            if len(last_label) <= (_AXIS_LABEL_LENGTH if horizontal else 10):
+                labels[-1] = last_label
+                return _Axis(positions, labels)
+            return _Axis(positions, labels, f"Axis unit: {escape(unit)}.")
+        suffix = f" {escape(unit)}" if unit else ""
+        note = f"Axis value = {_axis_value(origin)} + label \N{MULTIPLICATION SIGN} {_axis_value(step)}{suffix}."
+        return _Axis(positions, [str(i) for i in range(len(positions))], note)
+
+
+def _axis_value(value: Decimal) -> str:
+    """Write an axis offset or step in the shorter of plain and scientific notation.
+
+    Returns:
+        Its exact decimal representation.
+    """
+    normalized = value.normalize()
+    plain, scientific = format(normalized, "f"), str(normalized)
+    return plain if len(plain) <= len(scientific) else scientific
 
 
 def _with_unit(value: float, unit: str) -> str:

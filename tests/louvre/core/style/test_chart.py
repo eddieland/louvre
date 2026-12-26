@@ -1,14 +1,17 @@
 """Charts in the house style, drawn from their data: in the Marginalia look, inside their box, held by snapshots."""
 
+import math
 import re
+from decimal import Decimal, localcontext
 from typing import Final
 
 import pytest
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from syrupy.assertion import SnapshotAssertion
 
 from louvre.core import style
+from louvre.core.style import chart as chart_module
 from louvre.core.style.chart import (
     LARGEST,
     MOST_NOTES,
@@ -122,6 +125,61 @@ def test_any_range_has_an_axis_of_distinct_values(values: list[float]) -> None:
     axis = _axis(figure(Chart(Kind.LINE, "f", "m", ["a", "b"], [Series("s", values)])))
 
     assert len(axis) == len(set(axis)) >= 2
+
+
+def test_dot_axis_handles_equal_large_values() -> None:
+    chart = Chart(Kind.DOT, "f", "m", ["a", "b"], [Series("s", [1e12, 1e12])])
+
+    drawn = figure(chart)
+    labels = re.findall(r'<text x="[\d.]+" y="114" text-anchor="middle">([^<]+)</text>', drawn)
+    assert len(labels) == len(set(labels)) >= 2
+
+
+def test_dot_axis_explains_a_small_range_at_a_large_offset(snapshot: SnapshotAssertion) -> None:
+    chart = Chart(Kind.DOT, "f", "m", ["a", "b"], [Series("s", [999_999_999_982.0, 1_000_000_000_002.0])], unit="ms")
+
+    drawn = figure(chart)
+    labels = re.findall(r'<text x="[\d.]+" y="114" text-anchor="middle">([^<]+)</text>', drawn)
+    assert labels == ["0", "1", "2", "3", "4", "5"]
+    assert "Axis value = 999999999980 + label \N{MULTIPLICATION SIGN} 5 ms." in drawn
+    assert drawn == snapshot
+
+
+@given(
+    st.floats(min_value=-LARGEST, max_value=LARGEST, allow_nan=False, allow_infinity=False),
+    st.floats(min_value=-LARGEST, max_value=LARGEST, allow_nan=False, allow_infinity=False),
+)
+@example(1e12, 1e12)
+@example(999_999_999_982.0, 1_000_000_000_002.0)
+@example(0.0, 5e-324)
+@example(1e15, 999_999_999_999_999.9)
+@example(-1e15, 1e15)
+def test_axis_bounds_and_labels_are_distinct_and_readable(a: float, b: float) -> None:
+    axis = chart_module._axis(min(a, b), max(a, b), "")  # noqa: SLF001  # Check the ticks behind both chart kinds.
+
+    assert len(axis.ticks) == len(axis.labels) >= 2
+    assert axis.ticks[0] <= min(a, b) <= max(a, b) <= axis.ticks[-1]
+    assert all(left < right for left, right in zip(axis.ticks, axis.ticks[1:], strict=False))
+    assert len(set(axis.labels)) == len(axis.labels)
+    assert all(len(label) <= 6 for label in axis.labels)
+    if axis.note:
+        match = re.fullmatch(r"Axis value = (.+) \+ label \u00d7 (.+)\.", axis.note)
+        assert match is not None
+        with localcontext() as context:
+            context.prec = 1200
+            origin, step = (Decimal(value) for value in match.groups())
+            assert all(origin + int(label) * step == tick for label, tick in zip(axis.labels, axis.ticks, strict=True))
+
+
+@settings(max_examples=500)
+@given(st.floats(min_value=-LARGEST, max_value=LARGEST, allow_nan=False, allow_infinity=False))
+def test_axis_handles_adjacent_float_values(value: float) -> None:
+    adjacent = math.nextafter(value, math.inf)
+    axis = chart_module._axis(value, adjacent, "")  # noqa: SLF001  # Both chart kinds use these ticks.
+
+    assert axis.ticks[0] <= value < adjacent <= axis.ticks[-1]
+    assert len(set(axis.labels)) == len(axis.labels) == len(axis.ticks)
+    assert all(len(label) <= 6 for label in axis.labels)
 
 
 def test_its_words_are_text_never_markup() -> None:
