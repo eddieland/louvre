@@ -6,7 +6,7 @@ an entry and how to write one.
 ## 0.3.0 (unreleased)
 
 - **Charts can show small differences between large numbers.** Their axes keep distinct, readable labels, and a chart
-  whose values are all the same no longer fails to draw.
+  whose values are all the same no longer fails to draw. ([#167](https://github.com/eddieland/louvre/pull/167))
 
 - **Change the page yourself, and send the changes.** Press Edit on an HTML or Markdown page to rewrite its words where
   they are, restyle, hide, or move anything on it, and see each change at once. Undo what you do not want, add a note,
