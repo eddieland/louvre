@@ -41,6 +41,8 @@ class Database:
         self.finding = threading.BoundedSemaphore(MOST_FINDING)
         # How many open pages wait to hear of one now, counted in the event loop alone.
         self._pages = 0
+        #: Shared by this deployment's workers, loaded once along with the migrations.
+        self.tag_key: bytes | None = None
         self._ready = False
         self._lock = threading.Lock()
 
@@ -85,6 +87,9 @@ class Database:
             if self._ready:
                 return
             db.migrate(conn)
+            key = conn.execute("SELECT secret FROM content_tags").fetchone()
+            assert key is not None  # noqa: S101  (the migration inserts the one key)
+            self.tag_key = bytes(key["secret"])
             if self.settings.demo:
                 demo.seed(conn, base_url=self.settings.base_url)
             if self.settings.owner is not None:

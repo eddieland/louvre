@@ -120,6 +120,16 @@ class Scope:
 type Row = dict[str, object]
 
 
+@dataclass(frozen=True)
+class PageInfo:
+    """The inputs to a version's page that can be read without loading its source."""
+
+    key: str | None
+    sha256: str
+    content_type: ContentType
+    title: str
+
+
 class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on the store share with it)
     """The store, through one connection, every call held to one scope."""
 
@@ -378,15 +388,26 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             Refused: `not_found` or `out_of_scope` for the artifact, `not_found` for the version.
         """
         with self.reading():
-            self.artifact_row(artifact_id)
-            row = self._conn.execute(
-                "SELECT files_key FROM versions WHERE artifact_id = %s AND n = %s",
-                (artifact_id, version),
-            ).fetchone()
+            return self.page_info(artifact_id, version).key
+
+    def page_info(self, artifact_id: str, version: int) -> PageInfo:
+        """Check access before a browser reuses a page, inside the caller's reading transaction.
+
+        Returns:
+            The file key, stored digest, source type and the title used to render this version.
+
+        Raises:
+            Refused: as for `page`, including on an archived artifact.
+        """
+        self.require(Permission.READ, Code.OUT_OF_SCOPE)
+        artifact = self.artifact_row(artifact_id)
+        row = self._conn.execute(
+            "SELECT files_key, sha256, content_type FROM versions WHERE artifact_id = %s AND n = %s",
+            (artifact_id, version),
+        ).fetchone()
         if row is None:
             raise Refused(Code.NOT_FOUND, f"{artifact_id} has no version {version}")
-        key = row["files_key"]
-        return None if key is None else str(key)
+        return PageInfo(row["files_key"], row["sha256"], _content_type(row["content_type"]), str(artifact["title"]))
 
     def page(self, artifact_id: str, version: int) -> str:
         """Make the page a version is shown as (louvre.core.render).

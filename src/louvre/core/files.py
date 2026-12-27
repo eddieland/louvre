@@ -141,21 +141,41 @@ def listed(conn: Connection, artifact_id: str, n: int) -> list[dict[str, object]
     return [{"path": r["path"], "content_type": r["content_type"], "size": r["size"]} for r in rows]
 
 
+@dataclass(frozen=True)
+class StoredFile:
+    """A file reached through a version's key, with the bytes omitted for a cache check."""
+
+    content_type: Type
+    sha256: str
+    size: int
+    data: bytes | None
+
+
+def lookup(conn: Connection, artifact_id: str, n: int, key: str, path: str, *, body: bool) -> StoredFile | None:
+    """Check the version's key and visibility. Fetch the bytes in the same query only when requested.
+
+    Returns:
+        The file, or None for an archived artifact, a missing file or a wrong key.
+    """
+    row = conn.execute(
+        "SELECT f.content_type, f.sha256, f.size,"
+        " CASE WHEN %s THEN (SELECT data FROM blobs WHERE sha256 = f.sha256) END AS data"
+        " FROM files f JOIN versions v ON (v.artifact_id, v.n) = (f.artifact_id, f.n)"
+        " JOIN artifacts a ON a.id = f.artifact_id"
+        " WHERE f.artifact_id = %s AND f.n = %s AND f.path = %s AND v.files_key = %s AND a.deleted_at IS NULL",
+        (body, artifact_id, n, path, key),
+    ).fetchone()
+    return StoredFile(Type(row["content_type"]), row["sha256"], row["size"], row["data"]) if row else None
+
+
 def served(conn: Connection, artifact_id: str, n: int, key: str, path: str) -> tuple[Type, bytes] | None:
     """Find a file by the path it is served at, as Louvre serves it to whoever has the version's key.
 
     Returns:
         Its type and its bytes, or None for an archived artifact, a missing file or a wrong key.
     """
-    row = conn.execute(
-        "SELECT f.content_type, b.data FROM files f JOIN versions v ON (v.artifact_id, v.n) = (f.artifact_id, f.n)"
-        " JOIN blobs b ON b.sha256 = f.sha256 JOIN artifacts a ON a.id = f.artifact_id"
-        " WHERE f.artifact_id = %s AND f.n = %s AND f.path = %s AND v.files_key = %s AND a.deleted_at IS NULL",
-        (artifact_id, n, path, key),
-    ).fetchone()
-    if row is None:
-        return None
-    return Type(str(row["content_type"])), bytes(row["data"])
+    found = lookup(conn, artifact_id, n, key, path, body=True)
+    return (found.content_type, found.data) if found and found.data is not None else None
 
 
 def _wrong(content_type: Type, data: bytes) -> str | None:
