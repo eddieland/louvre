@@ -1,6 +1,6 @@
 # M25. Put away and bring back
 
-REQUIREMENTS L1, L5, L6, U4, U5. A person clears the shelf and can still follow an old link back to the same page.
+REQUIREMENTS L1, L3, L5, L6, U4, U5. A person clears the shelf and can still follow an old link back to the same page.
 At the operator's word, [#87](https://github.com/eddieland/louvre/issues/87), through restore and inspection.
 The starting point already has the owner's archive and restore (#93) and an operator's purge (#94).
 
@@ -21,7 +21,13 @@ The starting point already has the owner's archive and restore (#93) and an oper
   made the page. Keep the token id at version one. Only that token, with publish, may call `artifact_archive` and
   `artifact_restore`, or with read, `artifact_archived`. Two tokens with the same name are distinct. For old pages
   with no token recorded, the owner alone can act. Keep canopy's eight tools unchanged (D010, D011).
-- `louvre archive-report` looks across the store in one read-only transaction. Count references even on hidden
+- A reply and Archive take the same lock on the artifact. If the reply gets there first it stays on the
+  thread. If Archive gets there first the writer sees the refusal and keeps the text in the tab.
+- The two feeds keep a position for each distinct page a reader has passed, including the gaps owed on restore.
+  A restore takes its place in commit order. Events restored together keep their order. Passing a cursor issued
+  before the upgrade still starts after its old sequence number. Such a cursor cannot say what it skipped.
+  The store keeps these positions for as long as clients can resume. Empty polls add nothing.
+- `louvre archive-report` reads the store in short read-only batches. Count references even on hidden
   boards and older versions. Count each blob's bytes once. [DEPLOY](../DEPLOY.md#inspecting-the-archive) says
   exactly what the figures cover. There is no switch to act on them.
 
@@ -61,7 +67,8 @@ Accept: a new reader puts three pages away and brings just one back. Undo works 
 lose a comment, add a version after archive or undo a later archive. Half a board goes and returns in place.
 The same links, versions, files, threads and decisions work again with a namesake present. Old clients see the
 ordinary lists. An unrelated token and another reader learn nothing from an archived link. Inspection works with
-read access alone and accounts for shared files once.
+read access alone and accounts for shared files once. Poll both feeds before, during and after archive. No hidden
+event advances the cursor. A reader who missed one gets it once, even across a page break.
 
 Status: built 2026-12-27, for the operator to accept. On Postgres, the only store for both kinds of instance (D007).
 
@@ -71,7 +78,13 @@ Status: built 2026-12-27, for the operator to accept. On Postgres, the only stor
 - The report on that instance found two archived artifacts, three versions, 115 source bytes, one comment and one
   decision. One five-byte blob had two archived paths and two active ones. No unreferenced blobs. A separate
   fixture includes two hidden frames, a file named only by an old live version, and four bytes with no path.
+- On a test instance with 100,000 artifacts, 300,000 paths and 100,000 blobs the scan took 5.6 seconds before
+  printing. In a second run under load the command closed its connection after 15.6 seconds and finished printing
+  at 38.4 seconds. The longest transaction sampled in either run was 353 ms. Only ordinary table read locks
+  (`AccessShareLock`) appeared. A concurrent update and `VACUUM` both completed.
+- On `main` at `3318ce3` a board already keeps the numbers and positions of surviving frames after a deletion.
+  A gap can give away that a tile is missing. Archiving leaves this behavior unchanged.
 - [Screenshots](../screenshots/README.md#two-artifacts-selected) include the selection, Undo, Archived and a saved
-  link. Chromium, by keyboard at 1440 and 390 pixels, in light and dark. The historical design studies used local
-  copies of their font families because Google Fonts was unavailable. A physical phone and screen reader remain
-  unchecked.
+  link, plus [an interrupted reply](../screenshots/README.md#a-reply-kept-after-archive). Chromium, by keyboard
+  at 1440 and 390 pixels, in light and dark. The historical design studies used local copies of their font
+  families because Google Fonts was unavailable. A physical phone and screen reader remain unchecked.

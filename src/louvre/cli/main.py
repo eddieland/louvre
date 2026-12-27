@@ -75,7 +75,7 @@ def archive_report() -> None:
     for board, target in report.dangling:
         console.print(f"Missing artifact {target} still named by board {board}.")
     for blob in report.blobs:
-        reach = "still active" if blob.active else "unreferenced since unknown"
+        reach = "still active" if blob.active else "unreferenced"
         if blob.since is not None:
             reach = f"archive only since {blob.since.astimezone(UTC):%Y-%m-%d %H:%M:%S}"
         console.print(f"{blob.sha256}  {blob.size:,} bytes  {reach}")

@@ -60,6 +60,7 @@ OWNED: Final = Site(
 )
 #: Every table the store writes, emptied before each test.
 TABLES: Final = (
+    "feed_positions",
     "holds",
     "page_errors",
     "patches",

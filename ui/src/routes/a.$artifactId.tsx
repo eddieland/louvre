@@ -143,20 +143,45 @@ export const Route = createFileRoute('/a/$artifactId')({
 
 function ArtifactPage() {
     const { artifactId } = Route.useParams()
+    const session = useQuery(sessionQuery)
+    const account = session.data?.account
+    return <Reading key={`${artifactId} ${account?.id ?? ''}`} artifactId={artifactId} account={account} />
+}
+
+// Keep a reply here while the exhibit gives way to a missing link or an archive notice. Never store it on disk
+// or carry it to another account or page.
+function useReplies() {
+    return useState<Readonly<Record<string, string | undefined>>>({})
+}
+
+function Reading({ artifactId, account }: { artifactId: string; account: Account | null | undefined }) {
     const archive = useArchive()
+    const replies = useReplies()
+    const unsent = Object.entries(replies[0])
+        .filter(([, body]) => body?.trim())
+        .map(([id, body]) => (
+            <label className="grid gap-2 font-ui text-sm text-ink" key={id}>
+                Your reply was not sent. You can copy it here.
+                <textarea aria-label="Unsent reply" readOnly className="w-full border border-rule p-2" value={body} />
+            </label>
+        ))
     // Read again while the page is shown, so a version an agent publishes comes to it (ui/DESIGN.md, "Following").
     const detail = useQuery({ ...artifactQuery(artifactId), refetchInterval: THREADS_POLL })
     // Not while it is refused: an artifact restored is watched afresh as it comes back.
     useWatch('artifact', artifactId, detail.error ? null : detail.data?.watch)
-    const session = useQuery(sessionQuery)
     if (detail.error) {
         const missing = detail.error instanceof ApiError && [403, 404].includes(detail.error.status)
+        const explanation =
+            unsent.length > 0
+                ? 'This artifact is archived or unavailable.'
+                : 'Check the link or ask the person who sent it.'
         const signIn = detail.error instanceof ApiError && detail.error.status === 401
         return (
             <>
                 <Header />
                 <Notice title={missing ? 'No such artifact' : signIn ? 'Sign in to read this' : 'It did not load'}>
-                    <p>{missing ? 'Check the link or ask the person who sent it.' : detail.error.message}</p>
+                    <p>{missing ? explanation : detail.error.message}</p>
+                    {unsent}
                     {signIn ? (
                         <SignInLink className="link">Sign in</SignInLink>
                     ) : (
@@ -170,32 +195,29 @@ function ArtifactPage() {
     }
     // Opened afresh, never from what this tab kept of it: what came while its reader was away is offered to them, and
     // what they had read is as the server has it now.
-    if (!detail.data || !detail.isFetchedAfterMount || !session.data) {
+    if (!detail.data || !detail.isFetchedAfterMount || account === undefined) {
         return <Header />
     }
     if ('archived' in detail.data) {
         return (
             <>
                 <Header />
-                <ArchivedLink artifact={detail.data.archived} receipt={archive.data} />
+                <ArchivedLink artifact={detail.data.archived} receipt={archive.data}>
+                    {unsent}
+                </ArchivedLink>
             </>
         )
     }
-    return (
-        <Exhibit
-            archive={archive}
-            key={`${artifactId} ${session.data.account?.id ?? ''}`}
-            detail={detail.data}
-            account={session.data.account}
-        />
-    )
+    return <Exhibit archive={archive} repliesState={replies} detail={detail.data} account={account} />
 }
 
 function Exhibit({
     detail,
     account,
     archive,
+    repliesState,
 }: {
+    repliesState: ReturnType<typeof useReplies>
     detail: Detail
     account: Account | null
     archive: ReturnType<typeof useArchive>
@@ -245,12 +267,13 @@ function Exhibit({
     const touch = useMedia(TOUCH)
     const inFrame = useInFrame()
 
-    const [active, setActive] = useState<string | null>(search.t ?? null)
+    const [replies, setReplies] = repliesState
+    const [active, setActive] = useState<string | null>(
+        search.t ?? Object.keys(replies).find((id) => replies[id]) ?? null,
+    )
     const [hover, setHover] = useState<string | null>(null)
     const [showResolved, setShowResolved] = useState(false)
     const [draft, setDraft] = useState<Draft | null>(null)
-    // The replies the reader is writing, by thread, until they cancel: empty once one is sent or its words taken out.
-    const [replies, setReplies] = useState<Readonly<Record<string, string | undefined>>>({})
     const [places, setPlaces] = useState<Record<string, Place>>({})
     // How tall the version last laid out was: its room is kept until another has said how tall it is, so the page
     // never shrinks under the reader and loses where they were.

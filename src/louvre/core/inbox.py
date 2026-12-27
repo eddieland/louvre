@@ -143,11 +143,15 @@ def unread(conn: Connection, account_id: str, artifact_id: str) -> tuple[int, se
     """Find what is new to a person on one artifact's threads, as its page reads them.
 
     Returns:
-        The store's newest `seq`, read first, which the page marks it read through once it has shown the threads;
+        The artifact's newest `seq`, which the page marks it read through once it has shown the threads,
         and the threads with a change new to the person, as the inbox counts them: none on an artifact they take no
         part in, where everything would be.
     """
-    newest = conn.execute("SELECT coalesce(max(seq), 0) AS seq FROM changes").fetchone()
+    newest = conn.execute(
+        "SELECT coalesce(max(ch.seq), 0) AS seq FROM changes ch JOIN threads t ON t.id = ch.thread_id"
+        " WHERE t.artifact_id = %s",
+        (artifact_id,),
+    ).fetchone()
     rows = conn.execute(
         f"WITH mine AS ({_MINE})"  # noqa: S608  (constant SQL; values are bound)
         " SELECT DISTINCT ch.thread_id FROM threads t JOIN changes ch ON ch.thread_id = t.id"

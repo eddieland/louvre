@@ -6,9 +6,9 @@ with the permissions its person gave it. The scope is set by who called, never b
 
 Every change to a comment or a thread takes the next `seq` of one sequence across the store, inside the write that
 makes it. A write takes one advisory lock just before it takes a `seq`, and holds it until it commits, so `seq`s commit
-in order and a reader never sees a `seq` before every lower one is visible: nothing appears below a cursor a reader has
-passed. It is the last lock a write takes (D014): writes that take no `seq`, such as a publish, never wait on it, and
-those that do hold it only for their last statements. Otherwise writes wait only on the rows they change, each locked
+in order. Restore takes its place in that order too. The feed keeps track of which changes the reader missed while
+an artifact was archived (louvre.core.feeds). The sequence lock comes last (D014). Writes that take no `seq`, such
+as a publish, never wait on it. Replies share a lock against archive. A row read for a change is locked
 `FOR NO KEY UPDATE` when read, never `FOR UPDATE`, which a writer holding the `seq` lock would wait on to check its
 change's foreign keys. A read sees one snapshot (repeatable read).
 """
@@ -41,7 +41,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor, locate
 from psycopg.pq import TransactionStatus
 
-from louvre.core import compare, geodata, render, search
+from louvre.core import compare, feeds, geodata, render, search
 from louvre.core.db import MIGRATE_LOCK, Connection, limited
 from louvre.core.files import File, FilesError, new_key
 from louvre.core.files import check as check_files
@@ -54,6 +54,8 @@ MOST_ORIGINS: Final = 8
 #: The lock a write takes just before it takes a `seq`, so that `seq` commits in order (`Store.in_order`). Not the
 #: migrations' lock, so a write never waits on one.
 WRITE_LOCK: Final = MIGRATE_LOCK + 1
+#: The first of a two-integer advisory lock's keys. The second names the artifact whose availability is changing.
+_ARCHIVE_LOCK: Final = MIGRATE_LOCK + 2
 #: How a write locks a row it reads to change: never `FOR UPDATE`, which the foreign key checks of a write holding the
 #: `seq` lock would wait on.
 _LOCKED: Final = " FOR NO KEY UPDATE"
@@ -510,19 +512,17 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         """Read the changes after `since` to the artifacts the scope reaches whose origin holds every pair of `origin`.
 
         Returns:
-            At most `limit` changes, oldest first, then the `end` line naming the `seq` the page covers through: the
-            last change's when the page is full, else the store's newest, so the next page starts past changes the
-            filter left out. Each change is as the comment and thread are when read: a deleted comment's body is
+            At most `limit` changes in delivery order and the `end` line with the cursor for the next page.
+            Each change is as the comment and thread are when read: a deleted comment's body is
             empty in every change to it, and its anchor is looked for in the artifact's latest version.
 
         Raises:
-            Refused: `invalid` for a limit outside 1 to `MAX_FEED`, or a `since` that is no seq.
+            Refused: `invalid` for a limit outside 1 to `MAX_FEED`, or a `since` outside the cursor range.
         """
         if not 1 <= limit <= MAX_FEED or not 0 <= since <= _MAX_SEQ:
-            raise Refused(Code.INVALID, f"since is a seq from 0, and limit from 1 to {MAX_FEED}")
+            raise Refused(Code.INVALID, f"since is an integer from 0, and limit from 1 to {MAX_FEED}")
         with self.reading():
-            row = self._conn.execute("SELECT coalesce(max(seq), 0) AS newest FROM changes").fetchone()
-            newest = int(str(row["newest"])) if row else 0
+            seqs, position = feeds.page(self, feeds.Feed.COMMENTS, origin, since, limit)
             rows = self._conn.execute(
                 "SELECT ch.seq, ch.kind, ch.at, ch.via AS change_via, a.id AS artifact_id, a.origin,"
                 " t.id AS thread_id, t.exact, t.prefix, t.suffix, t.place, t.anchored_version, t.state,"
@@ -530,14 +530,11 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                 " w.id AS author_id, w.display_name, w.kind AS author_kind, w.on_behalf_of"
                 " FROM changes ch JOIN threads t ON t.id = ch.thread_id JOIN artifacts a ON a.id = t.artifact_id"
                 " JOIN authors w ON w.id = ch.author_id LEFT JOIN comments c ON c.id = ch.comment_id"
-                " WHERE ch.seq > %(since)s AND ch.seq <= %(newest)s AND a.deleted_at IS NULL"
-                " AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) AND a.origin @> %(filter)s::jsonb"
-                " ORDER BY ch.seq LIMIT %(limit)s",
-                {"since": since, "newest": newest, "filter": json.dumps(dict(origin or {})), "limit": limit}
-                | self.reach(),
+                " WHERE ch.seq = ANY(%(ids)s) ORDER BY array_position(%(ids)s::bigint[], ch.seq)",
+                {"ids": seqs},
             ).fetchall()
             latest = self._latest({str(row["artifact_id"]) for row in rows})
-        through = int(str(rows[-1]["seq"])) if len(rows) == limit else max(newest, since)
+        through = position.through(self._conn)
         changes = [{**_change_json(row), "anchor_status": latest[str(row["artifact_id"])].status(row)} for row in rows]
         return [*changes, {"kind": "end", "through": through}]
 
@@ -554,7 +551,21 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         self.require(Permission.COMMENT)
         check_body(body)
         with self.writing():
-            self._thread(thread_id)
+            # A reply must not queue a new version behind it (D014). Share a transaction lock with other replies
+            # but not with Archive. A separate statement after the wait sees the winner's committed state.
+            self._conn.execute(
+                "SELECT pg_advisory_xact_lock_shared(%s, hashtext(artifact_id)) FROM threads WHERE id = %s",
+                (_ARCHIVE_LOCK, thread_id),
+            )
+            try:
+                self._thread(thread_id)
+            except Refused as error:
+                if error.code != Code.NOT_FOUND:
+                    raise
+                raise Refused(
+                    Code.NOT_FOUND,
+                    "This artifact is archived or unavailable. Your reply was not sent.",
+                ) from None
             comment_id, seq = self._comment(thread_id, body)
         return {"comment_id": comment_id, "seq": seq}
 
@@ -732,11 +743,28 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                         Code.OUT_OF_SCOPE,
                         "No artifacts changed. Only the owner or publishing token may archive it.",
                     )
-            at = _now() if archived else None
+            # Take the exclusive side of reply's lock in key order, before the first state change or seq lock.
             self._conn.execute(
-                "UPDATE artifacts SET deleted_at = %s, archived_by = %s WHERE id = ANY(%s)",
-                (at, json.dumps(asdict(self.scope.author)) if archived else None, ids),
+                "SELECT pg_advisory_xact_lock(%s, k) FROM (SELECT DISTINCT hashtext(id) AS k"
+                " FROM unnest(%s::text[]) id ORDER BY k) locks",
+                (_ARCHIVE_LOCK, ids),
             )
+            at = _now() if archived else None
+            if archived:
+                self._conn.execute(
+                    "UPDATE artifacts SET deleted_at = %s, archived_by = %s WHERE id = ANY(%s)",
+                    (at, json.dumps(asdict(self.scope.author)), ids),
+                )
+            else:
+                # All the artifact rows are locked already. Reserve one place per feed in commit order, after
+                # every previous event and before a new event on any artifact. Preserve each event's own seq.
+                self._conn.execute("SELECT pg_advisory_xact_lock(%s)", (WRITE_LOCK,))
+                self._conn.execute(
+                    "UPDATE artifacts SET deleted_at = NULL, archived_by = NULL,"
+                    " comments_returned = (SELECT nextval('changes_seq_seq')),"
+                    " decisions_returned = (SELECT nextval('decision_events_seq_seq')) WHERE id = ANY(%s)",
+                    (ids,),
+                )
             self.named.update(ids)
         # Undo compares against the exact instant, including Postgres's microseconds.
         return {"artifact_ids": ids, "archived_at": None if at is None else at.isoformat()}

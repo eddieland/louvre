@@ -887,9 +887,11 @@ export function useRestore() {
 function useSettleArchived() {
     const client = useQueryClient()
     return () => {
-        for (const key of ['artifacts', 'artifact', 'origins', 'boards', 'board', 'inbox', 'decisions']) {
+        for (const key of ['artifacts', 'artifact', 'origins', 'boards', 'board', 'inbox']) {
             void client.invalidateQueries({ queryKey: [key] })
         }
+        // Update the header's count without asking the just-archived page for its decisions (now a 404).
+        void client.invalidateQueries({ queryKey: decisionsQuery.queryKey })
         // On Archived, finish removing the row before offering the link to the restored page.
         return client.invalidateQueries({ queryKey: archivedQuery.queryKey })
     }
@@ -915,7 +917,11 @@ export function useThreadWrites(artifactId: string) {
         reply: useMutation({
             mutationFn: (given: { threadId: string; body: string }) =>
                 request('POST', `/api/threads/${encodeURIComponent(given.threadId)}/replies`, { body: given.body }),
-            onSettled: settle,
+            // Archive may have won the race. Read the link again before requesting any more threads.
+            onSettled: (_, error) =>
+                error instanceof ApiError && error.status === 404
+                    ? client.invalidateQueries({ queryKey: ['artifact', artifactId] })
+                    : settle(),
         }),
         resolve: useMutation({
             mutationFn: (given: { threadId: string; resolved: boolean }) =>

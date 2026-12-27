@@ -136,6 +136,28 @@ Light:
 | --- | --- |
 | ![A saved link to an archived artifact, Phone, 390, light](archived-link/phone-light.png) | ![A saved link to an archived artifact, Laptop, 1440, light](archived-link/laptop-light.png) |
 
+## A reply kept after Archive
+
+`/a/{at_work}?t={at_work_thread}`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![A reply kept after Archive, Small phone, 360, dark](unsent-reply/phone-small-dark.png) | ![A reply kept after Archive, Phone, 390, dark](unsent-reply/phone-dark.png) | ![A reply kept after Archive, Tablet, 820, dark](unsent-reply/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![A reply kept after Archive, Tablet landscape, 1180, dark](unsent-reply/tablet-landscape-dark.png) | ![A reply kept after Archive, Laptop, 1440, dark](unsent-reply/laptop-dark.png) | ![A reply kept after Archive, Wide, 1920, dark](unsent-reply/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![A reply kept after Archive, Phone, 390, light](unsent-reply/phone-light.png) | ![A reply kept after Archive, Laptop, 1440, light](unsent-reply/laptop-light.png) |
+
 ## The demo, filtered by a ticket
 
 `/demo?origin=%7B%22canopy.ticket%22%3A%22LOUVRE-M1%22%7D`

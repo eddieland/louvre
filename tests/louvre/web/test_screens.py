@@ -25,6 +25,8 @@ ROOT: Final = Path(__file__).resolve().parents[3]
 SHOTS: Final = ROOT / "docs" / "screenshots"
 #: `1` drives the browser and checks every page; `update` also rewrites the screenshots and the gallery.
 MODE: Final = os.environ.get("LOUVRE_SCREENS", "")
+#: What Lee was typing on the retry plan when it was archived.
+REPLY: Final = "The retry takes another three seconds. I'll check on a slow connection too."
 #: How long a page may take to settle before the test fails, in seconds.
 DEADLINE: Final = 15.0
 #: The name each person a scene signs in as signs in with, by their login.
@@ -80,6 +82,15 @@ def _undo(page: Page) -> None:
     page.get_by_role("button", name="Archive 2 artifacts").press("Enter")
     expect(page.get_by_role("button", name="Undo both")).to_be_focused()
     expect(page.get_by_role("checkbox")).to_have_count(1)
+
+
+def _interrupted(page: Page) -> None:
+    """A reply left in the field when Lee archived the page."""
+    page.get_by_role("textbox", name="Reply", exact=True).fill(REPLY)
+    page.get_by_role("button", name="Archive this artifact").press("Enter")
+    page.get_by_role("button", name="Archive", exact=True).press("Enter")
+    expect(page.get_by_role("textbox", name="Unsent reply")).to_have_value(REPLY)
+    expect(page.get_by_role("button", name="Undo", exact=True)).to_be_focused()
 
 
 def _open_thread(page: Page) -> None:
@@ -343,6 +354,7 @@ SCENES: Final = (
     Scene("archive-undo", "Just archived, with Undo", STUDY, _undo, login="lee"),
     Scene("archived", "Archived artifacts and who put them away", "/archived", login="lee"),
     Scene("archived-link", "A saved link to an archived artifact", "/a/{archived}?v=1", login="lee"),
+    Scene("unsent-reply", "A reply kept after Archive", "/a/{at_work}?t={at_work_thread}", _interrupted, login="lee"),
     # The origin is JSON, percent-encoded: its braces would read as a name of DEMO's.
     Scene(
         "catalogue-origin",
@@ -480,12 +492,14 @@ def at_work(live_app: str, browser: Browser) -> dict[str, str]:
         )
         artifact = str(made["artifact_id"])
         thread = {"anchor": {"exact": "which doubles the wait at submit"}, "body": "How long is the wait now?"}
-        assert lee.post(f"{live_app}/api/artifacts/{artifact}/threads", data=thread, headers=WRITES).ok
+        comment = lee.post(f"{live_app}/api/artifacts/{artifact}/threads", data=thread, headers=WRITES)
+        assert comment.ok
+        thread_id = str(comment.json()["thread_id"])
         # Its publish keeps the agent present for a while; each screenshot says what it is doing afresh instead.
         _tool(lee, live_app, secret, "presence_set", artifact_id=artifact, activity="done")
     finally:
         context.close()
-    return {"at_work": artifact}
+    return {"at_work": artifact, "at_work_thread": thread_id}
 
 
 @pytest.fixture(scope="module")
@@ -566,6 +580,9 @@ def test_a_page_fits_the_screen(
         if MODE == "update":
             _shot(scene, screen).parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=_shot(scene, screen), animations="disabled", caret="hide")
+        if scene.act is _interrupted:
+            page.get_by_role("button", name="Undo", exact=True).press("Enter")
+            expect(page.get_by_role("textbox", name="Reply", exact=True)).to_have_value(REPLY)
         if scene.act is _undo:
             page.get_by_role("button", name="Undo both").press("Enter")
             expect(page.get_by_role("checkbox")).to_have_count(3)

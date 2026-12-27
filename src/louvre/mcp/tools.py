@@ -60,9 +60,13 @@ class Waits:
         if gone():
             return None
         if threads := _ids(found["comments"], "thread_id"):
-            receipts.saw(store, threads, receipts.fed(store, threads, int(str(found["since"]))))
+            receipts.saw(store, threads, receipts.fed(store, threads, map(int, _ids(found["comments"], "seq"))))
         if asked := _ids(found["decisions"], "decision_id"):
-            receipts.saw_answers(store, asked, receipts.fed_answers(store, asked, int(str(found["decisions_since"]))))
+            receipts.saw_answers(
+                store,
+                asked,
+                receipts.fed_answers(store, asked, map(int, _ids(found["decisions"], "seq"))),
+            )
         page_errors.told(store, map(int, _ids(found["errors"], "n")))
         return said
 
@@ -617,9 +621,9 @@ TOOLS: Final = (
     ),
     tool(
         "decision_feed",
-        "Read the events on decisions after since, oldest first, one JSON object to a line: decision_asked, "
+        "Read decision events in delivery order, one JSON object per line. Kinds are decision_asked, "
         "decision_answered (an answer, or an answer changed, with its choices and note), and decision_closed. The "
-        'last line is {"kind": "end", "through": SEQ}: pass that SEQ as since for the next page.',
+        'last line is {"kind": "end", "through": CURSOR}. Pass that integer as since with the same filter.',
         DecisionFeed,
         lambda store, r: _answers_seen(
             store,
@@ -777,7 +781,7 @@ TOOLS: Final = (
         "Requires publish. The owner can also restore it from Archived.",
         Archive,
         lambda store, r: store.delete_artifact(r.artifact_id),
-        canopy_mcp.Hints(read_only=False, destructive=True),
+        canopy_mcp.WRITES,
         noted=False,
     ),
     tool(

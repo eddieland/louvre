@@ -391,7 +391,8 @@ At `/archived`, the reader's own artifacts, latest archived first. Each has its 
 origin and version count, who archived it and when, and Restore at its right. On restoring one, a link to it.
 A saved link shows the owner what was archived and offers Restore, or Undo just after Archive, in place. Everyone
 else sees what they would for a missing link. A board leaves out archived frames and keeps the others where they
-stood. The same frame returns on restore.
+stood. The same frame returns on restore. If an archive interrupts a reply, the writer can copy the unsent words
+from the notice. Restoring in the same tab puts them back in the reply field and leaves sending to the writer.
 
 The demo, where a deployment publishes it, is its own catalogue at `/demo`, which anyone reads without signing in;
 the catalogue at `/` leaves it out, and links to it, as the sign-in a reader is first asked for does.

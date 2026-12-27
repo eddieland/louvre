@@ -1,14 +1,21 @@
-"""What is off the shelf and what still points to it (M25). One read-only snapshot of the whole store.
+"""What is off the shelf and what still points to it (M25). Short read-only scans.
 
 A board retains its frames in JSON, even when the board itself has no visible frames. A blob can be named at many
 paths, by old versions and across namespaces. Account for each hash once, outside the artifacts' own byte counts.
 """
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Final, LiteralString
+
+from psycopg.rows import DictRow
 
 from louvre.core.db import Connection
+
+#: Bound the lifetime of a snapshot, including on an instance with many files.
+_BATCH: Final = 500
 
 
 @dataclass(frozen=True)
@@ -64,61 +71,88 @@ def inspect_archive(conn: Connection) -> Report:
     Returns:
         The whole report. No migration, even on first use.
     """
-    with conn.transaction():
-        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        # Count each branch separately. A thread's replies must not multiply its artifact's versions or frames.
-        entries = conn.execute(
-            """
-            WITH tiles AS (
-                SELECT b.id, frame->>'artifact_id' AS target FROM boards b, jsonb_array_elements(b.frames) frame
-            ), pins AS (
-                SELECT target, count(DISTINCT id) AS boards, count(*) AS frames FROM tiles GROUP BY target
-            )
-            SELECT a.id, a.namespace, a.title, a.deleted_at AS since,
-                   v.versions, v.content_bytes, coalesce(p.boards, 0) AS boards, coalesce(p.frames, 0) AS frames,
-                   d.decisions, d.answers, t.threads, t.comments, f.files, f.blobs, f.file_bytes
-            FROM artifacts a LEFT JOIN pins p ON p.target = a.id
-            CROSS JOIN LATERAL (
-                SELECT count(*) AS versions, coalesce(sum(octet_length(content)), 0) AS content_bytes
-                FROM versions WHERE artifact_id = a.id
-            ) v
-            CROSS JOIN LATERAL (
-                SELECT count(DISTINCT q.id) AS decisions, count(r.decision_id) AS answers
-                FROM decisions q LEFT JOIN answers r ON r.decision_id = q.id WHERE q.artifact_id = a.id
-            ) d
-            CROSS JOIN LATERAL (
-                SELECT count(DISTINCT h.id) AS threads, count(c.id) AS comments
-                FROM threads h LEFT JOIN comments c ON c.thread_id = h.id WHERE h.artifact_id = a.id
-            ) t
-            CROSS JOIN LATERAL (
-                SELECT coalesce(sum(paths), 0)::bigint AS files, count(*) AS blobs, coalesce(sum(size), 0) AS file_bytes
-                FROM (
-                    SELECT count(*) AS paths, max(size) AS size FROM files WHERE artifact_id = a.id GROUP BY sha256
-                ) hashes
-            ) f
-            WHERE a.deleted_at IS NOT NULL ORDER BY a.deleted_at, a.id
-            """,
-        ).fetchall()
-        blobs = conn.execute(
-            """
-            WITH refs AS (
-                SELECT f.sha256, count(a.deleted_at) AS archived, count(*) - count(a.deleted_at) AS active,
-                       array_agg(DISTINCT a.id ORDER BY a.id) AS artifacts, max(a.deleted_at) AS last_archive
-                FROM files f JOIN artifacts a ON a.id = f.artifact_id GROUP BY f.sha256
-            )
-            SELECT b.sha256, octet_length(b.data) AS size, coalesce(r.archived, 0) AS archived,
-                   coalesce(r.active, 0) AS active, coalesce(r.artifacts, '{}') AS artifacts,
-                   CASE WHEN r.active = 0 THEN r.last_archive END AS since
-            FROM blobs b LEFT JOIN refs r ON r.sha256 = b.sha256
-            WHERE r.sha256 IS NULL OR r.archived > 0 ORDER BY b.sha256
-            """,
-        ).fetchall()
-        missing = conn.execute(
-            "SELECT b.id, frame->>'artifact_id' AS target FROM boards b, jsonb_array_elements(b.frames) frame"
-            " WHERE NOT EXISTS (SELECT 1 FROM artifacts a WHERE a.id = frame->>'artifact_id') ORDER BY b.id, target",
-        ).fetchall()
-    return Report(
-        [Entry(**row) for row in entries],
-        [Blob(**row) for row in blobs],
-        [(row["id"], row["target"]) for row in missing],
-    )
+    boards: Counter[str] = Counter()
+    frames: Counter[str] = Counter()
+    missing: list[tuple[str, str]] = []
+    for board in _scan(conn, _BOARDS):
+        for target in board["targets"]:
+            if target["missing"]:
+                missing.extend([(board["id"], target["id"])] * target["frames"])
+            else:
+                boards[target["id"]] += 1
+                frames[target["id"]] += target["frames"]
+    entries = [Entry(**row, boards=boards[row["id"]], frames=frames[row["id"]]) for row in _scan(conn, _ARTIFACTS)]
+    blobs = [Blob(**row) for row in _scan(conn, _BLOBS, key="sha256") if row["archived"] or not row["active"]]
+    return Report(sorted(entries, key=lambda item: (item.since, item.id)), blobs, sorted(missing))
+
+
+def _scan(conn: Connection, query: LiteralString, *, key: str = "id") -> Iterator[DictRow]:
+    """Walk an immutable key in short transactions. Never hold a snapshot while yielding or printing.
+
+    Yields:
+        The rows as each batch found them. A concurrent change can appear in only part of the report.
+    """
+    after = ""
+    while True:
+        with conn.transaction():
+            conn.execute("SET TRANSACTION READ ONLY")
+            conn.execute("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '1s'")
+            rows = conn.execute(query, (after, _BATCH)).fetchall()
+        yield from rows
+        if len(rows) < _BATCH:
+            return
+        after = str(rows[-1][key])
+
+
+#: One row per board, even when all its frames are hidden. Count the same target once for each board.
+_BOARDS: Final = """
+SELECT b.id, coalesce((
+    SELECT jsonb_agg(jsonb_build_object('id', f.id, 'frames', f.frames, 'missing', a.id IS NULL))
+    FROM (
+        SELECT frame->>'artifact_id' AS id, count(*) AS frames FROM jsonb_array_elements(b.frames) frame GROUP BY 1
+    ) f LEFT JOIN artifacts a ON a.id = f.id
+    WHERE a.deleted_at IS NOT NULL OR a.id IS NULL
+), '[]') AS targets
+FROM boards b WHERE b.id > %s ORDER BY b.id LIMIT %s
+"""
+
+#: Count each branch separately. A thread's replies must not multiply its artifact's versions or frames.
+_ARTIFACTS: Final = """
+SELECT a.id, a.namespace, a.title, a.deleted_at AS since,
+       v.versions, v.content_bytes,
+       d.decisions, d.answers, t.threads, t.comments, f.files, f.blobs, f.file_bytes
+FROM (SELECT id, namespace, title, deleted_at FROM artifacts
+      WHERE deleted_at IS NOT NULL AND id > %s ORDER BY id LIMIT %s) a
+CROSS JOIN LATERAL (
+    SELECT count(*) AS versions, coalesce(sum(octet_length(content)), 0) AS content_bytes
+    FROM versions WHERE artifact_id = a.id
+) v
+CROSS JOIN LATERAL (
+    SELECT count(DISTINCT q.id) AS decisions, count(r.decision_id) AS answers
+    FROM decisions q LEFT JOIN answers r ON r.decision_id = q.id WHERE q.artifact_id = a.id
+) d
+CROSS JOIN LATERAL (
+    SELECT count(DISTINCT h.id) AS threads, count(c.id) AS comments
+    FROM threads h LEFT JOIN comments c ON c.thread_id = h.id WHERE h.artifact_id = a.id
+) t
+CROSS JOIN LATERAL (
+    SELECT coalesce(sum(paths), 0)::bigint AS files, count(*) AS blobs, coalesce(sum(size), 0) AS file_bytes
+    FROM (
+        SELECT count(*) AS paths, max(size) AS size FROM files WHERE artifact_id = a.id GROUP BY sha256
+    ) hashes
+) f
+ORDER BY a.id
+"""
+
+#: Include even active-only blobs in the walk so a batch always has a last key. Discard those after the read.
+_BLOBS: Final = """
+SELECT b.sha256, octet_length(b.data) AS size, r.archived, r.active, coalesce(r.artifacts, '{}') AS artifacts,
+       CASE WHEN r.active = 0 THEN r.last_archive END AS since
+FROM (SELECT sha256, data FROM blobs WHERE sha256 > %s ORDER BY sha256 LIMIT %s) b
+CROSS JOIN LATERAL (
+    SELECT count(a.deleted_at) AS archived, count(*) - count(a.deleted_at) AS active,
+           array_agg(DISTINCT a.id ORDER BY a.id) AS artifacts, max(a.deleted_at) AS last_archive
+    FROM files f JOIN artifacts a ON a.id = f.artifact_id WHERE f.sha256 = b.sha256
+) r
+ORDER BY b.sha256
+"""

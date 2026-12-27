@@ -316,11 +316,12 @@ Built. A revision is a new version of the same artifact. A thread is anchored by
 version's visible text; on a new version it is found again by its words, and words found nowhere read `passage_gone`
 and never move to other words. HTML anchors are taken inside the sandboxed frame and checked against that text.
 
-### L3. A comment feed a reader can trust
+### L3. Comment and decision feeds a reader can trust
 
-Built. One `seq` across the store, given in commit order and only once a change is visible, so nothing appears
-below a cursor a reader has passed; paged, each page ending with an `end` line, so a feed cut short never reads as
-comments gone. Filtered by origin keys the publisher set, which Louvre keeps and never interprets.
+For each of `comment_feed` and `decision_feed`, save the final `end.through` only after reading a complete page
+and pass that opaque integer back as `since` with the same identity and origin filter.
+Only visible events advance the cursor, and restores deliver unseen events once in restore order, keeping each
+event's original `seq` even when it is lower than one already read.
 
 ### L4. Who wrote each comment
 

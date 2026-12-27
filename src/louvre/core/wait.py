@@ -88,7 +88,7 @@ class Wait:
 
         Raises:
             Refused: `out_of_scope` for a scope that may not read, or an artifact outside it; `not_found` for no such
-                artifact; `invalid` for a cursor that is no seq.
+                artifact; `invalid` for a cursor outside its range.
         """
         artifact_id = self.artifact_id
         if artifact_id is not None:
@@ -158,7 +158,7 @@ def _people(page: Sequence[object], artifact_id: str | None) -> tuple[list[dict[
     """Keep a feed's page's changes made by a person, on `artifact_id` when it names one.
 
     Returns:
-        Those changes, and the `seq` the page runs through, from its `end` line.
+        Those changes, and the cursor from the page's `end` line.
     """
     *changes, end = page
     assert isinstance(end, dict)  # noqa: S101  (a feed's page ends with its end line)

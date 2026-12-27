@@ -11,6 +11,7 @@ from canopy_artifacts.contract.text import Anchor
 from louvre.core import accounts
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions, Option
+from louvre.core.pending import pending
 from louvre.core.presence import Activity, Presence, noted
 from louvre.core.store import Store
 from louvre.core.wait import POLL_EVERY, WAIT_FOR, Wait
@@ -209,3 +210,29 @@ def test_a_waits_last_look_answers_with_nothing_before_its_time_is_up(sam: Store
 
     assert found is not None
     assert found["timed_out"] is True
+
+
+def test_wait_from_pending_sees_feedback_skipped_while_archived_once(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    reader = ana(conn)
+    live = str(sam.publish(title="Open", content_type="text/html", content=PAGE)["artifact_id"])
+    for page in (artifact, live):
+        reader.comment(page, None, "Ready?")
+        asked = Decisions(sam).ask(page, "Which?", [Option("One"), Option("Two")])
+        Decisions(reader).answer(str(asked["decision_id"]), ["o1"])
+    sam.delete_artifact(artifact)
+    start = pending(sam)
+    assert (start["since"], start["decisions_since"]) == (1, 2)
+    waiting = Wait(since=int(str(start["since"])), decisions_since=int(str(start["decisions_since"])), clock=Clock())
+    assert waiting.look(sam) is None
+
+    sam.restore_artifact(artifact)
+
+    found = waiting.look(sam)
+    assert found is not None
+    assert [c["artifact_id"] for c in changes(found, "comments")] == [artifact]
+    assert [d["artifact_id"] for d in changes(found, "decisions")] == [artifact]
+    assert waiting.look(sam) is None

@@ -3326,3 +3326,46 @@ def test_a_second_reader_cannot_tell_an_archived_link_from_a_missing_one(
         assert "Private draft" not in seen[0]
     finally:
         reader.close()
+
+
+@pytest.mark.parametrize("owner", [True, False], ids=["owner", "reader"])
+def test_an_archive_during_a_reply_leaves_the_writers_text_on_the_page(
+    context: BrowserContext,
+    *,
+    owner: bool,
+) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    thread = json.loads(call(context, secret, "comment_create", artifact_id=artifact, body="When?"))["thread_id"]
+    if not owner:
+        assert context.request.post("/auth/dev", data={"login": "raj", "name": "Raj"}, headers=WRITES).ok
+    page = context.new_page()
+    page.goto(f"/a/{artifact}?t={thread}")
+    reply = page.get_by_role("textbox", name="Reply", exact=True)
+    words = "Tomorrow, after the change.\nPlease keep this line too."
+    reply.fill(words)
+
+    def archive_first(route: Route) -> None:
+        call(context, secret, "artifact_archive", artifact_id=artifact)
+        route.continue_()
+
+    page.route("**/replies", archive_first, times=1)
+    with page.expect_response("**/replies") as answer:
+        reply.press("Control+Enter")
+    assert answer.value.status == 404
+    assert "archived" in answer.value.json()["message"]
+    if not owner:
+        expect(page.get_by_role("heading", name="No such artifact")).to_be_visible(timeout=20_000)
+        expect(page.get_by_role("textbox", name="Unsent reply")).to_have_value(words)
+        expect(page.get_by_role("button", name="Restore")).to_have_count(0)
+        return
+    expect(page.get_by_role("heading", name="This artifact is archived")).to_be_visible(timeout=20_000)
+    expect(page.get_by_role("textbox", name="Unsent reply")).to_have_value(words)
+    page.get_by_role("button", name="Restore", exact=True).click()
+    expect(reply).to_have_value(words)
+    kept = json.loads(call(context, secret, "thread_list", artifact_id=artifact))
+    assert [row["body"] for row in kept["threads"][0]["comments"]] == ["When?"]
+    reply.press("Control+Enter")
+    expect(reply).to_have_value("")
+    kept = json.loads(call(context, secret, "thread_list", artifact_id=artifact))
+    assert [row["body"] for row in kept["threads"][0]["comments"]] == ["When?", words]

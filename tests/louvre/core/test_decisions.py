@@ -296,7 +296,7 @@ def test_the_feed_pages_and_filters_like_the_comment_feed(
     assert [e["kind"] for e in first] == ["decision_asked", "decision_answered", "end"]  # type: ignore[index]
     assert [e["kind"] for e in rest] == ["decision_asked", "end"]  # type: ignore[index]
     assert [e.get("artifact_id") for e in filtered[:-1]] == [report, report]  # type: ignore[union-attr]
-    assert filtered[-1]["through"] == rest[-1]["through"]  # type: ignore[index]
+    assert filtered[-1] == {"kind": "end", "through": 2}
     refused(Code.INVALID, lambda: sam_agent.feed(limit=0))
     refused(Code.INVALID, lambda: sam_agent.feed(since=-1))
 

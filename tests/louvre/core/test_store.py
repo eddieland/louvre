@@ -243,7 +243,7 @@ def test_the_feed_pages_by_cursor_and_misses_nothing(agent: MakeAgent, ana: Stor
     refused(Code.INVALID, lambda: worker.feed(limit=201))
 
 
-def test_the_feed_filters_by_origin_and_reads_through_what_it_leaves_out(agent: MakeAgent, ana: Store) -> None:
+def test_the_feed_cursor_covers_only_the_origin_it_read(agent: MakeAgent, ana: Store) -> None:
     worker = agent()
     one = str(worker.publish(title="R", content_type="text/html", content=V1, origin={"t": "1"})["artifact_id"])
     two = str(worker.publish(title="R", content_type="text/html", content=V1, origin={"t": "2"})["artifact_id"])
@@ -253,7 +253,7 @@ def test_the_feed_filters_by_origin_and_reads_through_what_it_leaves_out(agent: 
     page = worker.feed(origin={"t": "1"})
 
     assert [c["body"] for c in page[:-1]] == ["On one."]
-    assert page[-1] == {"kind": "end", "through": 2}
+    assert page[-1] == {"kind": "end", "through": 1}
 
 
 def test_a_deleted_comment_is_empty_in_every_change(agent: MakeAgent, ana: Store) -> None:
@@ -579,7 +579,7 @@ def test_an_archive_waits_for_a_comment_and_the_restore_keeps_it(
         assert taking.result() == {"artifact_id": artifact}
 
     refused(Code.NOT_FOUND, lambda: ana.comment(artifact, None, "Too late."))
-    assert ana.feed() == [{"kind": "end", "through": 1}]
+    assert ana.feed() == [{"kind": "end", "through": 0}]
     worker.restore_artifact(artifact)
     [comment, _end] = ana.feed()
     assert isinstance(comment, dict)
@@ -649,3 +649,46 @@ def test_an_old_artifact_has_no_claimant_but_its_person_can_still_restore_it(
     refused(Code.NOT_FOUND, lambda: worker.restore_artifact(artifact))
     owner.restore_artifact(artifact)
     refused(Code.OUT_OF_SCOPE, lambda: worker.delete_artifact(artifact))
+
+
+def test_a_reply_and_an_archive_commit_in_lock_order(
+    agent: MakeAgent,
+    ana: Store,
+    database_url: str,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    thread = str(ana.comment(artifact, None, "First.")["thread_id"])
+    with elsewhere(database_url, worker.scope) as other, ThreadPoolExecutor() as pool:
+        with ana.writing():
+            ana.reply(thread, "Before.")
+            archiving = pool.submit(other.delete_artifact, artifact)
+            wait_for_lock(ana, other)
+        archiving.result()
+        worker.restore_artifact(artifact)
+        with other.writing():
+            other.delete_artifact(artifact)
+            replying = pool.submit(ana.reply, thread, "After.")
+            wait_for_lock(other, ana)
+        with pytest.raises(Refused, match="archived") as failure:
+            replying.result()
+        assert failure.value.code == Code.NOT_FOUND
+    worker.restore_artifact(artifact)
+    assert [event["body"] for event in worker.feed()[:-1]] == ["First.", "Before."]
+
+
+def test_two_reads_of_the_same_page_racing_to_issue_a_cursor_agree(
+    agent: MakeAgent,
+    database_url: str,
+    ana: Store,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    ana.comment(artifact, None, "One.")
+    with elsewhere(database_url, worker.scope) as second, ThreadPoolExecutor() as pool:
+        with worker.writing():
+            first = worker.feed()
+            polling = pool.submit(second.feed)
+            wait_for_lock(worker, second)
+        assert polling.result() == first
+    assert worker.feed(since=int(str(first[-1]["through"]))) == [first[-1]]

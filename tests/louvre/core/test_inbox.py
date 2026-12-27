@@ -222,3 +222,17 @@ def test_threads_are_new_only_to_those_who_take_part(
     assert inbox.unread(conn, "dev:sam", artifact)[1] == {thread}
     person(conn, "kim")
     assert inbox.unread(conn, "dev:kim", artifact)[1] == set()
+
+
+def test_a_hidden_comment_leaves_the_read_cursor_on_another_page_alone(
+    conn: Connection,
+    agent: MakeAgent,
+    ana: Store,
+) -> None:
+    worker = agent()
+    visible, hidden = publish(worker), publish(worker)
+    ana.comment(visible, None, "Here.")
+    before, _ = inbox.unread(conn, "dev:ana", visible)
+    ana.comment(hidden, None, "There.")
+    worker.delete_artifact(hidden)
+    assert inbox.unread(conn, "dev:ana", visible)[0] == before

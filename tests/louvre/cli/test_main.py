@@ -85,10 +85,12 @@ def test_the_archive_report_needs_only_read_access_and_has_no_apply_switch(
     runner: CliRunner,
     database_url: str,
     agent: MakeAgent,
+    conn: Connection,
 ) -> None:
     worker = agent()
     made = str(worker.publish(title="A note", content_type="text/html", content="é")["artifact_id"])
     worker.delete_artifact(made)
+    conn.execute("INSERT INTO blobs (sha256, data) VALUES (%s, %s)", ("d" * 64, b"stray"))
     with mock.patch.dict(
         os.environ,
         {"DATABASE_URL": database_url, "PGOPTIONS": "-c default_transaction_read_only=on"},
@@ -100,6 +102,8 @@ def test_the_archive_report_needs_only_read_access_and_has_no_apply_switch(
     assert made in result.stdout
     assert "1 archived artifact, 2 source bytes" in result.stdout
     assert "read only" in result.stdout
+    assert "unreferenced" in result.stdout
+    assert "since unknown" not in result.stdout
     assert refused.exit_code == 2
     worker.restore_artifact(made)
     assert worker.read(made)["content"] == "é"

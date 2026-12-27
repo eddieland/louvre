@@ -76,8 +76,9 @@ once it is up. `louvre up --local-only` goes back to 127.0.0.1 alone.
 
 ## On Vercel
 
-1. **A database.** In the project's Storage tab, connect a Postgres store from the Marketplace (Neon, say). It sets
-   `POSTGRES_URL` on the project, which Louvre reads; `DATABASE_URL` wins if both are set.
+1. **A database.** Use Postgres 14 or later for feed cursors. In the project's Storage tab, connect a Postgres
+   store from the Marketplace (Neon, say). It sets `POSTGRES_URL` on the project. Louvre reads `DATABASE_URL`
+   first if both are set.
 
 2. **A GitHub OAuth app** for signing in: GitHub, Settings, Developer settings, OAuth Apps, New. Its homepage is the
    deployment's URL, and its callback URL is that URL with `/auth/github/callback`. Copy its client id, and generate a
@@ -162,10 +163,14 @@ and ids across namespaces. Keep it with the operator.
 uv run louvre archive-report
 ```
 
-One read-only Postgres snapshot lists each archived artifact, its namespace, when it was archived in UTC, all its
-versions and their source bytes, boards and frames, decisions and answers, threads and comments, file paths and
-distinct blobs with their size on that artifact. Even a board with no visible frames counts. A frame whose target
-is missing is reported separately.
+The report lists each archived artifact, its namespace, when it was archived in UTC, all its versions and their
+source bytes, boards and frames, decisions and answers, threads and comments, file paths and distinct blobs with
+their size on that artifact. Even a board with no visible frames counts. A missing target is reported separately.
+
+Each read-only transaction covers at most 500 boards, artifacts or blob hashes. The report releases its snapshot
+and ordinary table read locks after each batch, so writes and vacuum can proceed. Each statement has five seconds
+to finish and one second to wait for a lock. Changes during the scan can appear in one count and miss another.
+Run it again on a quiet instance if you need the figures to agree.
 
 The file totals count stored bytes once per hash across every version and namespace. A blob used only in the archive
 has the time its last active page left. A shared blob still has active paths. A blob with no paths has no recorded
@@ -196,6 +201,7 @@ recorded token, ask the owner to use the catalogue.
 `artifacts` array includes `id`, `namespace`, `title`, `origin`, `latest_version`, `archived_at` (UTC), and
 `archived_by` (the recorded author with `id`, `display_name`, `kind`, and `on_behalf_of`). An archive from before
 this feature shows the owner's current name. The web archive list uses the same entry fields.
+During a rolling deploy the previous server can lose who archived an artifact while both versions are running.
 
 A token is bound to the person who minted it and one namespace, with scopes `read`, `publish`, and `comment`. The
 Tokens page shows it once, with the commands to give an agent; for Claude Code:

@@ -1,9 +1,12 @@
-"""Counts in one snapshot. A frame is a reference even when the board itself no longer shows."""
+"""Counts across batches. A frame is a reference even when the board itself no longer shows."""
 
 from datetime import UTC, datetime
 from hashlib import sha256
+from unittest import mock
 
-from louvre.core import accounts
+from psycopg.pq import TransactionStatus
+
+from louvre.core import accounts, archive_report
 from louvre.core.archive_report import inspect_archive
 from louvre.core.boards import Boards, Framed
 from louvre.core.db import Connection
@@ -51,7 +54,9 @@ def test_a_report_counts_each_reference_and_each_blob_once(agent: MakeAgent, con
     assert (only.archived, only.active, only.size, only.since) == (3, 0, 3, second.since)
     assert (live.archived, live.active, live.size, live.since) == (1, 1, 6, None)
     assert (by_hash[orphan].size, by_hash[orphan].artifacts, by_hash[orphan].since) == (4, [], None)
-    assert inspect_archive(conn) == report
+    with mock.patch.object(archive_report, "_BATCH", 1):
+        assert inspect_archive(conn) == report
+    assert conn.info.transaction_status == TransactionStatus.IDLE
     sam.restore_artifact(artifact)
     assert len(inspect_archive(conn).entries) == 1
 

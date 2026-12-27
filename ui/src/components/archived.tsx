@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 
 import { Notice } from '@/components/notice'
 import { ApiError, useRestore } from '@/lib/api'
@@ -25,7 +26,9 @@ export function ArchivedBy({ artifact }: { artifact: ArchivedArtifact }) {
 export function ArchivedLink({
     artifact,
     receipt,
+    children,
 }: {
+    children: ReactNode
     artifact: ArchivedArtifact
     receipt: SelectionArchived | undefined
 }) {
@@ -52,6 +55,7 @@ export function ArchivedLink({
                     Its versions, comments and decisions are safe. Restore it to open this link and put it back on its
                     boards.
                 </p>
+                {children}
                 <div className="flex flex-wrap items-center gap-5 font-ui text-sm">
                     <button
                         type="button"
