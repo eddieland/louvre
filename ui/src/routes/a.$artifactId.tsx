@@ -1267,7 +1267,7 @@ function Exhibit({
                     try {
                         await writes.reply.mutateAsync({ threadId: id, body, key })
                     } catch (error) {
-                        finish(isRefusal(error) && !replies[id]?.key ? { body: written } : { body: written, key })
+                        finish(isRefusal(error) ? { body: written } : { body: written, key })
                         throw error
                     }
                     finish()

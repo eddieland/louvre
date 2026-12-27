@@ -71,6 +71,7 @@ lags it.
   or reading the feeds again and again. It returns as soon as they say something, with what they said; pass its
   `since` and `decisions_since` to the next wait. When it times out with nothing, wait again, or stop once they have
   said they are done.
+- `cursor_expired` or `expired_cursors` means Louvre restarted the affected feeds at 0. Past events can repeat.
 - People also change the page itself, its words, an element's style, what shows, and the order, and send you the
   changes as one patch. It comes in `edits`, from `feedback_wait` and `feedback_pending`, with the comment that says it
   in words; `edits_read` reads it again, and reads on in a long one. Make the changes in your source:

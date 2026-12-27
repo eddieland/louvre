@@ -4,6 +4,8 @@ Louvre is one Python web app (`vercel_app.py` imports `louvre.web.app`) and one 
 machine for you alone, on Vercel as the preview does, or anywhere that runs `louvre serve` behind HTTPS. It makes its
 tables itself, on the first request after a deploy.
 
+Restoring a database backup preserves the ETag key, so existing tags stay valid and nothing needs rotating.
+
 ## On your own machine
 
 A personal instance is Louvre for one person, on their own machine, for their own agents: no hosting, no sign-in, and

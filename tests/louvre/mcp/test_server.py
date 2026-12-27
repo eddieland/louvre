@@ -661,6 +661,11 @@ def test_it_serves_its_tools_and_says_what_it_is_for(client: Client) -> None:
     info = client.session.server_info
 
     assert [t.name for t in tools] == TOOLS
+    descriptions = {t.name: t.description or "" for t in tools}
+    # The contract owns comment_feed's description, so its warning is explained at connection time.
+    assert "cursor_expired" in (client.session.instructions or "")
+    assert "cursor_expired" in descriptions["decision_feed"]
+    assert "expired_cursors" in descriptions["feedback_wait"]
     [archive] = [t.annotations for t in tools if t.name == "artifact_archive"]
     assert archive is not None
     assert archive.destructive_hint is False
