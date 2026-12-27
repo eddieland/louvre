@@ -623,7 +623,8 @@ TOOLS: Final = (
         "decision_feed",
         "Read decision events in delivery order, one JSON object per line. Kinds are decision_asked, "
         "decision_answered (an answer, or an answer changed, with its choices and note), and decision_closed. The "
-        'last line is {"kind": "end", "through": CURSOR}. Pass that integer as since with the same filter.',
+        'last line is {"kind": "end", "through": CURSOR}. Pass that integer as since with the same filter. '
+        "If cursor_expired is true, this feed restarted at 0. Earlier events can repeat.",
         DecisionFeed,
         lambda store, r: _answers_seen(
             store,
@@ -718,7 +719,8 @@ TOOLS: Final = (
         "errors what the page did, as page_errors gives it: fix the page and publish a version before the person has "
         "to say so. Pass since, decisions_since, and errors_since back to the next wait. Your own changes never end "
         "it. People reading the artifact see you waiting for them meanwhile. Use it after publishing a version or "
-        "answering, while a person is reviewing with you.",
+        "answering, while a person is reviewing with you. "
+        "The expired_cursors list names the inputs restarted at 0. Earlier feedback can repeat.",
         FeedbackWait,
         Waits(lambda arguments: FeedbackWait.model_validate(arguments).begun()),
         canopy_mcp.READS,

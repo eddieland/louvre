@@ -33,7 +33,7 @@ The starting point already has the owner's archive and restore (#93) and an oper
   before the upgrade still starts after its old sequence number. Such a cursor cannot say what it skipped.
   A wait on one artifact used to pass feedback on others too, including on `main` at `3318ce3`. It now leaves
   those events for the next feed read. Empty polls renew a position without adding one. Keep it through day 30
-  after last use. A later read warns and continues after the number as a sequence (REQUIREMENTS L3).
+  after last use. A later read restarts that feed at zero and warns that events can repeat (REQUIREMENTS L3).
   Every 30 days the store starts a new range of numbers, independent of what anyone has read. When keeping a
   cursor, prune up to 128 expired positions below that range. Never reuse a retired number.
 - `louvre archive-report` reads the store in short read-only batches. Count references even on hidden

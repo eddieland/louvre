@@ -43,7 +43,7 @@ class Position:
         """Make the end line, warning only when the reader's saved gaps have expired.
 
         Returns:
-            The cursor and, on expiry, the reason to read again from zero.
+            The cursor and, on expiry, a warning that this page started again from zero.
         """
         line: dict[str, object] = {"kind": "end", "through": self.through(conn)}
         if self.expired:
@@ -135,10 +135,13 @@ def page(
         (since, stream, since),
     ).fetchone()
     assert previous is not None  # noqa: S101  (one feed_start row)
-    # Old clients sent a seq. An expired position falls back to the same rule, with a warning.
+    # A pre-0020 cursor is a seq. An expired position can exceed every seq, so start that feed over.
+    # Reset since as well as high so even an empty page hands back a usable cursor.
+    expired = bool(previous["expired"])
+    if expired:
+        since = 0
     high = int(previous["high"] or since)
     missed = str(previous["missed"] or "{}")
-    expired = bool(previous["expired"])
     params = scope | {"high": high, "missed": missed, "limit": limit, "artifact": artifact_id}
     rows = conn.execute(
         "SELECT seq FROM feed_entries WHERE feed = %(feed)s AND deleted_at IS NULL"

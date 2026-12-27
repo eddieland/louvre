@@ -57,6 +57,7 @@ INSTRUCTIONS: Final = (
     "A page's images and data go beside it: publish them with it with "
     "files_publish. Before publishing an HTML page, check it with style_check. "
     "People see you at work on an artifact while you call tools on it; say what you are doing with presence_set. "
+    "On comment_feed and decision_feed, cursor_expired means the feed restarted at 0 and may repeat events. "
     "While a person reviews with you, wait for their next comment or answer with feedback_wait rather than paging "
     "the feeds. People also comment after you have gone: before you start work on artifacts published before, call "
     "feedback_pending for what they said that waits for an agent: unread, or read by one that has since gone. What you "

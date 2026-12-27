@@ -3329,11 +3329,16 @@ def test_a_second_reader_cannot_tell_an_archived_link_from_a_missing_one(
         reader.close()
 
 
-@pytest.mark.parametrize("owner", [True, False], ids=["owner", "reader"])
+@pytest.mark.parametrize(
+    ("owner", "retry"),
+    [(True, False), (False, False), (True, True)],
+    ids=["owner", "reader", "retry"],
+)
 def test_an_archive_during_a_reply_leaves_the_writers_text_on_the_page(
     context: BrowserContext,
     *,
     owner: bool,
+    retry: bool,
 ) -> None:
     secret = mint(context)
     artifact = plan(context, secret)
@@ -3346,15 +3351,31 @@ def test_an_archive_during_a_reply_leaves_the_writers_text_on_the_page(
     words = "Tomorrow, after the change.\nPlease keep this line too."
     reply.fill(words)
 
+    def send() -> str:
+        with page.expect_request("**/replies") as sent:
+            reply.press("Control+Enter")
+        data = sent.value.post_data_json
+        assert isinstance(data, dict)
+        return str(data["key"])
+
+    lost_key = None
+    if retry:
+        # No answer on the first attempt. The retry must use that send's key until the server refuses it.
+        page.route("**/replies", lambda route: route.abort(), times=1)
+        lost_key = send()
+        expect(page.locator(".composer [role=alert]")).to_be_visible()
+
     def archive_first(route: Route) -> None:
         call(context, secret, "artifact_archive", artifact_id=artifact)
         route.continue_()
 
     page.route("**/replies", archive_first, times=1)
     with page.expect_response("**/replies") as answer:
-        reply.press("Control+Enter")
+        refused_key = send()
     assert answer.value.status == 404
     assert "archived" in answer.value.json()["message"]
+    if retry:
+        assert lost_key == refused_key
     if not owner:
         expect(page.get_by_role("heading", name="No such artifact")).to_be_visible(timeout=20_000)
         expect(page.get_by_role("textbox", name="Unsent reply")).to_have_value(words)
@@ -3366,7 +3387,7 @@ def test_an_archive_during_a_reply_leaves_the_writers_text_on_the_page(
     expect(reply).to_have_value(words)
     kept = json.loads(call(context, secret, "thread_list", artifact_id=artifact))
     assert [row["body"] for row in kept["threads"][0]["comments"]] == ["When?"]
-    reply.press("Control+Enter")
+    assert send() != refused_key
     expect(reply).to_have_value("")
     kept = json.loads(call(context, secret, "thread_list", artifact_id=artifact))
     assert [row["body"] for row in kept["threads"][0]["comments"]] == ["When?", words]

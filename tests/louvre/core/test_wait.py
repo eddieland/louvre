@@ -273,3 +273,37 @@ def test_a_wait_only_passes_events_on_its_own_artifact(conn: Connection, sam: St
     assert answered["note"] == other
     assert isinstance(finish, dict)
     assert decisions.feed(since=finish["through"]) == [finish]
+
+
+def test_a_wait_after_expiry_hears_the_next_comment_and_decision(conn: Connection, sam: Store, artifact: str) -> None:
+    def resume(answer: Mapping[str, object]) -> dict[str, object]:
+        waiting = Wait(since=int(str(answer["since"])), decisions_since=int(str(answer["decisions_since"])))
+        result = waiting.look(sam, last=True)
+        assert result
+        return result
+
+    with conn.transaction(force_rollback=True):
+        # A real cursor from the second month is much larger than any event number on this instance.
+        conn.execute("UPDATE feed_start SET started_on = current_date - 31")
+        sam.comment(artifact, None, "Ready for review.")
+        question = Decisions(sam).ask(artifact, "Ready?", [Option("Yes"), Option("No")], asked=["ana"])
+        first = Wait().look(sam, last=True)
+        assert first
+        assert int(str(first["since"])) > 2**32
+        conn.execute("UPDATE feed_start SET started_on = current_date - 62")
+        conn.execute("UPDATE feed_positions SET kept_on = current_date - 31")
+        sam.delete_artifact(artifact)
+        empty = resume(first)
+        assert empty["timed_out"]
+        assert empty["expired_cursors"] == ["decisions_since", "since"]
+        assert (empty["since"], empty["decisions_since"]) == (0, 0)
+
+        sam.restore_artifact(artifact)
+        reader = ana(conn)
+        reader.comment(artifact, None, "Reviewed.")
+        Decisions(reader).answer(str(question["decision_id"]), ["o1"], "Ship it.")
+        again = resume(empty)
+        assert [c["body"] for c in changes(again, "comments")] == ["Reviewed."]
+        assert [d["note"] for d in changes(again, "decisions")] == ["Ship it."]
+        assert "expired_cursors" not in again
+        assert resume(again)["timed_out"]

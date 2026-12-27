@@ -67,7 +67,7 @@ def test_a_page_break_can_split_a_restored_batch_even_on_the_first_read(agent: M
     assert worker.feed(since=int(str(end["through"]))) == [end]
 
 
-def test_keep_cursors_for_thirty_days_then_warn_and_read_after_their_numbers(
+def test_keep_cursors_for_thirty_days_then_warn_and_restart_at_zero(
     conn: Connection,
     agent: MakeAgent,
 ) -> None:
@@ -92,8 +92,8 @@ def test_keep_cursors_for_thirty_days_then_warn_and_read_after_their_numbers(
         conn.execute("UPDATE feed_start SET started_on = current_date - 31")
         conn.execute("UPDATE feed_positions SET kept_on = current_date - 31")
         send("Next")
-        comment, continued = worker.feed(since=1)
-        assert comment["body"] == "Next"
+        comment, continued = worker.feed(since=1, limit=1)
+        assert comment["body"] == "First"
         through = int(str(continued["through"]))
         assert through > 1
         assert continued == {"kind": "end", "through": through, "cursor_expired": True}
@@ -103,15 +103,22 @@ def test_keep_cursors_for_thirty_days_then_warn_and_read_after_their_numbers(
             "INSERT INTO feed_positions (stream, position, high, missed, kept_on)"
             " VALUES ('other', 100000, 100000, '{}', current_date - 31)",
         )
-        event, end = decisions.feed(since=1)
+        event, end = decisions.feed(since=1, limit=1)
         assert not conn.execute("SELECT FROM feed_positions WHERE stream = 'other'").fetchall()
         assert isinstance(event, dict)
-        assert event["question"] == "Next"
+        assert event["question"] == "First"
         assert end == continued
-        waited = Wait(since=1, decisions_since=1).look(worker, last=True)
+        # Retrying the replay is stable. Its warning clears on the next page.
+        assert worker.feed(since=1, limit=1) == [comment, continued]
+        second, finish = worker.feed(since=through)
+        assert second["body"] == "Next"
+        assert "cursor_expired" not in finish
+        next_event, last = decisions.feed(since=through)
+        assert isinstance(next_event, dict)
+        assert next_event["question"] == "Next"
+        assert last == finish
+        kept = int(str(finish["through"]))
+        waited = Wait(since=1, decisions_since=kept).look(worker, last=True)
         assert waited
-        assert waited["expired_cursors"] == ["decisions_since", "since"]
-        assert worker.feed(since=through) == [{"kind": "end", "through": through}]
-        # A new reader taking a one-event page must not give position 1 a new meaning.
-        assert worker.feed(limit=1)[-1]["through"] != 1
-        assert worker.feed(since=1)[-1] == continued
+        assert waited["expired_cursors"] == ["since"]
+        assert waited["decisions_since"] == kept
