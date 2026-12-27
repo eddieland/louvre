@@ -25,6 +25,8 @@ ROOT: Final = Path(__file__).resolve().parents[3]
 SHOTS: Final = ROOT / "docs" / "screenshots"
 #: `1` drives the browser and checks every page; `update` also rewrites the screenshots and the gallery.
 MODE: Final = os.environ.get("LOUVRE_SCREENS", "")
+#: What Lee was typing on the retry plan when it was archived.
+REPLY: Final = "The retry takes another three seconds. I'll check on a slow connection too."
 #: How long a page may take to settle before the test fails, in seconds.
 DEADLINE: Final = 15.0
 #: The name each person a scene signs in as signs in with, by their login.
@@ -65,6 +67,30 @@ class Scene:
     login: str = "ana"
     #: Whether the deployment is an organization's, its owner's words on its pages (tests.conftest.OWNED).
     owned: bool = False
+
+
+def _chosen(page: Page) -> None:
+    """Two of Lee's three studies selected, before archiving."""
+    for title in ("The compact checkout", "Checkout in two steps"):
+        page.get_by_role("checkbox", name=f"Select {title}").check()
+    expect(page.get_by_role("button", name="Archive 2 artifacts")).to_be_enabled()
+
+
+def _undo(page: Page) -> None:
+    """The selection put away, with a way back for one or both."""
+    _chosen(page)
+    page.get_by_role("button", name="Archive 2 artifacts").press("Enter")
+    expect(page.get_by_role("button", name="Undo both")).to_be_focused()
+    expect(page.get_by_role("checkbox")).to_have_count(1)
+
+
+def _interrupted(page: Page) -> None:
+    """A reply left in the field when Lee archived the page."""
+    page.get_by_role("textbox", name="Reply", exact=True).fill(REPLY)
+    page.get_by_role("button", name="Archive this artifact").press("Enter")
+    page.get_by_role("button", name="Archive", exact=True).press("Enter")
+    expect(page.get_by_role("textbox", name="Unsent reply")).to_have_value(REPLY)
+    expect(page.get_by_role("button", name="Undo", exact=True)).to_be_focused()
 
 
 def _open_thread(page: Page) -> None:
@@ -291,14 +317,14 @@ def _minted(lee: APIRequestContext, origin: str, name: str) -> str:
     return str(lee.post(f"{origin}/api/tokens", data=given, headers=WRITES).json()["secret"])
 
 
-def _tool(lee: APIRequestContext, origin: str, secret: str, name: str, **arguments: object) -> dict[str, object]:
+def _tool(lee: APIRequestContext, base_url: str, secret: str, name: str, **arguments: object) -> dict[str, object]:
     """Call a tool over MCP with an agent's token, as its runtime would.
 
     Returns:
         What it returned.
     """
     response = lee.post(
-        f"{origin}/mcp",
+        f"{base_url}/mcp",
         data={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
         headers={"Authorization": f"Bearer {secret}", "Accept": "application/json, text/event-stream"},
     )
@@ -318,10 +344,17 @@ SCREENS: Final = (
     Screen("phone-light", "Phone, 390", 390, 844, "light", touch=True),
     Screen("laptop-light", "Laptop, 1440", 1440, 900, "light", touch=False),
 )
+#: Lee's three directions alone, by their ticket.
+STUDY: Final = "/?origin=%7B%22ticket%22%3A%22PAY-88%22%7D"
 #: Every page the web app serves, each in the state worth looking at.
 SCENES: Final = (
     Scene("front-door", "The catalogue, before signing in", "/", signed_in=False),
     Scene("catalogue", "The demo, signed in", "/demo"),
+    Scene("archive-selection", "Two artifacts selected", STUDY, _chosen, login="lee"),
+    Scene("archive-undo", "Just archived, with Undo", STUDY, _undo, login="lee"),
+    Scene("archived", "Archived artifacts and who put them away", "/archived", login="lee"),
+    Scene("archived-link", "A saved link to an archived artifact", "/a/{archived}?v=1", login="lee"),
+    Scene("unsent-reply", "A reply kept after Archive", "/a/{at_work}?t={at_work_thread}", _interrupted, login="lee"),
     # The origin is JSON, percent-encoded: its braces would read as a name of DEMO's.
     Scene(
         "catalogue-origin",
@@ -459,12 +492,47 @@ def at_work(live_app: str, browser: Browser) -> dict[str, str]:
         )
         artifact = str(made["artifact_id"])
         thread = {"anchor": {"exact": "which doubles the wait at submit"}, "body": "How long is the wait now?"}
-        assert lee.post(f"{live_app}/api/artifacts/{artifact}/threads", data=thread, headers=WRITES).ok
+        comment = lee.post(f"{live_app}/api/artifacts/{artifact}/threads", data=thread, headers=WRITES)
+        assert comment.ok
+        thread_id = str(comment.json()["thread_id"])
         # Its publish keeps the agent present for a while; each screenshot says what it is doing afresh instead.
         _tool(lee, live_app, secret, "presence_set", artifact_id=artifact, activity="done")
     finally:
         context.close()
-    return {"at_work": artifact}
+    return {"at_work": artifact, "at_work_thread": thread_id}
+
+
+@pytest.fixture(scope="module")
+def studies(live_app: str, browser: Browser) -> dict[str, str]:
+    """Lee's checkout studies and the two earlier ones Lee and an agent archived."""
+    context = browser.new_context()
+    try:
+        lee = context.request
+        assert lee.post(f"{live_app}/auth/dev", data={"login": "lee", "name": NAMES["lee"]}, headers=WRITES).ok
+        secret = _minted(lee, live_app, "canopy worker")
+
+        def study(title: str) -> str:
+            made = _tool(
+                lee,
+                live_app,
+                secret,
+                "artifact_publish",
+                title=title,
+                content_type="text/markdown",
+                content=f"# {title}",
+                origin={"ticket": "PAY-88"},
+            )
+            return str(made["artifact_id"])
+
+        old = study("A single page for cards and wallets")
+        _tool(lee, live_app, secret, "artifact_archive", artifact_id=old)
+        chosen = study("Where to show the delivery estimate")
+        assert lee.post(f"{live_app}/api/artifacts/{chosen}/archive", headers=WRITES).ok
+        for title in ("The compact checkout", "Checkout in two steps", "A shorter path to payment"):
+            study(title)
+        return {"archived": chosen}
+    finally:
+        context.close()
 
 
 @browser_only
@@ -479,6 +547,7 @@ def test_a_page_fits_the_screen(
     scene: Scene,
     screen: Screen,
 ) -> None:
+    studies_shown = request.getfixturevalue("studies") if scene.name.startswith("archive") else {}
     app = str(request.getfixturevalue("owned_app")) if scene.owned else live_app
     context = browser.new_context(
         viewport={"width": screen.width, "height": screen.height},
@@ -500,7 +569,7 @@ def test_a_page_fits_the_screen(
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
     try:
-        page.goto(app + scene.path.format_map({**demo, **at_work}), wait_until="networkidle")
+        page.goto(app + scene.path.format_map({**demo, **at_work, **studies_shown}), wait_until="networkidle")
         page.evaluate("document.fonts.ready")
         if scene.act:
             scene.act(page)
@@ -511,6 +580,12 @@ def test_a_page_fits_the_screen(
         if MODE == "update":
             _shot(scene, screen).parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=_shot(scene, screen), animations="disabled", caret="hide")
+        if scene.act is _interrupted:
+            page.get_by_role("button", name="Undo", exact=True).press("Enter")
+            expect(page.get_by_role("textbox", name="Reply", exact=True)).to_have_value(REPLY)
+        if scene.act is _undo:
+            page.get_by_role("button", name="Undo both").press("Enter")
+            expect(page.get_by_role("checkbox")).to_have_count(3)
     finally:
         context.close()
 

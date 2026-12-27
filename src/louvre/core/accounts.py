@@ -258,6 +258,7 @@ def token_scope(conn: Connection, secret: str) -> Scope | None:
         namespaces=frozenset({namespace}),
         home=namespace,
         permissions=frozenset(Permission(str(s)) for s in _list(row["scopes"])),
+        token_id=str(row["id"]),
         account_id=account_id,
     )
 

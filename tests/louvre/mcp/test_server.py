@@ -65,6 +65,9 @@ TOOLS: Final = [
     "page_errors",
     "feedback_pending",
     "edits_read",
+    "artifact_archive",
+    "artifact_archived",
+    "artifact_restore",
 ]
 
 
@@ -658,6 +661,9 @@ def test_it_serves_its_tools_and_says_what_it_is_for(client: Client) -> None:
     info = client.session.server_info
 
     assert [t.name for t in tools] == TOOLS
+    [archive] = [t.annotations for t in tools if t.name == "artifact_archive"]
+    assert archive is not None
+    assert archive.destructive_hint is False
     assert "$ref" not in json.dumps([t.input_schema for t in tools])
     # A client asks its person before a tool that writes, so each tool says whether it does.
     assert {t.name for t in tools if t.annotations is not None and not t.annotations.read_only_hint} == {
@@ -671,6 +677,8 @@ def test_it_serves_its_tools_and_says_what_it_is_for(client: Client) -> None:
         "map_publish",
         "board_publish",
         "presence_set",
+        "artifact_archive",
+        "artifact_restore",
     }
     assert info is not None
     assert info.name == "louvre"
@@ -757,3 +765,110 @@ def test_a_decision_is_never_answered_with_a_token(client: Client, agent: MakeAg
     with connected(agent(scopes=("read",))) as reader:
         assert reader.refused("decision_create", artifact_id=artifact, question="Ship?", options=options) == "read_only"
         assert reader.refused("decision_close", decision_id=made["decision_id"]) == "read_only"
+
+
+def test_only_the_publishing_token_archives_and_restores_and_the_old_contract_still_reads(
+    client: Client,
+    agent: MakeAgent,
+) -> None:
+    made = client.publish(origin={"ticket": "ABC"})
+    artifact = made["artifact_id"]
+    original = client.call("artifact_read", artifact_id=artifact)
+    thread = client.call("comment_create", artifact_id=artifact, body="Keep me.")
+    with connected(agent(scopes=("read",))) as reader:
+        assert reader.refused("artifact_archive", artifact_id=artifact) == "read_only"
+    with connected(agent("another")) as elsewhere:
+        assert elsewhere.refused("artifact_archive", artifact_id=artifact) == "not_found"
+    # Same person, namespace and agent name. Publishing another version does not transfer the original's rights.
+    with connected(agent()) as other:
+        other.publish(REVISED, artifact_id=artifact)
+        assert other.refused("artifact_archive", artifact_id=artifact) == "out_of_scope"
+        assert client.call("artifact_archive", artifact_id=artifact) == {"artifact_id": artifact}
+        assert other.call("artifact_archived") == {"artifacts": []}
+        assert other.refused("artifact_restore", artifact_id=artifact) == "not_found"
+        assert other.tool("artifact_restore", artifact_id=artifact) == other.tool(
+            "artifact_restore",
+            artifact_id="a_missing",
+        )
+    assert client.call("artifact_list") == {"artifacts": [], "next_cursor": None}
+    assert client.refused("artifact_read", artifact_id=artifact) == "not_found"
+    assert (
+        client.refused("artifact_publish", title="Late", content_type="text/html", content=REPORT, artifact_id=artifact)
+        == "not_found"
+    )
+    assert client.refused("comment_reply", thread_id=thread["thread_id"], body="Late.") == "not_found"
+    assert client.call("artifact_archived", origin={"ticket": "DEF"}) == {"artifacts": []}
+    [entry] = client.call("artifact_archived", origin={"ticket": "ABC"})["artifacts"]
+    assert entry["id"] == artifact
+    assert entry["archived_by"]["kind"] == "agent"
+    assert entry["archived_at"]
+    assert client.call("artifact_restore", artifact_id=artifact) == {"artifact_id": artifact}
+    assert client.call("artifact_archived") == {"artifacts": []}
+    [active] = client.call("artifact_list")["artifacts"]
+    assert (active["id"], active["latest_version"]) == (artifact, 2)
+    assert client.call("artifact_read", artifact_id=artifact, version=1)["version"] == original["version"]
+    assert client.call("artifact_read", artifact_id=artifact)["content"] == REVISED
+    [kept] = client.call("thread_list", artifact_id=artifact)["threads"]
+    assert kept["id"] == thread["thread_id"]
+
+
+@pytest.mark.parametrize("feed", ["comment_feed", "decision_feed"])
+def test_a_reader_only_receives_the_feedback_their_cursor_missed_on_restore(
+    client: Client,
+    agent: MakeAgent,
+    feed: str,
+) -> None:
+    def activity(artifact: str) -> None:
+        if feed == "comment_feed":
+            client.call("comment_create", artifact_id=artifact, body="Ready?")
+        else:
+            client.call(
+                "decision_create",
+                artifact_id=artifact,
+                question="Ready?",
+                options=[{"label": "Yes"}, {"label": "No"}],
+            )
+
+    def poll(reader: Client, since: int, limit: int = 20) -> tuple[list[str], int]:
+        lines = reader.result(feed, since=since, origin={"repo": "one"}, limit=limit).splitlines()
+        *events, end = [json.loads(line) for line in lines]
+        assert end["kind"] == "end"
+        return [event["artifact_id"] for event in events], end["through"]
+
+    first, second, live = [client.publish(origin={"repo": "one"})["artifact_id"] for _ in range(3)]
+    activity(first)
+    before, early = poll(client, 0)
+    assert before == [first]
+    activity(first)
+    activity(second)
+    # One subscriber saw all three. Another stopped at the first page, and another starts while they are hidden.
+    all_three, seen = poll(client, early)
+    assert all_three == [first, second]
+    for artifact in (first, second):
+        client.call("artifact_archive", artifact_id=artifact)
+    activity(client.publish(origin={"repo": "other"})["artifact_id"])
+    with connected(agent()) as late:
+        assert poll(late, 0) == ([], 0)
+        assert poll(client, early) == ([], early)
+        assert poll(client, seen) == ([], seen)
+        activity(live)
+        during, passed = poll(client, early)
+        assert during == [live]
+        assert poll(client, early) == (during, passed)
+        assert poll(client, passed) == ([], passed)
+        _, caught_up = poll(client, seen)
+        _, started = poll(late, 0)
+        # A new event between two restores must stay between the feedback they bring back.
+        client.call("artifact_restore", artifact_id=second)
+        activity(live)
+        client.call("artifact_restore", artifact_id=first)
+        after, next_page = poll(client, passed, limit=1)
+        assert after == [second]
+        rest, done = poll(client, next_page)
+        assert rest == [live, first]
+        assert poll(client, done) == ([], done)
+        assert poll(client, caught_up)[0] == [live]
+        assert poll(late, started)[0] == [second, live, first, first]
+        client.call("artifact_archive", artifact_id=first)
+        client.call("artifact_restore", artifact_id=first)
+        assert poll(client, done) == ([], done)

@@ -48,6 +48,116 @@ Light:
 | --- | --- |
 | ![The demo, signed in, Phone, 390, light](catalogue/phone-light.png) | ![The demo, signed in, Laptop, 1440, light](catalogue/laptop-light.png) |
 
+## Two artifacts selected
+
+`/?origin=%7B%22ticket%22%3A%22PAY-88%22%7D`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![Two artifacts selected, Small phone, 360, dark](archive-selection/phone-small-dark.png) | ![Two artifacts selected, Phone, 390, dark](archive-selection/phone-dark.png) | ![Two artifacts selected, Tablet, 820, dark](archive-selection/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![Two artifacts selected, Tablet landscape, 1180, dark](archive-selection/tablet-landscape-dark.png) | ![Two artifacts selected, Laptop, 1440, dark](archive-selection/laptop-dark.png) | ![Two artifacts selected, Wide, 1920, dark](archive-selection/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![Two artifacts selected, Phone, 390, light](archive-selection/phone-light.png) | ![Two artifacts selected, Laptop, 1440, light](archive-selection/laptop-light.png) |
+
+## Just archived, with Undo
+
+`/?origin=%7B%22ticket%22%3A%22PAY-88%22%7D`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![Just archived, with Undo, Small phone, 360, dark](archive-undo/phone-small-dark.png) | ![Just archived, with Undo, Phone, 390, dark](archive-undo/phone-dark.png) | ![Just archived, with Undo, Tablet, 820, dark](archive-undo/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![Just archived, with Undo, Tablet landscape, 1180, dark](archive-undo/tablet-landscape-dark.png) | ![Just archived, with Undo, Laptop, 1440, dark](archive-undo/laptop-dark.png) | ![Just archived, with Undo, Wide, 1920, dark](archive-undo/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![Just archived, with Undo, Phone, 390, light](archive-undo/phone-light.png) | ![Just archived, with Undo, Laptop, 1440, light](archive-undo/laptop-light.png) |
+
+## Archived artifacts and who put them away
+
+`/archived`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![Archived artifacts and who put them away, Small phone, 360, dark](archived/phone-small-dark.png) | ![Archived artifacts and who put them away, Phone, 390, dark](archived/phone-dark.png) | ![Archived artifacts and who put them away, Tablet, 820, dark](archived/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![Archived artifacts and who put them away, Tablet landscape, 1180, dark](archived/tablet-landscape-dark.png) | ![Archived artifacts and who put them away, Laptop, 1440, dark](archived/laptop-dark.png) | ![Archived artifacts and who put them away, Wide, 1920, dark](archived/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![Archived artifacts and who put them away, Phone, 390, light](archived/phone-light.png) | ![Archived artifacts and who put them away, Laptop, 1440, light](archived/laptop-light.png) |
+
+## A saved link to an archived artifact
+
+`/a/{archived}?v=1`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![A saved link to an archived artifact, Small phone, 360, dark](archived-link/phone-small-dark.png) | ![A saved link to an archived artifact, Phone, 390, dark](archived-link/phone-dark.png) | ![A saved link to an archived artifact, Tablet, 820, dark](archived-link/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![A saved link to an archived artifact, Tablet landscape, 1180, dark](archived-link/tablet-landscape-dark.png) | ![A saved link to an archived artifact, Laptop, 1440, dark](archived-link/laptop-dark.png) | ![A saved link to an archived artifact, Wide, 1920, dark](archived-link/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![A saved link to an archived artifact, Phone, 390, light](archived-link/phone-light.png) | ![A saved link to an archived artifact, Laptop, 1440, light](archived-link/laptop-light.png) |
+
+## A reply kept after Archive
+
+`/a/{at_work}?t={at_work_thread}`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![A reply kept after Archive, Small phone, 360, dark](unsent-reply/phone-small-dark.png) | ![A reply kept after Archive, Phone, 390, dark](unsent-reply/phone-dark.png) | ![A reply kept after Archive, Tablet, 820, dark](unsent-reply/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![A reply kept after Archive, Tablet landscape, 1180, dark](unsent-reply/tablet-landscape-dark.png) | ![A reply kept after Archive, Laptop, 1440, dark](unsent-reply/laptop-dark.png) | ![A reply kept after Archive, Wide, 1920, dark](unsent-reply/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![A reply kept after Archive, Phone, 390, light](unsent-reply/phone-light.png) | ![A reply kept after Archive, Laptop, 1440, light](unsent-reply/laptop-light.png) |
+
 ## The demo, filtered by a ticket
 
 `/demo?origin=%7B%22canopy.ticket%22%3A%22LOUVRE-M1%22%7D`

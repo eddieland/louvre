@@ -39,6 +39,8 @@ export interface ThreadNoteProps {
     onHover: (on: boolean) => void
     /** The reply the reader is writing in it: kept by the page, as the note may move in the margin under them. */
     reply?: string | undefined
+    /** The page is still waiting for the answer to a send, even across a restore. */
+    sending: boolean
     /** Hear the reply as it is typed. */
     onType?: (reply: string) => void
     /** Close it, or drop the draft. */
@@ -167,6 +169,7 @@ function Body(props: ThreadNoteProps) {
 function AtWork({ agents }: { agents: readonly Present[] }) {
     const ref = useRef<HTMLSpanElement>(null)
     const height = useRef(0)
+    const fraction = useRef(0)
     useLayoutEffect(() => {
         const lines = ref.current
         const was = height.current
@@ -187,7 +190,11 @@ function AtWork({ agents }: { agents: readonly Present[] }) {
         lines.style.height = `${String(was)}px`
         const before = lines.getBoundingClientRect().bottom
         lines.style.height = ''
-        sheet.scrollTop += now - before
+        // The lines can grow by half a pixel. Carry the rounding so removing them puts the reply back.
+        const wanted = sheet.scrollTop + now - before + fraction.current
+        sheet.scrollTop = wanted
+        const missed = wanted - sheet.scrollTop
+        fraction.current = Math.abs(missed) <= 0.5 ? missed : 0
     })
     return (
         <span ref={ref} className="at-work">
@@ -240,6 +247,7 @@ function Actions(props: ThreadNoteProps & { thread: Thread }) {
                     placeholder="Reply"
                     submitLabel="Reply"
                     initial={reply}
+                    sending={props.sending}
                     focused={reply ? 'still' : false}
                     onType={onType}
                     onSubmit={onReply}

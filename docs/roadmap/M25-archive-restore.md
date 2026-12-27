@@ -1,0 +1,107 @@
+# M25. Put away and bring back
+
+REQUIREMENTS L1, L3, L5, L6, U4, U5. A person clears the shelf and can still follow an old link back to the same page.
+At the operator's word, [#87](https://github.com/eddieland/louvre/issues/87), through restore and inspection.
+The starting point already has the owner's archive and restore (#93) and an operator's purge (#94).
+
+- Choose one page or several in the catalogue, even in a search, or archive the page being read. Undo brings back
+  that selection together. Archived lists the owner's pages, latest archived first, with who did it, when, and
+  Restore beside each. The last page gone leaves the way back in sight.
+- A saved link offers its owner Restore and keeps the version, thread, decision or board frame in the address.
+  Everyone else gets the same answer as for a missing link. No new version or comment on an archived page.
+  Restore keeps the id. A second page of the same name keeps its own id too.
+- A web write still needs a session and `X-Louvre: 1` (D009). Alongside `DELETE /api/artifacts/{id}` and
+  `POST /api/artifacts/{id}/restore`, there is `POST /api/artifacts/{id}/archive`. Post `artifact_ids` together to
+  `/api/artifacts/archive`. Its receipt has `artifact_ids` and `archived_at` (a UTC timestamp); send it unchanged to
+  `/api/artifacts/restore` to undo just that archive. A successful bulk restore returns `artifact_ids` and
+  `archived_at: null`. A stale selection changes nothing. Active artifacts in the catalogue and on boards include
+  `owned`, true for the signed-in owner. Read the archive at `/api/archived` or ask for `?include_archived=true` on
+  one artifact's GET, where the owner receives `archived` with that entry and `watch: null`.
+- People alone could archive before. A token's right to publish another version in its namespace never proved it
+  made the page. Keep the token id at version one. Only that token, with publish, may call `artifact_archive` and
+  `artifact_restore`, or with read, `artifact_archived`. Two tokens with the same name are distinct. For old pages
+  with no token recorded, the owner alone can act. Keep canopy's eight tools unchanged (D010, D011).
+- A reply and Archive take the same lock on the artifact. If the reply gets there first it stays on the
+  thread. If Archive gets there first the writer sees the refusal and keeps the text in the tab.
+  While the answer is outstanding the reply is pending. Check reply after restore sends the same key again.
+  One author, thread and key have one receipt, even when the first answer arrives after the second.
+- Each request for a version or file checks access before answering a matching ETag with 304. A server-only
+  key binds the stored hash to the artifact, version and path so the tag cannot identify shared files or
+  confirm a guess at their bytes.
+- The two feeds keep a position for each distinct page a reader has passed, including the gaps owed on restore.
+  A restore takes its place in commit order. Events restored together keep their order. Passing a cursor issued
+  before the upgrade still starts after its old sequence number. Such a cursor cannot say what it skipped.
+  A wait on one artifact used to pass feedback on others too, including on `main` at `3318ce3`. It now leaves
+  those events for the next feed read. Empty polls renew a position without adding one. Keep it through day 30
+  after last use. A later read warns and continues after the number as a sequence (REQUIREMENTS L3).
+  Every 30 days the store starts a new range of numbers, independent of what anyone has read. When keeping a
+  cursor, prune up to 128 expired positions below that range. Never reuse a retired number.
+- `louvre archive-report` reads the store in short read-only batches. Count references even on hidden
+  boards and older versions. Count each blob's bytes once. [DEPLOY](../DEPLOY.md#inspecting-the-archive) says
+  exactly what the figures cover. There is no switch to act on them.
+
+## Removing for good, a proposal
+
+This would replace the operator's existing `louvre purge`. None of these safeguards is implemented here. Keep
+inspection separate, always read-only. Give neither a web session nor an agent the power to remove for good.
+
+**Age and scope.** Start with 30 full days since the latest archive, measured in UTC. Restoring and archiving again
+restarts the clock. Require one named instance and namespace and an explicit set of artifact ids. Exclude holds,
+unresolved reviews and pages a board still names, even if that board is hidden. Show the owner, archive time, every
+affected version, comment and decision count, the frames blocking removal and the bytes that would remain shared.
+Never infer age from a version's date or a file's age. Leave unreferenced blobs of unknown age for separate review.
+
+**Two confirmations.** An operator first approves a dated plan. Bind it to the instance, namespace, ids, archive
+instants, references and expiry. At a second prompt require the operator to type the namespace, count and plan
+identifier after seeing the irreversible effects and the last tested backup. A changed or expired plan stops there.
+
+**A crash or a race.** Keep a bounded plan in one transaction. Lock the selected rows in id order, guard board
+updates against adding a frame, then check every condition again. A restore that got there first cancels the plan.
+Remove only the selected records and their dependants. Recheck each candidate hash against every remaining file in
+every namespace. Keep the bytes if any path survives. Commit a receipt with the plan id and counts in the same
+transaction. Before commit a crash leaves everything archived. After commit a retry reads the receipt and stops.
+
+**Backups.** Rehearse recovery from an encrypted backup before enabling removal. Say how long the data will remain
+in snapshots, replicas and logs. Keep the minimal removal receipts separately through that period. Recover into
+isolation, replay committed removals and verify the shared bytes before serving reads. A downloaded copy or a
+reader's cache is outside Louvre's reach.
+
+**Open.** Who can place or lift a hold, and should someone else give the second confirmation? Is 30 days enough
+for an organization and a personal instance alike? Should an owner be able to retire a board's frame explicitly?
+How long may backups and receipts live, and when can a blob of unknown age first be considered?
+
+## Acceptance
+
+Accept: a new reader puts three pages away and brings just one back. Undo works by keyboard. Two writers cannot
+lose a comment, add a version after archive or undo a later archive. Half a board goes and returns in place.
+The same links, versions, files, threads and decisions work again with a namesake present. Old clients see the
+ordinary lists. An unrelated token and another reader learn nothing from an archived link. Inspection works with
+read access alone and accounts for shared files once. Poll both feeds before, during and after archive. No hidden
+event advances the cursor. A reader who missed one gets it once, even across a page break.
+
+Status: built 2026-12-27, for the operator to accept. On Postgres, the only store for both kinds of instance (D007).
+
+- A fresh reader archived Paper boats, Winter windows and Summer hours in one go. They paused over whether Undo
+  brought back all three, found Archived, restored Summer hours and opened it. Flight plan was untouched. The
+  notice now offers “Undo all 3” and “Restore one”.
+- The report on that instance found two archived artifacts, three versions, 115 source bytes, one comment and one
+  decision. One five-byte blob had two archived paths and two active ones. No unreferenced blobs. A separate
+  fixture includes two hidden frames, a file named only by an old live version, and four bytes with no path.
+- On a test instance with 100,000 artifacts, 300,000 paths and 100,000 blobs the scan took 5.6 seconds before
+  printing. In a second run under load the command closed its connection after 15.6 seconds and finished printing
+  at 38.4 seconds. The longest transaction sampled in either run was 353 ms. Only ordinary table read locks
+  (`AccessShareLock`) appeared. A concurrent update and `VACUUM` both completed.
+- [Screenshots](../screenshots/README.md#two-artifacts-selected) include the selection, Undo, Archived and a saved
+  link, plus [an interrupted reply](../screenshots/README.md#a-reply-kept-after-archive). Chromium, by keyboard
+  at 1440 and 390 pixels, in light and dark. The historical design studies used local copies of their font
+  families because Google Fonts was unavailable. A physical phone and screen reader remain unchecked.
+
+## Known limits
+
+- On `main` at `3318ce3` a board already keeps the numbers and positions of surviving frames after a deletion.
+  A gap can give away that a tile is missing. Archiving leaves this behavior unchanged.
+- As on `main`, gaps in event numbers can show that something happened somewhere. A refusal can take longer
+  while a restore holds the lock. We accept both limits given the cost of hiding them.
+- With ten 700-byte JPEGs, a second visit at 390 pixels in Chromium took 12 content requests including the
+  redirect, as before. Response bodies fell from 51,490 bytes to 7,000. The new sandbox sent no image tags.
+  Chromium fetching the same URLs again outside the sandbox sent all eleven tags and received zero body bytes.

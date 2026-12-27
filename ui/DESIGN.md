@@ -381,11 +381,18 @@ dash. The tokens page and signing in are the same column.
 `louvre up` ends by saying, in `ink`: restart your agent, then ask it to publish a page to Louvre. In a deployment it is
 to mint a token. The first page then appears by itself, within two seconds, while the catalogue is on the screen.
 
-**Archived.** Under the whole catalogue at `/`, never a filtered or searched one, the artifacts the reader archived,
-the latest archived first, under "Archived" and a line of `muted` saying they are gone from every list until restored.
-Each is a row as a token's is: its title in `muted`, its namespace and when it was archived, and Restore at its right.
-None archived shows nothing. An artifact's owner archives it from its page's foot: "Archive this artifact", then a
-line asking, with Archive and Keep it.
+**Archived.** A checkbox beside each artifact the reader owns, including in a search or filtered list. Above the
+entries, in reach as the list scrolls, Select all shown, Archive with the number selected, and Archived at the right.
+Archive offers Undo at once, with the focus, until dismissed. For several, the notice says how many Undo brings
+back together and offers Restore one. The last page gone still leaves Archived in reach. From a page's foot,
+"Archive this artifact", then a line asking, with Archive and Keep it.
+
+At `/archived`, the reader's own artifacts, latest archived first. Each has its title as a link, its namespace,
+origin and version count, who archived it and when, and Restore at its right. On restoring one, a link to it.
+A saved link shows the owner what was archived and offers Restore, or Undo just after Archive, in place. Everyone
+else sees what they would for a missing link. A board leaves out archived frames and keeps the others where they
+stood. The same frame returns on restore. If an archive interrupts a reply, the writer can copy the unsent words
+from the notice. Restoring in the same tab puts them back in the reply field and leaves sending to the writer.
 
 The demo, where a deployment publishes it, is its own catalogue at `/demo`, which anyone reads without signing in;
 the catalogue at `/` leaves it out, and links to it, as the sign-in a reader is first asked for does.

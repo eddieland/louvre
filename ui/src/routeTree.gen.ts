@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as ArchivedRouteImport } from './routes/archived'
 import { Route as DecisionsRouteImport } from './routes/decisions'
 import { Route as DemoRouteImport } from './routes/demo'
 import { Route as InboxRouteImport } from './routes/inbox'
@@ -29,6 +30,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArchivedRoute = ArchivedRouteImport.update({
+  id: '/archived',
+  path: '/archived',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DecisionsRoute = DecisionsRouteImport.update({
@@ -80,6 +86,7 @@ const DirectionsBoardRoute = DirectionsBoardRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/archived': typeof ArchivedRoute
   '/decisions': typeof DecisionsRoute
   '/demo': typeof DemoRoute
   '/inbox': typeof InboxRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/archived': typeof ArchivedRoute
   '/decisions': typeof DecisionsRoute
   '/demo': typeof DemoRoute
   '/inbox': typeof InboxRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/archived': typeof ArchivedRoute
   '/decisions': typeof DecisionsRoute
   '/demo': typeof DemoRoute
   '/inbox': typeof InboxRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/archived'
     | '/decisions'
     | '/demo'
     | '/inbox'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/archived'
     | '/decisions'
     | '/demo'
     | '/inbox'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/archived'
     | '/decisions'
     | '/demo'
     | '/inbox'
@@ -162,6 +174,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  ArchivedRoute: typeof ArchivedRoute
   DecisionsRoute: typeof DecisionsRoute
   DemoRoute: typeof DemoRoute
   InboxRoute: typeof InboxRoute
@@ -187,6 +200,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/archived': {
+      id: '/archived'
+      path: '/archived'
+      fullPath: '/archived'
+      preLoaderRoute: typeof ArchivedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/decisions': {
@@ -258,6 +278,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  ArchivedRoute: ArchivedRoute,
   DecisionsRoute: DecisionsRoute,
   DemoRoute: DemoRoute,
   InboxRoute: InboxRoute,

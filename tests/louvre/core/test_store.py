@@ -1,6 +1,8 @@
 import json
 import threading
+import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import Final
 
@@ -241,7 +243,7 @@ def test_the_feed_pages_by_cursor_and_misses_nothing(agent: MakeAgent, ana: Stor
     refused(Code.INVALID, lambda: worker.feed(limit=201))
 
 
-def test_the_feed_filters_by_origin_and_reads_through_what_it_leaves_out(agent: MakeAgent, ana: Store) -> None:
+def test_the_feed_cursor_covers_only_the_origin_it_read(agent: MakeAgent, ana: Store) -> None:
     worker = agent()
     one = str(worker.publish(title="R", content_type="text/html", content=V1, origin={"t": "1"})["artifact_id"])
     two = str(worker.publish(title="R", content_type="text/html", content=V1, origin={"t": "2"})["artifact_id"])
@@ -251,7 +253,7 @@ def test_the_feed_filters_by_origin_and_reads_through_what_it_leaves_out(agent: 
     page = worker.feed(origin={"t": "1"})
 
     assert [c["body"] for c in page[:-1]] == ["On one."]
-    assert page[-1] == {"kind": "end", "through": 2}
+    assert page[-1] == {"kind": "end", "through": 1}
 
 
 def test_a_deleted_comment_is_empty_in_every_change(agent: MakeAgent, ana: Store) -> None:
@@ -303,13 +305,13 @@ def test_a_person_comments_but_does_not_publish(ana: Store) -> None:
     refused(Code.READ_ONLY, lambda: ana.publish(title="R", content_type="text/html", content=V1))
 
 
-def test_only_its_owner_archives_an_artifact_and_then_it_is_gone(agent: MakeAgent, conn: Connection) -> None:
+def test_an_owner_can_archive_an_artifact_and_then_it_is_gone(agent: MakeAgent, conn: Connection) -> None:
     worker = agent()
     artifact = str(worker.publish(title="R", content_type="text/html", content=V1)["artifact_id"])
     sam = Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")))
     ana = Store(conn, accounts.person_scope(person(conn, "ana")))
 
-    refused(Code.READ_ONLY, lambda: worker.delete_artifact(artifact))
+    refused(Code.OUT_OF_SCOPE, lambda: agent().delete_artifact(artifact))
     refused(Code.OUT_OF_SCOPE, lambda: ana.delete_artifact(artifact))
     sam.delete_artifact(artifact)
 
@@ -317,7 +319,7 @@ def test_only_its_owner_archives_an_artifact_and_then_it_is_gone(agent: MakeAgen
     assert ana.artifacts()["artifacts"] == []
 
 
-def test_only_its_owner_restores_an_archived_artifact_as_it_was(agent: MakeAgent, conn: Connection) -> None:
+def test_an_owner_can_restore_an_archived_artifact_as_it_was(agent: MakeAgent, conn: Connection) -> None:
     worker = agent()
     artifact = str(worker.publish(title="R", content_type="text/html", content=V1)["artifact_id"])
     sam = Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")))
@@ -329,9 +331,9 @@ def test_only_its_owner_restores_an_archived_artifact_as_it_was(agent: MakeAgent
     assert ana.archived() == {"artifacts": []}
     [listed] = sam.archived()["artifacts"]  # type: ignore[misc]
     assert (listed["id"], listed["title"], listed["latest_version"]) == (artifact, "R", 1)
-    refused(Code.READ_ONLY, lambda: worker.restore_artifact(artifact))
-    refused(Code.READ_ONLY, worker.archived)
-    refused(Code.OUT_OF_SCOPE, lambda: ana.restore_artifact(artifact))
+    refused(Code.NOT_FOUND, lambda: agent().restore_artifact(artifact))
+    assert agent().archived() == {"artifacts": []}
+    refused(Code.NOT_FOUND, lambda: ana.restore_artifact(artifact))
     sam.restore_artifact(artifact)
 
     assert sam.archived() == {"artifacts": []}
@@ -560,3 +562,168 @@ def test_comparing_two_maps_says_which_features_changed_and_what_became_of_each_
     page = str(sam.publish(title="Page", content_type="text/html", content=V1)["artifact_id"])
     sam.publish(title="Page", content_type="text/html", content=V2, artifact_id=page)
     assert sam.compare(page, 1)["features"] == []
+
+
+def test_an_archive_waits_for_a_comment_and_the_restore_keeps_it(
+    agent: MakeAgent,
+    ana: Store,
+    database_url: str,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    with elsewhere(database_url, worker.scope) as other, ThreadPoolExecutor() as pool:
+        with ana.writing():
+            ana.comment(artifact, None, "Just in time.")
+            taking = pool.submit(other.delete_artifact, artifact)
+            wait_for_lock(ana, other)
+        assert taking.result() == {"artifact_id": artifact}
+
+    refused(Code.NOT_FOUND, lambda: ana.comment(artifact, None, "Too late."))
+    assert ana.feed() == [{"kind": "end", "through": 0}]
+    worker.restore_artifact(artifact)
+    [comment, _end] = ana.feed()
+    assert isinstance(comment, dict)
+    assert comment["body"] == "Just in time."
+
+
+def test_an_archive_that_wins_the_race_refuses_a_comment_a_version_and_a_second_archive(
+    agent: MakeAgent,
+    ana: Store,
+    database_url: str,
+    conn: Connection,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    sam = Store(conn, accounts.person_scope(person(conn, "sam")))
+    with (
+        elsewhere(database_url, ana.scope) as reader,
+        elsewhere(database_url, worker.scope) as publisher,
+        elsewhere(database_url, sam.scope) as second_tab,
+        ThreadPoolExecutor() as pool,
+    ):
+        with sam.writing():
+            sam.delete_artifact(artifact)
+            comment = pool.submit(reader.comment, artifact, None, "Late.")
+            version = pool.submit(
+                publisher.publish,
+                title="New",
+                content_type="text/html",
+                content=V2,
+                artifact_id=artifact,
+            )
+            again = pool.submit(second_tab.delete_artifact, artifact)
+            for other in (reader, publisher, second_tab):
+                wait_for_lock(sam, other)
+        for waiting in (comment, version, again):
+            refused(Code.NOT_FOUND, waiting.result)
+    assert sam.archived()["artifacts"] == worker.archived()["artifacts"]
+    worker.restore_artifact(artifact)
+    assert worker.threads(artifact)["threads"] == []
+    assert worker.read(artifact)["content"] == V1
+
+
+def wait_for_lock(holder: Store, waiter: Store) -> None:
+    """Wait until a second connection has actually reached its conflicting lock."""
+    deadline = time.monotonic() + 4
+    while True:
+        row = holder.connection.execute(
+            "SELECT cardinality(pg_blocking_pids(%s)) > 0 AS blocked",
+            (waiter.connection.info.backend_pid,),
+        ).fetchone()
+        if row and row["blocked"]:
+            return
+        assert time.monotonic() < deadline, "the write did not wait for the first"
+
+
+def test_an_old_artifact_has_no_claimant_but_its_person_can_still_restore_it(
+    agent: MakeAgent,
+    conn: Connection,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    conn.execute("UPDATE artifacts SET creator_token_id = NULL, deleted_at = now() WHERE id = %s", (artifact,))
+    owner = Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")))
+    [entry] = owner.archived()["artifacts"]  # type: ignore[misc]
+    assert entry["archived_by"]["display_name"] == "Sam Okafor"
+    assert worker.archived() == {"artifacts": []}
+    refused(Code.NOT_FOUND, lambda: worker.restore_artifact(artifact))
+    owner.restore_artifact(artifact)
+    with pytest.raises(Refused, match="The owner can archive it") as refused_legacy:
+        worker.delete_artifact(artifact)
+    assert refused_legacy.value.code == Code.OUT_OF_SCOPE
+    owner.delete_artifact(artifact)
+
+
+def test_a_reply_and_an_archive_commit_in_lock_order(
+    agent: MakeAgent,
+    ana: Store,
+    database_url: str,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    thread = str(ana.comment(artifact, None, "First.")["thread_id"])
+    with elsewhere(database_url, worker.scope) as other, ThreadPoolExecutor() as pool:
+        with ana.writing():
+            ana.reply(thread, "Before.")
+            archiving = pool.submit(other.delete_artifact, artifact)
+            wait_for_lock(ana, other)
+        archiving.result()
+        worker.restore_artifact(artifact)
+        with other.writing():
+            other.delete_artifact(artifact)
+            replying = pool.submit(ana.reply, thread, "After.")
+            wait_for_lock(other, ana)
+        with pytest.raises(Refused, match="archived") as failure:
+            replying.result()
+        assert failure.value.code == Code.NOT_FOUND
+    worker.restore_artifact(artifact)
+    assert [event["body"] for event in worker.feed()[:-1]] == ["First.", "Before."]
+
+
+def test_two_reads_of_the_same_page_racing_to_issue_a_cursor_agree(
+    agent: MakeAgent,
+    database_url: str,
+    ana: Store,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    ana.comment(artifact, None, "One.")
+    with elsewhere(database_url, worker.scope) as second, ThreadPoolExecutor() as pool:
+        with worker.writing():
+            first = worker.feed()
+            polling = pool.submit(second.feed)
+            wait_for_lock(worker, second)
+        assert polling.result() == first
+    assert worker.feed(since=int(str(first[-1]["through"]))) == [first[-1]]
+
+
+def test_a_reply_key_is_for_one_person_and_thread_even_on_concurrent_retries(
+    agent: MakeAgent,
+    ana: Store,
+    database_url: str,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    thread, second = [str(worker.comment(artifact, None, title)["thread_id"]) for title in ("One", "Two")]
+    with elsewhere(database_url, ana.scope) as retry, ThreadPoolExecutor() as pool:
+        with ana.writing():
+            first = ana.reply(thread, "Yes.", key="send")
+            again = pool.submit(retry.reply, thread, "Yes.", key="send")
+            wait_for_lock(ana, retry)
+        assert again.result() == first
+    worker.delete_artifact(artifact)
+    refused(Code.NOT_FOUND, lambda: ana.reply(thread, "Yes.", key="send"))
+    worker.restore_artifact(artifact)
+    ana.edit(str(first["comment_id"]), "Yes, please.")
+    assert ana.reply(thread, "Yes.", key="send") == first
+    assert ana.reply(thread, "Yes.", key="another") != first
+    assert worker.reply(thread, "Yes.", key="send") != first
+    assert ana.reply(second, "Yes.", key="send") != first
+    assert [event["body"] for event in worker.feed() if event["kind"] == "comment_created"] == [
+        "One",
+        "Two",
+        "Yes, please.",
+        "Yes.",
+        "Yes.",
+        "Yes.",
+    ]

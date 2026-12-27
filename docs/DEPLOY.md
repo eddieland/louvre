@@ -76,8 +76,9 @@ once it is up. `louvre up --local-only` goes back to 127.0.0.1 alone.
 
 ## On Vercel
 
-1. **A database.** In the project's Storage tab, connect a Postgres store from the Marketplace (Neon, say). It sets
-   `POSTGRES_URL` on the project, which Louvre reads; `DATABASE_URL` wins if both are set.
+1. **A database.** Use Postgres 14 or later for feed cursors. In the project's Storage tab, connect a Postgres
+   store from the Marketplace (Neon, say). It sets `POSTGRES_URL` on the project. Louvre reads `DATABASE_URL`
+   first if both are set.
 
 2. **A GitHub OAuth app** for signing in: GitHub, Settings, Developer settings, OAuth Apps, New. Its homepage is the
    deployment's URL, and its callback URL is that URL with `/auth/github/callback`. Copy its client id, and generate a
@@ -153,10 +154,33 @@ The `Dockerfile` builds Louvre's image, which the Image workflow pushes to `ghcr
 chart in [charts/louvre](../charts/louvre/README.md) runs it: its `config` values set the variables above, with a
 bundled PostgreSQL for a local cluster (`make kind-up`) or a managed one in production.
 
+## Inspecting the archive
+
+On the instance named by `DATABASE_URL`, run this with read access to the tables. The output includes private titles
+and ids across namespaces. Keep it with the operator.
+
+```sh
+uv run louvre archive-report
+```
+
+The report lists each archived artifact, its namespace, when it was archived in UTC, all its versions and their
+source bytes, boards and frames, decisions and answers, threads and comments, file paths and distinct blobs with
+their size on that artifact. Even a board with no visible frames counts. A missing target is reported separately.
+
+Each read-only transaction covers at most 500 boards, artifacts or blob hashes. The report releases its snapshot
+and ordinary table read locks after each batch, so writes and vacuum can proceed. Each statement has five seconds
+to finish and one second to wait for a lock. Changes during the scan can appear in one count and miss another.
+Run it again on a quiet instance if you need the figures to agree.
+
+The file totals count stored bytes once per hash across every version and namespace. A blob used only in the archive
+has the time its last active page left. A shared blob still has active paths. A blob with no paths has no recorded
+time. Source and file sizes exclude indexes, derived text and other database overhead. A reference in free text or
+a bookmark outside Louvre cannot be counted. The report runs no migrations and has no option to remove anything.
+
 ## Purging archived artifacts
 
-When a person archives an artifact, it leaves every list but stays in the database, so its owner can restore it from
-under the catalogue. Purging removes it for good, with its versions, files, threads, and decisions, and the file bytes
+An archived artifact stays in the database, so its owner can restore it from **Archived**. The separate, existing
+purge command removes it for good, with its versions, files, threads, and decisions, and the file bytes
 no other artifact uses. It cannot be undone, so it is an operator's command, run where `DATABASE_URL` names the
 database:
 
@@ -167,6 +191,19 @@ uv run louvre purge --yes                   # purge it
 ```
 
 ## Connecting an agent
+
+Agents archive and restore over MCP, with the token that made version one. With `publish`, call `artifact_archive`
+or `artifact_restore` with `artifact_id`. With `read`, call `artifact_archived` for the token's archived artifacts,
+optionally filtered by `origin`. `artifact_list` still lists only active artifacts. For older artifacts with no
+recorded token, ask the owner to use the catalogue.
+
+`artifact_archive` and `artifact_restore` return `artifact_id`. Each entry in the `artifact_archived` result's
+`artifacts` array includes `id`, `namespace`, `title`, `origin`, `latest_version`, `archived_at` (UTC), and
+`archived_by` (the recorded author with `id`, `display_name`, `kind`, and `on_behalf_of`). An archive from before
+this feature shows the owner's current name. The web archive list uses the same entry fields.
+
+Stop every old server before starting the new one, or the old server can return empty pages for new cursors,
+save a reply after archive and lose who archived an artifact.
 
 A token is bound to the person who minted it and one namespace, with scopes `read`, `publish`, and `comment`. The
 Tokens page shows it once, with the commands to give an agent; for Claude Code:

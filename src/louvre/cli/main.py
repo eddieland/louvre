@@ -51,6 +51,47 @@ def demo() -> None:
 
 
 @cli.command()
+def archive_report() -> None:
+    """Inspect archived artifacts, references and unreferenced file bytes. Read only, across all namespaces."""
+    from louvre.core import db  # noqa: PLC0415  (only this command needs the report)
+    from louvre.core.archive_report import inspect_archive  # noqa: PLC0415
+
+    with db.connect(_database_url()) as conn:
+        report = inspect_archive(conn)
+    console = Console(highlight=False, markup=False, soft_wrap=True)
+    console.print("Archive report · read only · all namespaces · UTC")
+    for item in report.entries:
+        console.print(
+            f"{item.id}  {item.namespace}  {item.title!r}  archived {item.since.astimezone(UTC):%Y-%m-%d %H:%M:%S}",
+        )
+        console.print(
+            f"  {_count(item.versions, 'version')} ({item.content_bytes:,} source bytes),"
+            f" {_count(item.boards, 'board')}"
+            f" ({_count(item.frames, 'frame')}), {_count(item.decisions, 'decision')}"
+            f" ({_count(item.answers, 'answer')}),"
+            f" {_count(item.threads, 'thread')} ({_count(item.comments, 'comment')}),"
+            f" {_count(item.files, 'file')} ({_count(item.blobs, 'distinct blob')}, {item.file_bytes:,} bytes)",
+        )
+    for board, target in report.dangling:
+        console.print(f"Missing artifact {target} still named by board {board}.")
+    for blob in report.blobs:
+        reach = "still active" if blob.active else "unreferenced"
+        if blob.since is not None:
+            reach = f"archive only since {blob.since.astimezone(UTC):%Y-%m-%d %H:%M:%S}"
+        console.print(f"{blob.sha256}  {blob.size:,} bytes  {reach}")
+        console.print(f"  {blob.archived} archived and {blob.active} active paths  {' '.join(blob.artifacts)}")
+    content = sum(item.content_bytes for item in report.entries)
+    only = sum(b.size for b in report.blobs if b.archived and not b.active)
+    shared = sum(b.size for b in report.blobs if b.active)
+    orphaned = [b for b in report.blobs if not b.artifacts]
+    console.print(
+        f"{_count(len(report.entries), 'archived artifact')}, {content:,} source bytes. "
+        f"File bytes counted once per hash: {only:,} archive only, {shared:,} shared with active versions,"
+        f" {sum(b.size for b in orphaned):,} in {_count(len(orphaned), 'unreferenced blob')}.",
+    )
+
+
+@cli.command()
 @click.option(
     "--older-than",
     "days",

@@ -13,7 +13,7 @@ from canopy_artifacts.contract.limits import CONTEXT, MAX_BODY, MAX_EXACT
 from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from louvre.core import (
@@ -105,6 +105,12 @@ class CommentBody(_Body):
     """A reply, or a comment's new text."""
 
     body: Annotated[str, Field(max_length=MAX_BODY)]
+
+
+class ReplyBody(CommentBody):
+    """One send, with an optional key so the page can retry it without writing twice."""
+
+    key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")] | None = None
 
 
 class ResolveBody(_Body):
@@ -257,14 +263,23 @@ def artifact(
     account: Viewer,
     found: Annotated[Database, Depends(database)],
     artifact_id: str,
+    *,
+    include_archived: bool = False,
 ) -> dict[str, object]:
     """An artifact and its versions, with the token to `watch` it from, or None where no page may.
 
     With `read_version`, the newest version the signed-in person had read before now, or None: theirs alone to see.
     """
     # Read before the rest, so whatever changes as the page loads has changed since it.
-    token = watched.token(store, artifact_id) if found.settings.watches else None
-    shown = store.versions(artifact_id)
+    try:
+        token = watched.token(store, artifact_id) if found.settings.watches else None
+        shown = store.versions(artifact_id)
+    except Refused as error:
+        # Only the owner gets the way back. Old clients and every other reader still see the usual missing link.
+        if include_archived and account is not None and error.code == Code.NOT_FOUND:
+            for item in _dicts(store.archived(artifact_id)["artifacts"]):
+                return {"archived": item, "watch": None}
+        raise
     read_version = None if account is None else inbox.last_read(conn, account.id, artifact_id)
     return {**shown, "read_version": read_version, "watch": token}
 
@@ -363,6 +378,31 @@ def create_thread(store: Reader, artifact_id: str, given: ThreadBody) -> dict[st
     return store.comment(artifact_id, anchor, given.body, pick=pick)
 
 
+class Selection(_Body):
+    """A selection of artifacts the signed-in person owns."""
+
+    artifact_ids: Annotated[tuple[str, ...], Field(min_length=1)]
+
+
+class Restore(Selection):
+    """Undo is tied to one archive, even if somebody else has since restored and archived it again."""
+
+    archived_at: AwareDatetime | None = None
+
+
+@router.post("/artifacts/archive")
+def archive_selection(store: Reader, given: Selection) -> dict[str, object]:
+    """Archive the whole selection or none of it."""
+    return store.set_archived(given.artifact_ids, archived=True)
+
+
+@router.post("/artifacts/restore")
+def restore_selection(store: Reader, given: Restore) -> dict[str, object]:
+    """Restore a selection together, as Undo does."""
+    return store.set_archived(given.artifact_ids, archived=False, expected=given.archived_at)
+
+
+@router.post("/artifacts/{artifact_id}/archive")
 @router.delete("/artifacts/{artifact_id}")
 def delete_artifact(store: Reader, artifact_id: str) -> dict[str, object]:
     """Archive an artifact its person owns, until they restore it."""
@@ -418,10 +458,7 @@ async def watch_board(
 
     def look(listener: Listener) -> tuple[str, Sequence[str]]:
         with found.opened() as conn:
-            shown = _board(reader(request, conn, viewer(request, conn, found), found), found, board_id)
-        # From here on only of the board and its frames' artifacts: a look reads each of them, and writes are many.
-        artifacts = _dicts([f["artifact"] for f in _dicts(shown["frames"])])
-        listener.listens = frozenset({board_id, *(str(a["id"]) for a in artifacts)})
+            shown = _board(reader(request, conn, viewer(request, conn, found), found), found, board_id, listener)
         token = watched.board_token(shown)
         return token, [] if token == since else [watched.BOARD]
 
@@ -455,9 +492,9 @@ def directions_board() -> dict[str, object]:
 
 
 @router.post("/threads/{thread_id}/replies", status_code=201)
-def reply(store: Reader, thread_id: str, given: CommentBody) -> dict[str, object]:
+def reply(store: Reader, thread_id: str, given: ReplyBody) -> dict[str, object]:
     """Reply in a thread."""
-    return store.reply(thread_id, given.body)
+    return store.reply(thread_id, given.body, key=given.key)
 
 
 @router.post("/threads/{thread_id}/resolve")
@@ -594,9 +631,17 @@ async def _watching(
                 await listener.wait(left)
 
 
-def _board(store: Store, found: Database, board_id: str) -> dict[str, object]:
+def _board(store: Store, found: Database, board_id: str, listener: Listener | None = None) -> dict[str, object]:
     published = boards.Boards(store).find(board_id)
-    return boards.shown(store, _boards(found) if published is None else (published,), board_id)
+    shown = boards.shown(store, _boards(found) if published is None else (published,), board_id)
+    if listener is not None:
+        # Listen for a restore on a frame the page cannot see too. Only the demo finds its frames by origin.
+        if published is None:
+            artifacts = _dicts([f["artifact"] for f in _dicts(shown["frames"])])
+            listener.listens = frozenset({board_id, *(str(a["id"]) for a in artifacts)})
+        else:
+            listener.listens = frozenset({board_id, *(f.artifact_id for f in published.frames if f.artifact_id)})
+    return shown
 
 
 def _boards(found: Database) -> tuple[boards.Board, ...]:

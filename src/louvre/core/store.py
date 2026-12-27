@@ -6,9 +6,9 @@ with the permissions its person gave it. The scope is set by who called, never b
 
 Every change to a comment or a thread takes the next `seq` of one sequence across the store, inside the write that
 makes it. A write takes one advisory lock just before it takes a `seq`, and holds it until it commits, so `seq`s commit
-in order and a reader never sees a `seq` before every lower one is visible: nothing appears below a cursor a reader has
-passed. It is the last lock a write takes (D014): writes that take no `seq`, such as a publish, never wait on it, and
-those that do hold it only for their last statements. Otherwise writes wait only on the rows they change, each locked
+in order. Restore takes its place in that order too. The feed keeps track of which changes the reader missed while
+an artifact was archived (louvre.core.feeds). The sequence lock comes last (D014). Writes that take no `seq`, such
+as a publish, never wait on it. Replies share a lock against archive. A row read for a change is locked
 `FOR NO KEY UPDATE` when read, never `FOR UPDATE`, which a writer holding the `seq` lock would wait on to check its
 change's foreign keys. A read sees one snapshot (repeatable read).
 """
@@ -19,7 +19,7 @@ import secrets
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import Semaphore
@@ -41,7 +41,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor, locate
 from psycopg.pq import TransactionStatus
 
-from louvre.core import compare, geodata, render, search
+from louvre.core import compare, feeds, geodata, render, search
 from louvre.core.db import MIGRATE_LOCK, Connection, limited
 from louvre.core.files import File, FilesError, new_key
 from louvre.core.files import check as check_files
@@ -54,6 +54,8 @@ MOST_ORIGINS: Final = 8
 #: The lock a write takes just before it takes a `seq`, so that `seq` commits in order (`Store.in_order`). Not the
 #: migrations' lock, so a write never waits on one.
 WRITE_LOCK: Final = MIGRATE_LOCK + 1
+#: The first of a two-integer advisory lock's keys. The second names the artifact whose availability is changing.
+_ARCHIVE_LOCK: Final = MIGRATE_LOCK + 2
 #: How a write locks a row it reads to change: never `FOR UPDATE`, which the foreign key checks of a write holding the
 #: `seq` lock would wait on.
 _LOCKED: Final = " FOR NO KEY UPDATE"
@@ -110,10 +112,22 @@ class Scope:
     account_id: str | None = None
     #: Origin pairs set on every artifact it makes, over the caller's.
     origin: Mapping[str, str] = field(default_factory=dict[str, str])
+    #: The issuing token's id, never its secret. Two tokens can have the same author.
+    token_id: str | None = None
 
 
 #: A row, as the database returns it.
 type Row = dict[str, object]
+
+
+@dataclass(frozen=True)
+class PageInfo:
+    """The inputs to a version's page that can be read without loading its source."""
+
+    key: str | None
+    sha256: str
+    content_type: ContentType
+    title: str
 
 
 class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on the store share with it)
@@ -194,8 +208,17 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                 artifact_id, version = _id("a"), 1
                 self._conn.execute(
                     "INSERT INTO artifacts (id, namespace, title, origin, latest_version, owner_id, created_at,"
-                    " updated_at) VALUES (%s, %s, %s, %s, 1, %s, %s, %s)",
-                    (artifact_id, self.scope.home, title, json.dumps(pairs), self.scope.account_id, now, now),
+                    " creator_token_id, updated_at) VALUES (%s, %s, %s, %s, 1, %s, %s, %s, %s)",
+                    (
+                        artifact_id,
+                        self.scope.home,
+                        title,
+                        json.dumps(pairs),
+                        self.scope.account_id,
+                        now,
+                        self.scope.token_id,
+                        now,
+                    ),
                 )
             else:
                 version = int(str(self.artifact_row(artifact_id, locked=True)["latest_version"])) + 1
@@ -291,6 +314,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             shown = {
                 **_artifact_json(row),
                 "updated_at": iso(row["updated_at"]),
+                "owned": self.scope.account_id is not None and row["owner_id"] == self.scope.account_id,
                 "open_threads": row["open_threads"],
                 "open_decisions": row["open_decisions"],
                 "awaiting": row["awaiting"],
@@ -364,15 +388,26 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             Refused: `not_found` or `out_of_scope` for the artifact, `not_found` for the version.
         """
         with self.reading():
-            self.artifact_row(artifact_id)
-            row = self._conn.execute(
-                "SELECT files_key FROM versions WHERE artifact_id = %s AND n = %s",
-                (artifact_id, version),
-            ).fetchone()
+            return self.page_info(artifact_id, version).key
+
+    def page_info(self, artifact_id: str, version: int) -> PageInfo:
+        """Check access before a browser reuses a page, inside the caller's reading transaction.
+
+        Returns:
+            The file key, stored digest, source type and the title used to render this version.
+
+        Raises:
+            Refused: as for `page`, including on an archived artifact.
+        """
+        self.require(Permission.READ, Code.OUT_OF_SCOPE)
+        artifact = self.artifact_row(artifact_id)
+        row = self._conn.execute(
+            "SELECT files_key, sha256, content_type FROM versions WHERE artifact_id = %s AND n = %s",
+            (artifact_id, version),
+        ).fetchone()
         if row is None:
             raise Refused(Code.NOT_FOUND, f"{artifact_id} has no version {version}")
-        key = row["files_key"]
-        return None if key is None else str(key)
+        return PageInfo(row["files_key"], row["sha256"], _content_type(row["content_type"]), str(artifact["title"]))
 
     def page(self, artifact_id: str, version: int) -> str:
         """Make the page a version is shown as (louvre.core.render).
@@ -494,23 +529,23 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         origin: Mapping[str, str] | None = None,
         since: int = 0,
         limit: int = MAX_FEED,
+        *,
+        artifact_id: str | None = None,
     ) -> list[dict[str, object]]:
         """Read the changes after `since` to the artifacts the scope reaches whose origin holds every pair of `origin`.
 
         Returns:
-            At most `limit` changes, oldest first, then the `end` line naming the `seq` the page covers through: the
-            last change's when the page is full, else the store's newest, so the next page starts past changes the
-            filter left out. Each change is as the comment and thread are when read: a deleted comment's body is
+            At most `limit` changes in delivery order and the `end` line with the cursor for the next page.
+            Each change is as the comment and thread are when read: a deleted comment's body is
             empty in every change to it, and its anchor is looked for in the artifact's latest version.
 
         Raises:
-            Refused: `invalid` for a limit outside 1 to `MAX_FEED`, or a `since` that is no seq.
+            Refused: `invalid` for a limit outside 1 to `MAX_FEED`, or a `since` outside the cursor range.
         """
         if not 1 <= limit <= MAX_FEED or not 0 <= since <= _MAX_SEQ:
-            raise Refused(Code.INVALID, f"since is a seq from 0, and limit from 1 to {MAX_FEED}")
+            raise Refused(Code.INVALID, f"since is an integer from 0, and limit from 1 to {MAX_FEED}")
         with self.reading():
-            row = self._conn.execute("SELECT coalesce(max(seq), 0) AS newest FROM changes").fetchone()
-            newest = int(str(row["newest"])) if row else 0
+            seqs, position = feeds.page(self, feeds.Feed.COMMENTS, origin, since, limit, artifact_id=artifact_id)
             rows = self._conn.execute(
                 "SELECT ch.seq, ch.kind, ch.at, ch.via AS change_via, a.id AS artifact_id, a.origin,"
                 " t.id AS thread_id, t.exact, t.prefix, t.suffix, t.place, t.anchored_version, t.state,"
@@ -518,19 +553,15 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                 " w.id AS author_id, w.display_name, w.kind AS author_kind, w.on_behalf_of"
                 " FROM changes ch JOIN threads t ON t.id = ch.thread_id JOIN artifacts a ON a.id = t.artifact_id"
                 " JOIN authors w ON w.id = ch.author_id LEFT JOIN comments c ON c.id = ch.comment_id"
-                " WHERE ch.seq > %(since)s AND ch.seq <= %(newest)s AND a.deleted_at IS NULL"
-                " AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) AND a.origin @> %(filter)s::jsonb"
-                " ORDER BY ch.seq LIMIT %(limit)s",
-                {"since": since, "newest": newest, "filter": json.dumps(dict(origin or {})), "limit": limit}
-                | self.reach(),
+                " WHERE ch.seq = ANY(%(ids)s) ORDER BY array_position(%(ids)s::bigint[], ch.seq)",
+                {"ids": seqs},
             ).fetchall()
             latest = self._latest({str(row["artifact_id"]) for row in rows})
-        through = int(str(rows[-1]["seq"])) if len(rows) == limit else max(newest, since)
         changes = [{**_change_json(row), "anchor_status": latest[str(row["artifact_id"])].status(row)} for row in rows]
-        return [*changes, {"kind": "end", "through": through}]
+        return [*changes, position.end(self._conn)]
 
-    def reply(self, thread_id: str, body: str) -> dict[str, object]:
-        """Reply in a thread, open or resolved.
+    def reply(self, thread_id: str, body: str, *, key: str | None = None) -> dict[str, object]:
+        """Reply in a thread, open or resolved. A retry with the same key returns the first receipt.
 
         Returns:
             The comment's id and its `seq`.
@@ -542,8 +573,22 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         self.require(Permission.COMMENT)
         check_body(body)
         with self.writing():
-            self._thread(thread_id)
-            comment_id, seq = self._comment(thread_id, body)
+            # A reply must not queue a new version behind it (D014). Share a transaction lock with other replies
+            # but not with Archive. A separate statement after the wait sees the winner's committed state.
+            self._conn.execute(
+                "SELECT pg_advisory_xact_lock_shared(%s, hashtext(artifact_id)) FROM threads WHERE id = %s",
+                (_ARCHIVE_LOCK, thread_id),
+            )
+            try:
+                self._thread(thread_id)
+            except Refused as error:
+                if error.code != Code.NOT_FOUND:
+                    raise
+                raise Refused(
+                    Code.NOT_FOUND,
+                    "This artifact is archived or unavailable. Your reply was not sent.",
+                ) from None
+            comment_id, seq = self._comment(thread_id, body, key=key)
         return {"comment_id": comment_id, "seq": seq}
 
     def comment(
@@ -576,7 +621,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         if anchor is not None:
             check_anchor(anchor)
         with self.writing():
-            artifact = self.artifact_row(artifact_id)
+            # An archive racing a new thread must see it committed, or win the row and refuse it.
+            artifact = self.artifact_row(artifact_id, locked=True)
             on = self._version(artifact, version)
             place = None if pick is None else _place(on, pick)
             if place is not None:
@@ -660,65 +706,122 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         return {"seq": seq}
 
     def delete_artifact(self, artifact_id: str) -> dict[str, object]:
-        """Archive an artifact the scope's person owns, as a person does on the web; no tool archives one.
-
-        An archived artifact is gone from every list and read, its versions, threads, and decisions kept, until its
-        owner restores it, or an operator purges it for good (louvre.core.purge).
+        """Archive one artifact. The original web DELETE keeps its answer.
 
         Returns:
             Its id.
-
-        Raises:
-            Refused: `not_found` or `out_of_scope` for the artifact, `out_of_scope` when it is not the person's.
         """
-        self._person("archives an artifact")
-        with self.writing():
-            artifact = self.artifact_row(artifact_id, locked=True)
-            if artifact["owner_id"] != self.scope.account_id:
-                raise Refused(Code.OUT_OF_SCOPE, f"{artifact_id} is not yours to archive")
-            self._conn.execute("UPDATE artifacts SET deleted_at = %s WHERE id = %s", (_now(), artifact_id))
+        self.set_archived([artifact_id], archived=True)
         return {"artifact_id": artifact_id}
 
     def restore_artifact(self, artifact_id: str) -> dict[str, object]:
-        """Restore an artifact the scope's person archived, as it was: its versions, threads, and decisions.
+        """Restore an artifact in place, keeping its id, versions and every reference to it.
 
         Returns:
             Its id.
-
-        Raises:
-            Refused: `read_only` but for a person on the web; `not_found` for no archived artifact, or one purged;
-                `out_of_scope` for one outside the scope or not the person's.
         """
-        self._person("restores an artifact")
-        with self.writing():
-            row = self._conn.execute(
-                f"SELECT * FROM artifacts WHERE id = %s AND deleted_at IS NOT NULL{_LOCKED}",  # noqa: S608  (constant)
-                (artifact_id,),
-            ).fetchone()
-            if row is None:
-                raise Refused(Code.NOT_FOUND, f"no archived artifact {artifact_id!r}")
-            self.reaches(str(row["namespace"]), artifact_id)
-            if row["owner_id"] != self.scope.account_id:
-                raise Refused(Code.OUT_OF_SCOPE, f"{artifact_id} is not yours to restore")
-            self._conn.execute("UPDATE artifacts SET deleted_at = NULL WHERE id = %s", (artifact_id,))
+        self.set_archived([artifact_id], archived=False)
         return {"artifact_id": artifact_id}
 
-    def archived(self) -> dict[str, object]:
-        """List the artifacts the scope's person owns and has archived, the latest archived first.
+    def set_archived(
+        self,
+        artifact_ids: Sequence[str],
+        *,
+        archived: bool,
+        expected: datetime | None = None,
+    ) -> dict[str, object]:
+        """Archive or restore a selection in one write. Undo names the archive it means by its time.
+
+        Lock in id order, so two overlapping selections never wait on one another in opposite orders.
+        Postgres checks the state again after waiting. A stale selection changes nothing, including who and when.
 
         Returns:
-            `{"artifacts": [...]}`, each its id, namespace, title, latest version, and when it was archived.
+            The ids and the time of the archive, or None on restore.
 
         Raises:
-            Refused: `read_only` but for a person on the web.
+            Refused: `read_only` without an owner or publish permission, `out_of_scope` for an active artifact
+                the caller can read but cannot archive, `not_found` for a missing, hidden or stale artifact.
         """
-        self._person("lists the artifacts they archived")
+        token = self._archive_token()
+        if self.scope.via == Via.MCP:
+            self.require(Permission.PUBLISH)
+        ids = sorted(set(artifact_ids))
+        with self.writing():
+            rows = self._conn.execute(
+                "SELECT owner_id, creator_token_id FROM artifacts"
+                " WHERE id = ANY(%(ids)s) AND (deleted_at IS NULL) = %(archived)s"
+                " AND (%(all)s OR namespace = ANY(%(namespaces)s))"
+                " AND (%(archived)s OR (owner_id = %(owner)s"
+                " AND (%(token)s::text IS NULL OR creator_token_id = %(token)s)))"
+                " AND (%(expected)s::timestamptz IS NULL OR deleted_at = %(expected)s) ORDER BY id FOR NO KEY UPDATE",
+                {"ids": ids, "archived": archived, "owner": self.scope.account_id, "token": token, "expected": expected}
+                | self.reach(),
+            ).fetchall()
+            if not ids or len(rows) != len(ids):
+                raise Refused(Code.NOT_FOUND, "No artifacts changed. An artifact is missing or has changed.")
+            for row in rows:
+                if token is not None and row["creator_token_id"] is None:
+                    raise Refused(
+                        Code.OUT_OF_SCOPE,
+                        "No artifacts changed. No publishing token was recorded. The owner can archive it.",
+                    )
+                if row["owner_id"] != self.scope.account_id or (token is not None and row["creator_token_id"] != token):
+                    raise Refused(
+                        Code.OUT_OF_SCOPE,
+                        "No artifacts changed. Only the owner or publishing token may archive it.",
+                    )
+            # Take the exclusive side of reply's lock in key order, before the first state change or seq lock.
+            self._conn.execute(
+                "SELECT pg_advisory_xact_lock(%s, k) FROM (SELECT DISTINCT hashtext(id) AS k"
+                " FROM unnest(%s::text[]) id ORDER BY k) locks",
+                (_ARCHIVE_LOCK, ids),
+            )
+            at = _now() if archived else None
+            if archived:
+                self._conn.execute(
+                    "UPDATE artifacts SET deleted_at = %s, archived_by = %s WHERE id = ANY(%s)",
+                    (at, json.dumps(asdict(self.scope.author)), ids),
+                )
+            else:
+                # All the artifact rows are locked already. Reserve one place per feed in commit order, after
+                # every previous event and before a new event on any artifact. Preserve each event's own seq.
+                self._conn.execute("SELECT pg_advisory_xact_lock(%s)", (WRITE_LOCK,))
+                self._conn.execute(
+                    "UPDATE artifacts SET deleted_at = NULL, archived_by = NULL,"
+                    " comments_returned = (SELECT nextval('changes_seq_seq')),"
+                    " decisions_returned = (SELECT nextval('decision_events_seq_seq')) WHERE id = ANY(%s)",
+                    (ids,),
+                )
+            self.named.update(ids)
+        # Undo compares against the exact instant, including Postgres's microseconds.
+        return {"artifact_ids": ids, "archived_at": None if at is None else at.isoformat()}
+
+    def archived(self, artifact_id: str | None = None, origin: Mapping[str, str] | None = None) -> dict[str, object]:
+        """List what the person owns or the token created, latest archived first, optionally for one link.
+
+        A link to another person's archive answers exactly as one to a missing artifact does.
+
+        Returns:
+            The artifacts, with who archived each and when.
+        """
+        token = self._archive_token()
         with self.reading():
             rows = self._conn.execute(
-                "SELECT a.id, a.namespace, a.title, a.latest_version, a.deleted_at FROM artifacts a"
+                "SELECT a.id, a.namespace, a.title, a.latest_version, a.deleted_at, a.origin,"
+                " coalesce(a.archived_by, jsonb_build_object('id', c.id, 'display_name', c.display_name,"
+                " 'kind', 'person', 'on_behalf_of', NULL)) AS archived_by"
+                " FROM artifacts a JOIN accounts c ON c.id = a.owner_id"
                 " WHERE a.owner_id = %(owner)s AND a.deleted_at IS NOT NULL"
+                " AND (%(token)s::text IS NULL OR a.creator_token_id = %(token)s)"
+                " AND (%(id)s::text IS NULL OR a.id = %(id)s) AND a.origin @> %(filter)s::jsonb"
                 " AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) ORDER BY a.deleted_at DESC, a.n DESC",
-                {"owner": self.scope.account_id, **self.reach()},
+                {
+                    "owner": self.scope.account_id,
+                    "token": token,
+                    "id": artifact_id,
+                    "filter": json.dumps(dict(origin or {})),
+                    **self.reach(),
+                },
             ).fetchall()
         return {
             "artifacts": [
@@ -726,8 +829,10 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                     "id": r["id"],
                     "namespace": r["namespace"],
                     "title": r["title"],
+                    "origin": r["origin"],
                     "latest_version": r["latest_version"],
                     "archived_at": iso(r["deleted_at"]),
+                    "archived_by": r["archived_by"],
                 }
                 for r in rows
             ],
@@ -889,14 +994,18 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         )
         return author.id
 
-    def _person(self, does: str) -> None:
-        """Hold the scope to a person on the web: only a person `does` that.
+    def _archive_token(self) -> str | None:
+        """The extra restriction for an agent in its person's archive.
+
+        Returns:
+            Its token id, or None for the person themselves.
 
         Raises:
-            Refused: `read_only` for any other scope.
+            Refused: `read_only` for anonymous readers and scopes made without a token.
         """
-        if self.scope.via != Via.WEB or self.scope.account_id is None:
-            raise Refused(Code.READ_ONLY, f"only a person {does}, on the web")
+        if self.scope.account_id is None or (self.scope.via == Via.MCP and self.scope.token_id is None):
+            raise Refused(Code.READ_ONLY, "Only an owner or the publishing token can reach the archive.")
+        return self.scope.token_id
 
     def _listed(
         self,
@@ -1016,18 +1125,33 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             raise Refused(Code.OUT_OF_SCOPE, f"{comment_id} is another's comment")
         return row
 
-    def _comment(self, thread_id: str, body: str) -> tuple[str, int]:
+    def _comment(self, thread_id: str, body: str, *, key: str | None = None) -> tuple[str, int]:
         """Write the scope's author's comment in a thread, and its change, inside a write.
 
         Returns:
             The comment's id and its `seq`.
         """
-        comment_id = _id("c")
-        self._conn.execute(
+        author = self.author_id()
+        # Use the existing primary key to arbitrate simultaneous retries, scoped to one author and thread.
+        # Never match on the text. Two deliberate sends of the same words are two comments.
+        if key is None:
+            comment_id = _id("c")
+        else:
+            send = json.dumps([author, thread_id, key]).encode()
+            comment_id = "c_" + hashlib.sha256(send).hexdigest()
+        inserted = self._conn.execute(
             "INSERT INTO comments (id, thread_id, seq, author_id, body, created_at, via)"
-            " VALUES (%s, %s, 0, %s, %s, %s, %s)",
-            (comment_id, thread_id, self.author_id(), body, _now(), self.scope.via.value),
+            " VALUES (%s, %s, 0, %s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
+            (comment_id, thread_id, author, body, _now(), self.scope.via.value),
         )
+        if not inserted.rowcount:
+            # A later edit can change comments.seq, but the receipt is for creation.
+            saved = self._conn.execute(
+                "SELECT seq FROM changes WHERE thread_id = %s AND comment_id = %s AND kind = 'comment_created'",
+                (thread_id, comment_id),
+            ).fetchone()
+            assert saved is not None  # noqa: S101  (comment and creation commit together)
+            return comment_id, int(saved["seq"])
         return comment_id, self._change("comment_created", thread_id, comment_id)
 
     def _change(self, kind: str, thread_id: str, comment_id: str | None) -> int:

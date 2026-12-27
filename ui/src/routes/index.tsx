@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 
-import { Archived } from '@/components/archived'
 import { Catalogue, NeedsDatabase } from '@/components/catalogue'
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
 import { SignIn } from '@/components/sign-in'
 import { Footer } from '@/components/site'
-import { sessionQuery } from '@/lib/api'
+import { archivedQuery, sessionQuery } from '@/lib/api'
 import { catalogueSearch } from '@/lib/search'
 import { usePageTitle } from '@/lib/title'
 
@@ -54,25 +54,44 @@ function Home() {
                 </Notice>
             )
         }
-        // What the reader archived waits under the whole list, not a filtered or searched one.
         return (
-            <>
-                <Catalogue
-                    origin={origin}
-                    query={q}
-                    title="Artifacts"
-                    after={demo}
-                    empty={
-                        <Notice title="Nothing published yet">
-                            {session.data.personal ? <FirstPage /> : <MintFirst />}
-                            {demo}
-                        </Notice>
-                    }
-                />
-                {origin === undefined && q === undefined ? <Archived /> : null}
-            </>
+            <Catalogue
+                key={JSON.stringify([origin, q])}
+                origin={origin}
+                query={q}
+                title="Artifacts"
+                after={demo}
+                empty={<Empty personal={session.data.personal} demo={demo} />}
+            />
         )
     }
+}
+
+/** Only an empty catalogue needs to look in the archive, to tell it apart from a reader's first visit. */
+function Empty({ personal, demo }: { personal: boolean; demo: ReactNode }) {
+    const archived = useQuery(archivedQuery)
+    if (archived.isPending) {
+        return null
+    }
+    if (archived.error || archived.data.artifacts.length > 0) {
+        return (
+            <Notice title="No active artifacts">
+                <p>
+                    You can bring back a page and all its versions from{' '}
+                    <Link className="link" to="/archived">
+                        Archived
+                    </Link>
+                    .
+                </p>
+            </Notice>
+        )
+    }
+    return (
+        <Notice title="Nothing published yet">
+            {personal ? <FirstPage /> : <MintFirst />}
+            {demo}
+        </Notice>
+    )
 }
 
 /** What to do first in a personal instance, which connects agents itself: what `louvre up` ends by saying. */

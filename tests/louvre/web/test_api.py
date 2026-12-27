@@ -1,19 +1,22 @@
 """The web UI's API: what a person reads and writes, held to who they are."""
 
 import json
+from hashlib import sha256
+from pathlib import Path
 from typing import Final
 from unittest import mock
 
 import pytest
 from canopy_artifacts.contract.text import Anchor
+from fastapi.testclient import TestClient
 
-from louvre.core import accounts, db, patches, store
+from louvre.core import accounts, db, files, patches, store
 from louvre.core.boards import Boards, Framed
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions, Option
 from louvre.core.files import File, Type
 from louvre.core.presence import Activity, Presence
-from louvre.web import ui
+from louvre.web import app, ui
 from louvre.web.app import FILE_POLICY, WATCH, artifact_policy
 from louvre.web.site import Site
 from tests.conftest import BASE_URL, WRITES, MakeAgent, MakeWeb, lock_held, sign_in
@@ -483,7 +486,7 @@ def test_only_its_owner_archives_an_artifact_and_restores_it(web: MakeWeb, publi
     [archived] = sam.get("/api/archived").json()["artifacts"]
     assert archived["id"] == published
 
-    assert ana.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 403
+    assert ana.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 404
     assert sam.post(f"/api/artifacts/{published}/restore").status_code == 403
     assert sam.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 200
     assert ana.get(f"/api/artifacts/{published}").status_code == 200
@@ -685,8 +688,16 @@ def test_a_version_with_files_is_served_beside_them_under_a_policy_for_them_alon
     assert drawn.headers["content-type"] == "image/svg+xml"
     assert drawn.headers["content-security-policy"] == FILE_POLICY
     assert drawn.headers["access-control-allow-origin"] == "*"
+    assert drawn.headers["cache-control"] == "private, no-cache"
     assert web().get(f"/content/{artifact}/1/not-its-key/chart.svg").status_code == 404
     assert web().get(f"{here}other.svg").status_code == 404
+    store.delete_artifact(artifact)
+    assert reader.get(here).status_code == 404
+    hidden = web().get(f"{here}chart.svg")
+    assert hidden.status_code == 404
+    assert hidden.headers["cache-control"] == "private, no-cache"
+    store.restore_artifact(artifact)
+    assert web().get(f"{here}chart.svg").content == svg
 
 
 def test_a_version_without_files_is_served_where_it_was(web: MakeWeb, agent: MakeAgent) -> None:
@@ -698,6 +709,180 @@ def test_a_version_without_files_is_served_where_it_was(web: MakeWeb, agent: Mak
 
     assert shown.status_code == 200
     assert shown.headers["content-security-policy"] == artifact_policy(BASE_URL)
+
+
+def test_a_page_and_its_file_revalidate_whole_responses_on_get_and_head(web: MakeWeb, agent: MakeAgent) -> None:
+    worker = agent()
+    made = worker.publish(
+        title="Report",
+        content_type="text/html",
+        content=REPORT,
+        files=[File("x", Type.TEXT, b"abc")],
+    )
+    root = f"/content/{made['artifact_id']}/1"
+    client = web()
+    sign_in(client, "ana")
+    moved = client.head(root, headers={"If-None-Match": "*"}, follow_redirects=False)
+    assert moved.status_code == 307
+    here = moved.headers["location"]
+
+    for url in (here, here + "x"):
+        first = client.get(url)
+        tag = first.headers["etag"]
+        assert tag.startswith('"')
+        assert tag.endswith('"')
+        assert first.headers["cache-control"] == "private, no-cache"
+        head = client.head(url)
+        assert head.content == b""
+        assert head.headers == first.headers
+        assert head.headers["content-length"] == str(len(first.content))
+        # Neither route serves byte ranges. Preconditions still apply before an ignored Range.
+        part = client.get(url, headers={"Range": "bytes=1-2", "If-Range": tag})
+        assert (part.status_code, part.content) == (200, first.content)
+        assert "content-range" not in part.headers
+        for match in (tag, "*", f"W/{tag}", f'"one,two",  W/{tag} , "old"'):
+            for method in ("GET", "HEAD"):
+                fresh = client.request(method, url, headers={"If-None-Match": match, "Range": "bytes=1-2"})
+                assert (fresh.status_code, fresh.content) == (304, b"")
+                assert "content-length" not in fresh.headers
+                for header in (
+                    "etag",
+                    "cache-control",
+                    "content-security-policy",
+                    "referrer-policy",
+                    "x-content-type-options",
+                    "access-control-allow-origin",
+                ):
+                    assert fresh.headers.get(header) == first.headers.get(header)
+        repeated = client.get(url, headers=[("If-None-Match", '"older"'), ("If-None-Match", tag)])
+        assert repeated.status_code == 304
+        for stale in ('"older", W/"different"', tag.strip('"'), f"prefix{tag}", f"{tag}suffix", '"*"'):
+            full = client.get(url, headers={"If-None-Match": stale})
+            assert (full.status_code, full.content) == (200, first.content)
+
+
+def test_access_and_archive_are_checked_before_any_tag(web: MakeWeb, agent: MakeAgent) -> None:
+    worker = agent()
+    made = worker.publish(title="Report", content_type="text/html", content=REPORT)
+    artifact = str(made["artifact_id"])
+    worker.publish(
+        title="Report",
+        content_type="text/html",
+        content=REPORT,
+        artifact_id=artifact,
+        files=[File("x", Type.TEXT, b"abc")],
+    )
+    reader, signed_out, demo = web(), web(), web(demo=True)
+    sign_in(reader, "ana")
+    plain = f"/content/{artifact}/1"
+    root = f"/content/{artifact}/2"
+    keyed = reader.get(root, follow_redirects=False).headers["location"]
+    urls = [plain, keyed, keyed + "x"]
+    tags = {url: reader.get(url).headers["etag"] for url in urls}
+
+    def refused(client: TestClient, url: str, tag: str, status: int) -> None:
+        missing = client.get(url, follow_redirects=False)
+        assert missing.status_code == status
+        for match in (tag, "*"):
+            for method in ("GET", "HEAD"):
+                response = client.request(method, url, headers={"If-None-Match": match}, follow_redirects=False)
+                assert response.status_code == status
+                assert response.content == (missing.content if method == "GET" else b"")
+                assert "etag" not in response.headers
+
+    refused(signed_out, keyed, tags[keyed], 401)
+    refused(demo, plain, tags[plain], 403)
+    refused(reader, f"{root}/wrong/", tags[keyed], 404)
+    refused(signed_out, f"{root}/wrong/x", tags[keyed + "x"], 404)
+    refused(reader, keyed + "missing", tags[keyed + "x"], 404)
+    refused(reader, f"/content/{artifact}/3", tags[plain], 404)
+    worker.delete_artifact(artifact)
+    refused(reader, root, tags[keyed], 404)
+    for url in urls:
+        refused(reader, url, tags[url], 404)
+    worker.restore_artifact(artifact)
+    for url in urls:
+        assert reader.get(url, headers={"If-None-Match": tags[url]}).status_code == 304
+
+
+def test_a_shared_blob_has_no_shared_or_predictable_tag(web: MakeWeb, agent: MakeAgent, conn: Connection) -> None:
+    worker = agent()
+    reader = web()
+    sign_in(reader, "ana")
+    shared = b"same bytes"
+    items = [File(path, Type.TEXT, shared) for path in ("x", "y")]
+
+    def publish(artifact: str | None = None) -> str:
+        made = worker.publish(title="R", content_type="text/html", content=REPORT, artifact_id=artifact, files=items)
+        return reader.get(f"/content/{made['artifact_id']}/{made['version']}", follow_redirects=False).headers[
+            "location"
+        ]
+
+    first = publish()
+    other = publish()
+    later = publish(first.split("/")[2])
+    urls = [first, other, later, first + "x", first + "y", other + "x", later + "x"]
+    tags = [reader.get(url).headers["etag"] for url in urls]
+    assert len(set(tags)) == len(urls)
+    assert all(sha256(shared).hexdigest() not in tag for tag in tags)
+    guest = web()
+    file = first + "x"
+    tag = reader.get(file).headers["etag"]
+    assert guest.get(file, headers={"If-None-Match": tag}).status_code == 304
+    for guessed in (f'"{sha256(shared).hexdigest()}"', tag):
+        assert guest.get(other + "x", headers={"If-None-Match": guessed}).status_code == 200
+    # Same resource and bytes on a server with a different private key.
+    conn.execute("UPDATE content_tags SET secret = DEFAULT")
+    assert web().get(file, headers={"If-None-Match": tag}).status_code == 200
+
+
+def test_a_page_tag_covers_the_policy_bridge_and_rendered_title(web: MakeWeb, agent: MakeAgent) -> None:
+    worker = agent()
+    made = worker.publish(title="Before", content_type="text/markdown", content="# Notes")
+    artifact = str(made["artifact_id"])
+    url = f"/content/{artifact}/1"
+    reader = web()
+    sign_in(reader, "ana")
+    before = reader.get(url)
+    check = {"If-None-Match": before.headers["etag"]}
+    with mock.patch.object(app, "artifact_policy", autospec=True, return_value="sandbox"):
+        changed = reader.get(url, headers=check)
+        assert (changed.status_code, changed.content) == (200, before.content)
+        assert changed.headers["content-security-policy"] == "sandbox"
+        assert changed.headers["etag"] != before.headers["etag"]
+    with mock.patch.object(ui, "bridge", autospec=True, return_value="/* changed */"):
+        assert reader.get(url, headers=check).status_code == 200
+    assert reader.get(url, headers=check).status_code == 304
+    worker.publish(title="After", content_type="text/html", content=REPORT, artifact_id=artifact)
+    renamed = reader.get(url, headers=check)
+    assert renamed.status_code == 200
+    assert "<title>After</title>" in renamed.text
+
+
+def test_revalidating_a_page_and_ten_pictures_reads_no_bodies(web: MakeWeb, agent: MakeAgent) -> None:
+    jpeg = (Path(__file__).parents[2] / "fixtures" / "images" / "baseline.jpg").read_bytes()
+    pictures = [File(f"img{i}.jpg", Type.JPEG, jpeg) for i in range(10)]
+    content = "".join(f'<img src="{image.path}">' for image in pictures)
+    made = agent().publish(title="Pictures", content_type="text/html", content=content, files=pictures)
+    root = f"/content/{made['artifact_id']}/1"
+    reader = web()
+    sign_in(reader, "sam")
+    redirect = reader.get(root, follow_redirects=False)
+    page = redirect.headers["location"]
+    urls = [page, *(page + picture.path for picture in pictures)]
+    first = {url: reader.get(url) for url in urls}
+    assert sum(len(r.content) for r in first.values()) == len(first[page].content) + 10 * len(jpeg)
+
+    with (
+        mock.patch.object(store.Store, "page", autospec=True) as render,
+        mock.patch.object(files, "lookup", autospec=True, side_effect=files.lookup) as load,
+    ):
+        again = [reader.get(root, follow_redirects=False)]
+        again.extend(reader.get(url, headers={"If-None-Match": r.headers["etag"]}) for url, r in first.items())
+    assert [r.status_code for r in again] == [307, *([304] * 11)]
+    assert sum(len(r.content) for r in again) == 0
+    render.assert_not_called()
+    assert [call.kwargs["body"] for call in load.call_args_list] == [False] * 10
 
 
 def test_the_inbox_needs_a_sign_in(web: MakeWeb) -> None:
@@ -873,3 +1058,108 @@ def test_edits_sent_again_under_their_key_are_kept_once(web: MakeWeb, published:
     assert len({e["thread_id"] for e in ana.get(url).json()["edits"]}) == 4
     for bad in ("", "a b", "a" * 65, "a/b", "a\n"):
         assert ana.post(url, json=given | {"key": bad}, headers=WRITES).status_code == 422
+
+
+def test_only_the_owner_gets_a_way_back_and_the_old_link_keeps_its_identity(
+    web: MakeWeb,
+    agent: MakeAgent,
+    published: str,
+) -> None:
+    owner, reader = web(), web()
+    sign_in(owner, "sam", "Sam Okafor")
+    sign_in(reader, "ana")
+    url = f"/api/artifacts/{published}"
+    previous = owner.get(url).json()
+    assert owner.post(f"{url}/archive").status_code == 403
+    assert owner.post(f"{url}/archive", headers=WRITES).json() == {"artifact_id": published}
+
+    assert owner.get(url).status_code == 404
+    assert owner.get(f"/content/{published}/1").status_code == 404
+    opt_in = f"{url}?include_archived=true"
+    for client in (reader, web(demo=True)):
+        assert client.get(opt_in).status_code == 404
+        assert client.get(opt_in).json()["code"] == "not_found"
+        assert "Report" not in client.get(opt_in).text
+    assert web().get(opt_in).status_code == 401
+    notice = owner.get(opt_in).json()
+    assert set(notice) == {"archived", "watch"}
+    assert notice["archived"]["archived_by"]["display_name"] == "Sam Okafor"
+    assert notice["archived"]["archived_at"].endswith("Z")
+    assert owner.get("/api/artifacts?namespace=canopy/sam&q=fraud").json()["artifacts"] == []
+
+    # Titles are labels. The newer artifact and every link keep their ids.
+    second = agent().publish(title="Report", content_type="text/html", content="Other")["artifact_id"]
+    assert owner.post(f"{url}/restore", headers=WRITES).status_code == 200
+    assert owner.get(url).json() == previous
+    both = owner.get("/api/artifacts?namespace=canopy/sam").json()["artifacts"]
+    assert [entry["id"] for entry in both] == [second, published]
+
+
+def test_a_selection_and_its_undo_are_atomic_and_a_stale_undo_leaves_a_later_archive_alone(
+    web: MakeWeb,
+    agent: MakeAgent,
+    published: str,
+) -> None:
+    owner, reader = web(), web()
+    sign_in(owner, "sam")
+    sign_in(reader, "ana")
+    worker = agent()
+    other = str(worker.publish(title="Other", content_type="text/html", content=REPORT)["artifact_id"])
+    body = {"artifact_ids": [published, other]}
+    path = "/api/artifacts/archive"
+    assert owner.post(path, json=body).status_code == 403
+    refused = reader.post(path, json=body, headers=WRITES)
+    assert refused.status_code == 403
+    assert refused.json()["message"].startswith("No artifacts changed.")
+    assert owner.post(path, json={"artifact_ids": []}, headers=WRITES).status_code == 422
+    assert owner.post(path, json={"artifact_ids": [published, "missing"]}, headers=WRITES).status_code == 404
+    assert owner.get("/api/archived").json()["artifacts"] == []
+    receipt = owner.post(path, json=body, headers=WRITES).json()
+    assert owner.get("/api/artifacts").json()["artifacts"] == []
+    undo = "/api/artifacts/restore"
+    hidden = reader.post(undo, json=receipt, headers=WRITES)
+    missing = reader.post(undo, json={**receipt, "artifact_ids": ["a_missing"]}, headers=WRITES)
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.json() == missing.json()
+    hidden = reader.post(f"/api/artifacts/{published}/restore", headers=WRITES)
+    missing = reader.post("/api/artifacts/a_missing/restore", headers=WRITES)
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.json() == missing.json()
+    assert owner.post(undo, json=receipt, headers=WRITES).status_code == 200
+    assert owner.get("/api/archived").json()["artifacts"] == []
+    receipt = owner.post(path, json=body, headers=WRITES).json()
+    worker.restore_artifact(other)
+    worker.delete_artifact(other)
+    assert owner.post(undo, json=receipt, headers=WRITES).status_code == 404
+    assert owner.get("/api/artifacts").json()["artifacts"] == []
+    [latest, earlier] = owner.get("/api/archived").json()["artifacts"]
+    assert latest["archived_by"]["kind"] == "agent"
+    assert earlier["archived_by"]["kind"] == "person"
+
+
+def test_half_a_board_disappears_and_returns_in_place_with_the_whole_review(web: MakeWeb, agent: MakeAgent) -> None:
+    worker = agent()
+    pages = [
+        str(worker.publish(title=title, content_type="text/html", content=REPORT)["artifact_id"])
+        for title in ("First", "Second", "Third", "Fourth")
+    ]
+    tiles = [Framed(page, f"Study {n}", 390, 844) for n, page in enumerate(pages)]
+    board = Boards(worker).publish(title="Study", rows=[tiles[:2], tiles[2:]])["board_id"]
+    first = pages[0]
+    thread = worker.comment(first, Anchor.of("twice"), "Why?")["thread_id"]
+    worker.reply(str(thread), "For safety.")
+    decision = Decisions(worker).ask(first, "Which?", [Option("One"), Option("Two")], asked=["sam"])
+    owner = web()
+    sign_in(owner, "sam")
+    answer = {"choices": ["o2"], "note": "Twice."}
+    assert owner.post(f"/api/decisions/{decision['decision_id']}/answer", json=answer, headers=WRITES).is_success
+    url = f"/api/boards/{board}"
+    links = [url, f"/api/artifacts/{first}/threads", f"/api/artifacts/{first}/decisions"]
+    before = [owner.get(link).json() for link in links]
+    picked = {"artifact_ids": pages[::2]}
+    assert owner.post("/api/artifacts/archive", json=picked, headers=WRITES).is_success
+    assert owner.get(url).json()["frames"] == before[0]["frames"][1::2]
+    assert owner.get("/api/boards").json()["boards"][0]["frames"] == 2
+    assert owner.get("/api/decisions").json()["decisions"] == []
+    assert owner.post("/api/artifacts/restore", json=picked, headers=WRITES).is_success
+    assert [owner.get(link).json() for link in links] == before

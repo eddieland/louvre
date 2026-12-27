@@ -82,8 +82,8 @@ def saw_answers(store: Store, decision_ids: Iterable[str], through: Mapping[str,
         )
 
 
-def fed(store: Store, thread_ids: Iterable[str], seq: int) -> dict[str, datetime]:
-    """Find how far into each thread the comment feed read through `seq` reaches, for `saw`.
+def fed(store: Store, thread_ids: Iterable[str], seqs: Iterable[int]) -> dict[str, datetime]:
+    """Find how far into each thread the comment feed read at `seqs` reaches, for `saw`.
 
     The feed's own times are to the millisecond, and would fall short of the comments they are of.
 
@@ -93,14 +93,14 @@ def fed(store: Store, thread_ids: Iterable[str], seq: int) -> dict[str, datetime
     return _reached(
         store,
         thread_ids,
-        seq,
+        seqs,
         "SELECT ch.thread_id AS id, max(c.created_at) AS at FROM changes ch JOIN comments c ON c.id = ch.comment_id"
-        " WHERE ch.thread_id = ANY(%s) AND ch.seq <= %s GROUP BY ch.thread_id",
+        " WHERE ch.thread_id = ANY(%s) AND ch.seq = ANY(%s) GROUP BY ch.thread_id",
     )
 
 
-def fed_answers(store: Store, decision_ids: Iterable[str], seq: int) -> dict[str, datetime]:
-    """Find how far into each decision's answers the decision feed read through `seq` reaches, for `saw_answers`.
+def fed_answers(store: Store, decision_ids: Iterable[str], seqs: Iterable[int]) -> dict[str, datetime]:
+    """Find how far into each decision's answers the decision feed read at `seqs` reaches, for `saw_answers`.
 
     Returns:
         By decision id, when the newest of its answers there was given.
@@ -108,9 +108,9 @@ def fed_answers(store: Store, decision_ids: Iterable[str], seq: int) -> dict[str
     return _reached(
         store,
         decision_ids,
-        seq,
+        seqs,
         "SELECT decision_id AS id, max(at) AS at FROM decision_events"
-        " WHERE decision_id = ANY(%s) AND seq <= %s AND kind = 'decision_answered' GROUP BY decision_id",
+        " WHERE decision_id = ANY(%s) AND seq = ANY(%s) AND kind = 'decision_answered' GROUP BY decision_id",
     )
 
 
@@ -214,9 +214,9 @@ def _time(value: object) -> datetime:
     return value
 
 
-def _reached(store: Store, ids: Iterable[str], seq: int, query: LiteralString) -> dict[str, datetime]:
+def _reached(store: Store, ids: Iterable[str], seqs: Iterable[int], query: LiteralString) -> dict[str, datetime]:
     with store.reading():
-        rows = store.connection.execute(query, (sorted(set(ids)), seq)).fetchall()
+        rows = store.connection.execute(query, (sorted(set(ids)), list(seqs))).fetchall()
     return {str(r["id"]): _time(r["at"]) for r in rows}
 
 

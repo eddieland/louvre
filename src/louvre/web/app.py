@@ -12,11 +12,14 @@ token in `Authorization`, never a cookie.
 """
 
 import hashlib
+import hmac
 import html
+import json
 import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from enum import StrEnum
+from functools import lru_cache
 from importlib.resources import files
 from typing import Any, Final
 
@@ -38,7 +41,7 @@ from louvre.core.maps.streets import Streets
 from louvre.core.store import Scope, Store
 from louvre.mcp import server
 from louvre.web import api, auth, ui
-from louvre.web.caller import Conn, Database, Reader, at_home
+from louvre.web.caller import Conn, Database, Reader, at_home, database
 from louvre.web.settings import Settings
 
 #: Where Louvre's own server-made pages live, beside this module.
@@ -70,6 +73,10 @@ STATUS: Final[Mapping[StrEnum, int]] = {
 }
 #: Headers every response carries: no guessing a type, and no referrer leaving with a link out of an artifact.
 _NO_SNIFF: Final = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+#: A private copy is usable only after checking access again, even for an immutable version.
+_PRIVATE: Final = {"Cache-Control": "private, no-cache", **_NO_SNIFF}
+#: One list member, with optional whitespace. Empty members are allowed.
+_TAG: Final = re.compile(r'[ \t]*(?:(?:W/)?("[!#-~\x80-\xff]*")[ \t]*)?(?:,|\Z)')
 #: What goes before a page's own scripts: it keeps each error they throw, and each load the page's policy refuses, for
 #: the bridge to report once it runs (ui/src/bridge), as the page's own scripts could. It says no more than that.
 WATCH: Final = (
@@ -179,14 +186,6 @@ def artifact_policy(origin: str, files: str | None = None) -> str:
     )
 
 
-def _version_page(store: Store, artifact_id: str, n: int, policy: str) -> HTMLResponse:
-    page = with_bridge(store.page(artifact_id, n), ui.bridge())
-    return HTMLResponse(
-        page,
-        headers={"Content-Security-Policy": policy, "Cache-Control": "private, no-cache", **_NO_SNIFF},
-    )
-
-
 def with_bridge(page: str, bridge: str | None) -> str:
     """Add the bridge to a version's page, as a script at its end, which the page's text does not include.
 
@@ -213,45 +212,91 @@ def _origin(request: Request) -> str:
 def _content(app: FastAPI) -> None:
     """Serve versions' pages, sandboxed (D008), and their files beside them (louvre.core.files)."""
 
-    @app.get("/content/{artifact_id}/{n}", response_class=HTMLResponse)
+    @app.api_route("/content/{artifact_id}/{n}", methods=["GET", "HEAD"], response_class=HTMLResponse)
+    @app.api_route("/content/{artifact_id}/{n}/{key}/", methods=["GET", "HEAD"], response_class=HTMLResponse)
     def content(request: Request, store: Reader, artifact_id: str, n: int) -> Response:
-        """A version's page, as its author wrote it with the bridge added, under the sandbox policy.
+        """A version with files redirects to their directory, so the page names them relative to itself."""
+        # Read the validator and the page with the same title, even while a new version is being published.
+        with store.reading():
+            return _version_page(request, store, artifact_id, n)
 
-        A version with files is served under its files' key instead, so the page names them relative to itself.
-        """
-        key = store.files_key(artifact_id, n)
-        if key is not None:
-            return RedirectResponse(f"/content/{artifact_id}/{n}/{key}/", 307, headers=_NO_SNIFF)
-        return _version_page(store, artifact_id, n, artifact_policy(_origin(request)))
-
-    @app.get("/content/{artifact_id}/{n}/{key}/", response_class=HTMLResponse)
-    def content_with_files(request: Request, store: Reader, artifact_id: str, n: int, key: str) -> Response:
-        """A version's page beside its files, under a policy that lets it load them, and nothing else."""
-        if store.files_key(artifact_id, n) != key:
-            raise HTTPException(status_code=404, detail="Not found.")
-        here = f"/content/{artifact_id}/{n}/{key}/"
-        return _version_page(store, artifact_id, n, artifact_policy(_origin(request), here))
-
-    @app.get("/content/{artifact_id}/{n}/{key}/{path:path}", include_in_schema=False)
-    def version_file(conn: Conn, artifact_id: str, n: int, key: str, path: str) -> Response:
-        """One of a version's files, to whoever has its key (D012): a sandboxed page's request carries no session.
-
-        CORS lets the page, on its opaque origin, load a font or read data from it.
-        """
-        found = version_files.served(conn, artifact_id, n, key, path)
+    @app.api_route("/content/{artifact_id}/{n}/{key}/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def version_file(request: Request, conn: Conn, *, artifact_id: str, n: int, key: str, path: str) -> Response:
+        """The version's key grants access to the file even from a sandbox without a session (D012)."""
+        # One query for a first visit, and no blob read for HEAD or a cache hit.
+        body = request.method == "GET" and "if-none-match" not in request.headers
+        found = version_files.lookup(conn, artifact_id, n, key, path, body=body)
         if found is None:
-            raise HTTPException(status_code=404, detail="Not found.")
-        content_type, data = found
-        return Response(
-            data,
-            media_type=content_type.value,
-            headers={
-                "Content-Security-Policy": FILE_POLICY,
-                "Access-Control-Allow-Origin": "*",
-                "Cache-Control": "private, max-age=31536000, immutable",
-                **_NO_SNIFF,
-            },
-        )
+            raise HTTPException(status_code=404, detail="Not found.", headers=_PRIVATE)
+        media = found.content_type.value
+        headers = _private_headers(request, found.sha256, FILE_POLICY, media)
+        headers["Access-Control-Allow-Origin"] = "*"
+        if _matches(request, headers["ETag"]):
+            return Response(status_code=304, headers=headers)
+        if request.method == "HEAD":
+            return Response(headers={**headers, "Content-Length": str(found.size)}, media_type=media)
+        data = found.data
+        if data is None:
+            file = version_files.served(conn, artifact_id, n, key, path)
+            if file is None:
+                raise HTTPException(status_code=404, detail="Not found.", headers=_PRIVATE)
+            _, data = file
+        return Response(data, media_type=media, headers=headers)
+
+
+def _version_page(request: Request, store: Store, artifact_id: str, n: int) -> Response:
+    info = store.page_info(artifact_id, n)
+    key = request.path_params.get("key")
+    if key is None and info.key is not None:
+        return RedirectResponse(f"/content/{artifact_id}/{n}/{info.key}/", 307, headers=_PRIVATE)
+    if key != info.key:
+        raise HTTPException(status_code=404, detail="Not found.", headers=_PRIVATE)
+    here = f"/content/{artifact_id}/{n}/{key}/" if key else None
+    policy = artifact_policy(_origin(request), here)
+    bridge = ui.bridge()
+    # Markdown and maps also depend on the current title and the house style.
+    title = info.title if info.content_type != "text/html" else ""
+    renderer = _renderer(bridge, WATCH, style.CSS, maps.PATH)
+    headers = _private_headers(request, info.sha256, policy, info.content_type, title, renderer)
+    if _matches(request, headers["ETag"]):
+        return Response(status_code=304, headers=headers)
+    page = with_bridge(store.page(artifact_id, n), bridge).encode()
+    if request.method == "HEAD":
+        headers["Content-Length"] = str(len(page))
+        page = b""
+    return HTMLResponse(page, headers=headers)
+
+
+@lru_cache(maxsize=4)
+def _renderer(bridge: str | None, watch: str, css: str, kit: str) -> str:
+    # Once per build, including when the bridge or style changes in place (D008).
+    return hashlib.sha256(json.dumps([version(), bridge, watch, css, kit]).encode()).hexdigest()
+
+
+def _private_headers(request: Request, digest: str, policy: str, *inputs: str) -> dict[str, str]:
+    # A server-only key binds the stored digest to this version and path, so tags neither identify shared blobs
+    # across URLs nor let someone predict a tag from known bytes.
+    metadata = json.dumps([request.scope["path"], digest, policy, *inputs]).encode()
+    key = database(request).tag_key
+    assert key is not None  # noqa: S101  (the database is open before the access check)
+    tag = hmac.digest(key, metadata, "sha256").hex()
+    return {**_PRIVATE, "Content-Security-Policy": policy, "ETag": f'"{tag}"'}
+
+
+def _matches(request: Request, tag: str) -> bool:
+    # If-None-Match uses weak comparison. An opaque tag can itself contain commas (RFC 9110, sections 8.8 and 13.1).
+    field = ",".join(request.headers.getlist("if-none-match")).strip(" \t")
+    if field == "*":
+        return True
+    found = False
+    offset = 0
+    while offset < len(field):
+        item = _TAG.match(field, offset)
+        if not item:
+            return False
+        found |= item[1] == tag
+        offset = item.end()
+    return found
 
 
 def _kit(app: FastAPI) -> None:
@@ -301,7 +346,7 @@ def _checked_again(request: Request, data: bytes, media_type: str, headers: Mapp
     """
     tag = f'"{hashlib.sha256(data).hexdigest()}"'
     headers = {"ETag": tag, "Cache-Control": "public, no-cache", **headers}
-    if tag in request.headers.get("if-none-match", ""):
+    if _matches(request, tag):
         return Response(status_code=304, headers=headers)
     return Response(data, media_type=media_type, headers=headers)
 

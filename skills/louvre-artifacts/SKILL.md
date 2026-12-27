@@ -18,6 +18,9 @@ lags it.
 - Publish what is ready for a reader, not notes to yourself. A page is read long after you publish it, by people who
   were not in your conversation.
 - Never put in a secret, a token, a local path, or anything a reader should not see. No tool deletes an artifact.
+- When asked to put a page away, call `artifact_archive` with its `artifact_id`. Everyone loses sight of it, including
+  on boards. Find it again with `artifact_archived` and bring it back with `artifact_restore` on the same id. Only
+  the token that made version one can do this. The owner can always use Archived while the page is kept.
 
 ## Pick its form
 

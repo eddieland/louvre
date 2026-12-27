@@ -24,7 +24,7 @@ from canopy_artifacts.contract.limits import MAX_BODY, MAX_FEED
 from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor, locate
 
-from louvre.core import geodata
+from louvre.core import feeds, geodata
 from louvre.core.store import Permission, Row, Store, Via, bounded, check_anchor, iso
 
 #: The most characters of a question, an option's label, and its detail.
@@ -257,35 +257,36 @@ class Decisions:
             seq = self._event(Event.CLOSED, decision_id, chosen, note.strip())
         return {"state": "closed", "seq": seq}
 
-    def feed(self, origin: Mapping[str, str] | None = None, since: int = 0, limit: int = MAX_FEED) -> list[object]:
+    def feed(
+        self,
+        origin: Mapping[str, str] | None = None,
+        since: int = 0,
+        limit: int = MAX_FEED,
+        *,
+        artifact_id: str | None = None,
+    ) -> list[object]:
         """Read the events after `since` on the decisions the scope reaches whose artifacts' origin holds `origin`.
 
         Returns:
-            At most `limit` events, oldest first, then the `end` line naming the `seq` the page covers through, as the
-            comment feed's does.
+            At most `limit` events in delivery order, then the `end` line with this reader's cursor.
 
         Raises:
-            Refused: `invalid` for a limit outside 1 to `MAX_FEED`, or a `since` that is no seq.
+            Refused: `invalid` for a limit outside 1 to `MAX_FEED`, or a `since` outside the cursor range.
         """
         if not 1 <= limit <= MAX_FEED or not 0 <= since < 2**63:
-            raise Refused(Code.INVALID, f"since is a seq from 0, and limit from 1 to {MAX_FEED}")
+            raise Refused(Code.INVALID, f"since is an integer from 0, and limit from 1 to {MAX_FEED}")
         store = self._store
         with store.reading():
-            row = self._conn.execute("SELECT coalesce(max(seq), 0) AS newest FROM decision_events").fetchone()
-            newest = int(str(row["newest"])) if row else 0
+            seqs, position = feeds.page(store, feeds.Feed.DECISIONS, origin, since, limit, artifact_id=artifact_id)
             rows = self._conn.execute(
                 "SELECT e.seq, e.kind, e.at, e.choices, e.note, d.id AS decision_id, d.artifact_id, a.origin,"
                 " d.question, d.state, d.outcome, w.id AS author_id, w.display_name, w.kind AS author_kind,"
                 " w.on_behalf_of FROM decision_events e JOIN decisions d ON d.id = e.decision_id"
                 " JOIN artifacts a ON a.id = d.artifact_id JOIN authors w ON w.id = e.author_id"
-                " WHERE e.seq > %(since)s AND e.seq <= %(newest)s AND a.deleted_at IS NULL"
-                " AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) AND a.origin @> %(filter)s::jsonb"
-                " ORDER BY e.seq LIMIT %(limit)s",
-                {"since": since, "newest": newest, "filter": json.dumps(dict(origin or {})), "limit": limit}
-                | store.reach(),
+                " WHERE e.seq = ANY(%(ids)s) ORDER BY array_position(%(ids)s::bigint[], e.seq)",
+                {"ids": seqs},
             ).fetchall()
-        through = int(str(rows[-1]["seq"])) if len(rows) == limit else max(newest, since)
-        return [*(_event_json(r) for r in rows), {"kind": "end", "through": through}]
+        return [*(_event_json(r) for r in rows), position.end(self._conn)]
 
     def url(self, artifact_id: str, decision_id: str) -> str:
         """Name the page a decision is answered on: its artifact's, opened at it.

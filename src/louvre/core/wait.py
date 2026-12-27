@@ -67,6 +67,7 @@ class Wait:
         self._began = clock()
         self._deadline = clock() + lasting.total_seconds()
         self._looked = False
+        self._expired: set[str] = set()
         #: Until when the agent is shown waiting on the artifact, once it is.
         self._shown_until: str | None = None
 
@@ -88,7 +89,7 @@ class Wait:
 
         Raises:
             Refused: `out_of_scope` for a scope that may not read, or an artifact outside it; `not_found` for no such
-                artifact; `invalid` for a cursor that is no seq.
+                artifact; `invalid` for a cursor outside its range.
         """
         artifact_id = self.artifact_id
         if artifact_id is not None:
@@ -103,10 +104,13 @@ class Wait:
         self._looked = True
         # Read before the feeds, so a wait whose time runs out while it reads them looks once more.
         done = last or self._clock() >= self._deadline
-        comments, self._since = _people(store.feed(self._origin, self._since), artifact_id)
-        decisions, self._decisions_since = _people(
-            Decisions(store).feed(self._origin, self._decisions_since),
-            artifact_id,
+        comments, self._since = self._people(
+            store.feed(self._origin, self._since, artifact_id=artifact_id),
+            "since",
+        )
+        decisions, self._decisions_since = self._people(
+            Decisions(store).feed(self._origin, self._decisions_since, artifact_id=artifact_id),
+            "decisions_since",
         )
         errors, self._errors_since = page_errors.since(
             store,
@@ -128,7 +132,16 @@ class Wait:
             "decisions_since": self._decisions_since,
             "errors_since": self._errors_since,
             "timed_out": not (comments or decisions or errors),
+            **({"expired_cursors": sorted(self._expired)} if self._expired else {}),
         }
+
+    def _people(self, page: Sequence[object], cursor: str) -> tuple[list[dict[str, object]], int]:
+        *changes, end = page
+        assert isinstance(end, dict)  # noqa: S101  (a feed ends with its end line)
+        if end.get("cursor_expired"):
+            self._expired.add(cursor)
+        kept = [change for change in changes if isinstance(change, dict) and _by_person(change)]
+        return kept, int(str(end["through"]))
 
     @property
     def cut(self) -> bool:
@@ -152,24 +165,6 @@ def _say_waiting(store: Store, artifact_id: str, lasting: timedelta) -> str | No
         said = Presence(store).say(artifact_id, Activity.WAITING, lasting=max(LEAST_FOR, lasting + WAIT_GRACE))
         return str(said["expires_at"])
     return None
-
-
-def _people(page: Sequence[object], artifact_id: str | None) -> tuple[list[dict[str, object]], int]:
-    """Keep a feed's page's changes made by a person, on `artifact_id` when it names one.
-
-    Returns:
-        Those changes, and the `seq` the page runs through, from its `end` line.
-    """
-    *changes, end = page
-    assert isinstance(end, dict)  # noqa: S101  (a feed's page ends with its end line)
-    kept = [
-        change
-        for change in changes
-        if isinstance(change, dict)
-        and _by_person(change)
-        and (artifact_id is None or change.get("artifact_id") == artifact_id)
-    ]
-    return kept, int(str(end["through"]))
 
 
 def _by_person(change: Mapping[object, object]) -> bool:

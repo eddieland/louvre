@@ -11,6 +11,7 @@ from canopy_artifacts.contract.text import Anchor
 from louvre.core import accounts
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions, Option
+from louvre.core.pending import pending
 from louvre.core.presence import Activity, Presence, noted
 from louvre.core.store import Store
 from louvre.core.wait import POLL_EVERY, WAIT_FOR, Wait
@@ -209,3 +210,66 @@ def test_a_waits_last_look_answers_with_nothing_before_its_time_is_up(sam: Store
 
     assert found is not None
     assert found["timed_out"] is True
+
+
+def test_wait_from_pending_sees_feedback_skipped_while_archived_once(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
+    reader = ana(conn)
+    live = str(sam.publish(title="Open", content_type="text/html", content=PAGE)["artifact_id"])
+    for page in (artifact, live):
+        reader.comment(page, None, "Ready?")
+        asked = Decisions(sam).ask(page, "Which?", [Option("One"), Option("Two")])
+        Decisions(reader).answer(str(asked["decision_id"]), ["o1"])
+    sam.delete_artifact(artifact)
+    start = pending(sam)
+    assert (start["since"], start["decisions_since"]) == (1, 2)
+    waiting = Wait(since=int(str(start["since"])), decisions_since=int(str(start["decisions_since"])), clock=Clock())
+    assert waiting.look(sam) is None
+
+    sam.restore_artifact(artifact)
+
+    found = waiting.look(sam)
+    assert found is not None
+    assert [c["artifact_id"] for c in changes(found, "comments")] == [artifact]
+    assert [d["artifact_id"] for d in changes(found, "decisions")] == [artifact]
+    assert waiting.look(sam) is None
+
+
+def test_a_wait_only_passes_events_on_its_own_artifact(conn: Connection, sam: Store, artifact: str) -> None:
+    other = str(sam.publish(title="Other", content_type="text/html", content=PAGE)["artifact_id"])
+    reader = ana(conn)
+    decisions = Decisions(sam)
+
+    def review(page: str) -> None:
+        reader.comment(page, None, page)
+        question = decisions.ask(page, "Ready?", [Option("Yes"), Option("No")], asked=["ana"])
+        Decisions(reader).answer(str(question["decision_id"]), ["o1"], page)
+
+    review(other)
+    empty = Wait(artifact_id=artifact).look(sam, last=True)
+    assert empty
+    assert (empty["since"], empty["decisions_since"]) == (0, 0)
+    review(artifact)
+    found = Wait(artifact_id=artifact).look(sam, last=True)
+    assert found
+    assert [c["body"] for c in changes(found, "comments")] == [artifact]
+    assert [d["note"] for d in changes(found, "decisions")] == [artifact]
+
+    since, answers = int(str(found["since"])), int(str(found["decisions_since"]))
+    again = Wait(artifact_id=artifact, since=since, decisions_since=answers).look(sam, last=True)
+    assert again
+    assert again["timed_out"]
+    assert (again["since"], again["decisions_since"]) == (since, answers)
+    comment, end = sam.feed(since=since)
+    assert comment["body"] == other
+    assert sam.feed(since=int(str(end["through"]))) == [end]
+    asked, answered, finish = decisions.feed(since=answers)
+    assert isinstance(asked, dict)
+    assert asked["artifact_id"] == other
+    assert isinstance(answered, dict)
+    assert answered["note"] == other
+    assert isinstance(finish, dict)
+    assert decisions.feed(since=finish["through"]) == [finish]

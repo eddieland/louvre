@@ -6,6 +6,7 @@ import { MAX_OPS } from '@/bridge/edits'
 import { mapPlaceOf } from '@/bridge/protocol'
 import type { FromBridge, MapPlace, Mark, Place, Selected } from '@/bridge/protocol'
 import type { Anchor } from '@/bridge/text'
+import { ArchivedLink } from '@/components/archived'
 import { ChangeNote } from '@/components/change-note'
 import { ChangesSummary } from '@/components/changes-summary'
 import { DecisionCard } from '@/components/decision'
@@ -25,6 +26,7 @@ import {
     boardQuery,
     compareQuery,
     DEMO_NAMESPACE,
+    isRefusal,
     pageErrorsQuery,
     presenceQuery,
     sessionQuery,
@@ -39,7 +41,7 @@ import type { Account, Decision, Detail, RecordedError, Thread, ThreadPlace } fr
 import { changeMarks, featureMarks, featureNotes, notesOf, SUMMARY, tally } from '@/lib/changes'
 import { answerBody } from '@/lib/answers'
 import { passageId, rank } from '@/lib/decisions'
-import { heldOf, useEditing, useStaying, useStranded, useTrays, useUnsent } from '@/lib/editing'
+import { heldOf, newKey, useEditing, useStaying, useStranded, useTrays, useUnsent } from '@/lib/editing'
 import { follow, REVISING_POLL, revising } from '@/lib/follow'
 import { ago, count, provenancePair, roman, whereSaid } from '@/lib/format'
 import { clearSelection, showPlace } from '@/lib/frame'
@@ -142,19 +144,65 @@ export const Route = createFileRoute('/a/$artifactId')({
 
 function ArtifactPage() {
     const { artifactId } = Route.useParams()
+    const session = useQuery(sessionQuery)
+    const account = session.data?.account
+    return <Reading key={`${artifactId} ${account?.id ?? ''}`} artifactId={artifactId} account={account} />
+}
+
+// Keep a reply here while the exhibit gives way to a missing link or an archive notice. Never store it on disk
+// or carry it to another account or page.
+interface Reply {
+    body: string
+    key?: string
+    pending?: boolean
+}
+
+function useReplies() {
+    return useState<Readonly<Record<string, Reply | undefined>>>({})
+}
+
+function Reading({ artifactId, account }: { artifactId: string; account: Account | null | undefined }) {
+    const archive = useArchive()
+    const replies = useReplies()
+    const drafts = Object.entries(replies[0]).flatMap(([id, reply]) => {
+        if (!reply?.body.trim()) {
+            return []
+        }
+        let message = 'Your reply was not sent. You can copy it here.'
+        if (reply.pending) {
+            message = 'Waiting for confirmation of your reply.'
+        } else if (reply.key) {
+            message = 'Your reply may have been saved. You can safely retry it after restore.'
+        }
+        return (
+            <label className="grid gap-2 font-ui text-sm text-ink" key={id}>
+                {message}
+                <textarea
+                    aria-label={reply.key ? 'Pending reply' : 'Unsent reply'}
+                    readOnly
+                    className="w-full border border-rule p-2"
+                    value={reply.body}
+                />
+            </label>
+        )
+    })
     // Read again while the page is shown, so a version an agent publishes comes to it (ui/DESIGN.md, "Following").
     const detail = useQuery({ ...artifactQuery(artifactId), refetchInterval: THREADS_POLL })
     // Not while it is refused: an artifact restored is watched afresh as it comes back.
     useWatch('artifact', artifactId, detail.error ? null : detail.data?.watch)
-    const session = useQuery(sessionQuery)
     if (detail.error) {
-        const missing = detail.error instanceof ApiError && detail.error.status === 404
+        const missing = detail.error instanceof ApiError && [403, 404].includes(detail.error.status)
+        const explanation =
+            drafts.length > 0
+                ? 'This artifact is archived or unavailable.'
+                : 'Check the link or ask the person who sent it.'
         const signIn = detail.error instanceof ApiError && detail.error.status === 401
         return (
             <>
                 <Header />
                 <Notice title={missing ? 'No such artifact' : signIn ? 'Sign in to read this' : 'It did not load'}>
-                    <p>{missing ? 'It may have been deleted, or the link is mistyped.' : detail.error.message}</p>
+                    <p>{missing ? explanation : detail.error.message}</p>
+                    {drafts}
                     {signIn ? (
                         <SignInLink className="link">Sign in</SignInLink>
                     ) : (
@@ -168,19 +216,33 @@ function ArtifactPage() {
     }
     // Opened afresh, never from what this tab kept of it: what came while its reader was away is offered to them, and
     // what they had read is as the server has it now.
-    if (!detail.data || !detail.isFetchedAfterMount || !session.data) {
+    if (!detail.data || !detail.isFetchedAfterMount || account === undefined) {
         return <Header />
     }
-    return (
-        <Exhibit
-            key={`${artifactId} ${session.data.account?.id ?? ''}`}
-            detail={detail.data}
-            account={session.data.account}
-        />
-    )
+    if ('archived' in detail.data) {
+        return (
+            <>
+                <Header />
+                <ArchivedLink artifact={detail.data.archived} receipt={archive.data}>
+                    {drafts}
+                </ArchivedLink>
+            </>
+        )
+    }
+    return <Exhibit archive={archive} repliesState={replies} detail={detail.data} account={account} />
 }
 
-function Exhibit({ detail, account }: { detail: Detail; account: Account | null }) {
+function Exhibit({
+    detail,
+    account,
+    archive,
+    repliesState,
+}: {
+    repliesState: ReturnType<typeof useReplies>
+    detail: Detail
+    account: Account | null
+    archive: ReturnType<typeof useArchive>
+}) {
     const { artifact, versions } = detail
     const search = Route.useSearch()
     const navigate = useNavigate()
@@ -226,12 +288,13 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const touch = useMedia(TOUCH)
     const inFrame = useInFrame()
 
-    const [active, setActive] = useState<string | null>(search.t ?? null)
+    const [replies, setReplies] = repliesState
+    const [active, setActive] = useState<string | null>(
+        search.t ?? Object.keys(replies).find((id) => replies[id]) ?? null,
+    )
     const [hover, setHover] = useState<string | null>(null)
     const [showResolved, setShowResolved] = useState(false)
     const [draft, setDraft] = useState<Draft | null>(null)
-    // The replies the reader is writing, by thread, until they cancel: empty once one is sent or its words taken out.
-    const [replies, setReplies] = useState<Readonly<Record<string, string | undefined>>>({})
     const [places, setPlaces] = useState<Record<string, Place>>({})
     // How tall the version last laid out was: its room is kept until another has said how tall it is, so the page
     // never shrinks under the reader and loses where they were.
@@ -239,7 +302,6 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [selection, setSelection] = useState<{ selected: Selected; top: number; left: number } | null>(null)
     const [toast, setToast] = useState<{ text: string; undo?: () => void; label?: string } | null>(null)
     const [archiving, setArchiving] = useState(false)
-    const archive = useArchive()
     const [locating, setLocating] = useState(false)
     // The thread that was open as a version landed, which stays beside its changes, or was just sent, and where its
     // note stood, from the frame's top: there it stays until its words are placed, or for good when they are not in
@@ -640,7 +702,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const close = () => {
         setDraft(null)
         setActive(null)
-        if (active) {
+        if (active && !replies[active]?.pending) {
             setReplies((all) => ({ ...all, [active]: undefined }))
         }
         if (active === null || active === beside?.id) {
@@ -737,7 +799,7 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     // Edit mode takes the margin from the threads; what the reader is writing there is theirs to send or drop first.
     const unsent = () => {
         const editingOne = railRef.current?.querySelector('.comments textarea') ?? null
-        return draft !== null || editingOne !== null || (active !== null && Boolean(replies[active]?.trim()))
+        return draft !== null || editingOne !== null || (active !== null && Boolean(replies[active]?.body.trim()))
     }
     const writing = (then: string) => {
         const found = unsent()
@@ -1179,8 +1241,9 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 writable={writable}
                 onActivate={() => activate(id)}
                 onHover={(on) => setHover(on ? id : null)}
-                reply={replies[id]}
-                onType={(reply) => setReplies((all) => ({ ...all, [id]: reply }))}
+                reply={replies[id]?.body}
+                sending={Boolean(replies[id]?.pending)}
+                onType={(body) => setReplies((all) => ({ ...all, [id]: body ? { body } : undefined }))}
                 onClose={close}
                 onReply={async (body) => {
                     if (thread.state === 'draft') {
@@ -1195,7 +1258,19 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                         setBeside({ id: made.thread_id, top: places[thread.mark]?.top ?? thread.top ?? 0 })
                         return
                     }
-                    await writes.reply.mutateAsync({ threadId: id, body })
+                    // A late answer can outlive this exhibit. Keep its key and text in Reading until we know.
+                    const written = replies[id]?.body ?? body
+                    const key = replies[id]?.key ?? newKey()
+                    const finish = (remaining?: Reply) =>
+                        setReplies((all) => (all[id]?.key === key ? { ...all, [id]: remaining } : all))
+                    setReplies((all) => ({ ...all, [id]: { body: written, key, pending: true } }))
+                    try {
+                        await writes.reply.mutateAsync({ threadId: id, body, key })
+                    } catch (error) {
+                        finish(isRefusal(error) && !replies[id]?.key ? { body: written } : { body: written, key })
+                        throw error
+                    }
+                    finish()
                     acted()
                 }}
                 onResolve={(resolved) => {
@@ -1580,15 +1655,14 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 <footer className="mx-auto max-w-295 px-5 pb-16 sm:px-8">
                     {archiving ? (
                         <p className="font-ui text-sm">
-                            Archive this artifact? It leaves every list, for everyone, until you restore it from the
-                            catalogue.{' '}
+                            Archive this artifact? It leaves lists and boards for everyone. You can undo this or restore
+                            it from Archived.{' '}
                             <button
                                 type="button"
                                 className="action action-primary"
                                 disabled={archive.isPending}
                                 onClick={() => {
-                                    archive.mutate(artifact.id, {
-                                        onSuccess: () => void navigate({ to: '/' }),
+                                    archive.mutate([artifact.id], {
                                         onError: (error) => {
                                             setArchiving(false)
                                             const said =

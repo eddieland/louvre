@@ -17,7 +17,7 @@ from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Final
 
-from louvre.core import holds, patches, receipts
+from louvre.core import feeds, holds, patches, receipts
 from louvre.core.store import Row, Store, Via, iso
 
 #: The most threads, and the most decisions, one answer holds: the newest. `more` says how many more wait.
@@ -55,17 +55,14 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
             " JOIN accounts c ON c.id = x.account_id WHERE x.decision_id = ANY(%(ids)s) ORDER BY x.answered_at",
             {"ids": [str(d["decision_id"]) for d in decisions]},
         ).fetchall()
-        cursors = conn.execute(
-            "SELECT (SELECT coalesce(max(seq), 0) FROM changes) AS since,"
-            " (SELECT coalesce(max(seq), 0) FROM decision_events) AS decisions_since",
-        ).fetchone()
+        comments_page = feeds.current(store, feeds.Feed.COMMENTS, origin)
+        decisions_page = feeds.current(store, feeds.Feed.DECISIONS, origin)
     found_decisions = [_decision(d, answers) for d in decisions]
     # Before they are marked seen: were this to fail, they would read Seen and no agent have them.
     edits = patches.carried(store, _ids(waiting), within=FINDING_WITHIN)
     threads, held, more_held = _taken(store, where, _ids(waiting))
     # Seen up to what was read, not now: an answer given since this read is still to find.
     receipts.saw_answers(store, *_newest(decisions, "decision_id", "answered_at"))
-    assert cursors is not None  # noqa: S101  (an aggregate answers one row)
     given = {str(t["thread_id"]) for t in threads}
     return {
         "threads": threads,
@@ -73,8 +70,8 @@ def pending(store: Store, origin: Mapping[str, str] | None = None) -> dict[str, 
         "held": held,
         "edits": [e for e in edits if e["thread_id"] in given],
         "more": {"threads": _more(waiting), "decisions": _more(decisions), "held": more_held},
-        "since": int(str(cursors["since"])),
-        "decisions_since": int(str(cursors["decisions_since"])),
+        "since": comments_page.through(conn),
+        "decisions_since": decisions_page.through(conn),
     }
 
 
