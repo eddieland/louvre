@@ -3247,6 +3247,7 @@ def test_archive_and_undo_by_keyboard_and_restore_one_from_the_list_and_a_link(
     expect(boxes).to_have_count(0)
     page.keyboard.press("Enter")
     expect(boxes).to_have_count(3)
+    expect(page.get_by_role("button", name="Select all shown")).to_be_focused()
     for box in boxes.all():
         box.press("Space")
     take.press("Enter")

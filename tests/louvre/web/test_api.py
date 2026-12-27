@@ -483,7 +483,7 @@ def test_only_its_owner_archives_an_artifact_and_restores_it(web: MakeWeb, publi
     [archived] = sam.get("/api/archived").json()["artifacts"]
     assert archived["id"] == published
 
-    assert ana.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 403
+    assert ana.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 404
     assert sam.post(f"/api/artifacts/{published}/restore").status_code == 403
     assert sam.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 200
     assert ana.get(f"/api/artifacts/{published}").status_code == 200
@@ -685,11 +685,14 @@ def test_a_version_with_files_is_served_beside_them_under_a_policy_for_them_alon
     assert drawn.headers["content-type"] == "image/svg+xml"
     assert drawn.headers["content-security-policy"] == FILE_POLICY
     assert drawn.headers["access-control-allow-origin"] == "*"
+    assert drawn.headers["cache-control"] == "private, no-cache"
     assert web().get(f"/content/{artifact}/1/not-its-key/chart.svg").status_code == 404
     assert web().get(f"{here}other.svg").status_code == 404
     store.delete_artifact(artifact)
     assert reader.get(here).status_code == 404
-    assert web().get(f"{here}chart.svg").status_code == 404
+    hidden = web().get(f"{here}chart.svg")
+    assert hidden.status_code == 404
+    assert hidden.headers["cache-control"] == "private, no-cache"
     store.restore_artifact(artifact)
     assert web().get(f"{here}chart.svg").content == svg
 
@@ -928,13 +931,23 @@ def test_a_selection_and_its_undo_are_atomic_and_a_stale_undo_leaves_a_later_arc
     body = {"artifact_ids": [published, other]}
     path = "/api/artifacts/archive"
     assert owner.post(path, json=body).status_code == 403
-    assert reader.post(path, json=body, headers=WRITES).status_code == 403
+    refused = reader.post(path, json=body, headers=WRITES)
+    assert refused.status_code == 403
+    assert refused.json()["message"].startswith("No artifacts changed.")
     assert owner.post(path, json={"artifact_ids": []}, headers=WRITES).status_code == 422
     assert owner.post(path, json={"artifact_ids": [published, "missing"]}, headers=WRITES).status_code == 404
     assert owner.get("/api/archived").json()["artifacts"] == []
     receipt = owner.post(path, json=body, headers=WRITES).json()
     assert owner.get("/api/artifacts").json()["artifacts"] == []
     undo = "/api/artifacts/restore"
+    hidden = reader.post(undo, json=receipt, headers=WRITES)
+    missing = reader.post(undo, json={**receipt, "artifact_ids": ["a_missing"]}, headers=WRITES)
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.json() == missing.json()
+    hidden = reader.post(f"/api/artifacts/{published}/restore", headers=WRITES)
+    missing = reader.post("/api/artifacts/a_missing/restore", headers=WRITES)
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.json() == missing.json()
     assert owner.post(undo, json=receipt, headers=WRITES).status_code == 200
     assert owner.get("/api/archived").json()["artifacts"] == []
     receipt = owner.post(path, json=body, headers=WRITES).json()

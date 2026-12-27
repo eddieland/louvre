@@ -76,7 +76,15 @@ export function ArchivedLink({
 }
 
 /** Undo stays in reach by keyboard until dismissed, even after archiving the last entry. */
-export function UndoArchive({ receipt, dismiss }: { receipt: SelectionArchived; dismiss: () => void }) {
+export function UndoArchive({
+    receipt,
+    dismiss,
+    restored,
+}: {
+    receipt: SelectionArchived
+    dismiss: () => void
+    restored: () => void
+}) {
     const restore = useRestore()
     const size = receipt.artifact_ids.length
     const undo = useRef<HTMLButtonElement>(null)
@@ -91,7 +99,7 @@ export function UndoArchive({ receipt, dismiss }: { receipt: SelectionArchived; 
                 className="action action-primary min-h-9"
                 ref={undo}
                 disabled={restore.isPending}
-                onClick={() => restore.mutate(receipt, { onSuccess: dismiss })}
+                onClick={() => restore.mutate(receipt, { onSuccess: restored })}
             >
                 {size === 1 ? 'Undo' : size === 2 ? 'Undo both' : `Undo all ${String(size)}`}
             </button>

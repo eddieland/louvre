@@ -192,6 +192,11 @@ or `artifact_restore` with `artifact_id`. With `read`, call `artifact_archived` 
 optionally filtered by `origin`. `artifact_list` still lists only active artifacts. For older artifacts with no
 recorded token, ask the owner to use the catalogue.
 
+`artifact_archive` and `artifact_restore` return `artifact_id`. Each entry in the `artifact_archived` result's
+`artifacts` array includes `id`, `namespace`, `title`, `origin`, `latest_version`, `archived_at` (UTC), and
+`archived_by` (the recorded author with `id`, `display_name`, `kind`, and `on_behalf_of`). An archive from before
+this feature shows the owner's current name. The web archive list uses the same entry fields.
+
 A token is bound to the person who minted it and one namespace, with scopes `read`, `publish`, and `comment`. The
 Tokens page shows it once, with the commands to give an agent; for Claude Code:
 

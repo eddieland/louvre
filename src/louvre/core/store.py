@@ -706,8 +706,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             The ids and the time of the archive, or None on restore.
 
         Raises:
-            Refused: `read_only` without an owner or publish permission, `out_of_scope` for another's artifact,
-                `not_found` for a missing artifact or one no longer in the expected state.
+            Refused: `read_only` without an owner or publish permission, `out_of_scope` for an active artifact
+                the caller can read but cannot archive, `not_found` for a missing, hidden or stale artifact.
         """
         token = self._archive_token()
         if self.scope.via == Via.MCP:
@@ -715,17 +715,23 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         ids = sorted(set(artifact_ids))
         with self.writing():
             rows = self._conn.execute(
-                "SELECT id, namespace, owner_id, creator_token_id FROM artifacts"
-                " WHERE id = ANY(%s) AND (deleted_at IS NULL) = %s"
-                " AND (%s::timestamptz IS NULL OR deleted_at = %s) ORDER BY id FOR NO KEY UPDATE",
-                (ids, archived, expected, expected),
+                "SELECT owner_id, creator_token_id FROM artifacts"
+                " WHERE id = ANY(%(ids)s) AND (deleted_at IS NULL) = %(archived)s"
+                " AND (%(all)s OR namespace = ANY(%(namespaces)s))"
+                " AND (%(archived)s OR (owner_id = %(owner)s"
+                " AND (%(token)s::text IS NULL OR creator_token_id = %(token)s)))"
+                " AND (%(expected)s::timestamptz IS NULL OR deleted_at = %(expected)s) ORDER BY id FOR NO KEY UPDATE",
+                {"ids": ids, "archived": archived, "owner": self.scope.account_id, "token": token, "expected": expected}
+                | self.reach(),
             ).fetchall()
             if not ids or len(rows) != len(ids):
-                raise Refused(Code.NOT_FOUND, "An artifact is missing or has changed. Check the list again.")
+                raise Refused(Code.NOT_FOUND, "No artifacts changed. An artifact is missing or has changed.")
             for row in rows:
-                self.reaches(str(row["namespace"]), str(row["id"]))
                 if row["owner_id"] != self.scope.account_id or (token is not None and row["creator_token_id"] != token):
-                    raise Refused(Code.OUT_OF_SCOPE, "Only the owner or the token that created it may do that.")
+                    raise Refused(
+                        Code.OUT_OF_SCOPE,
+                        "No artifacts changed. Only the owner or publishing token may archive it.",
+                    )
             at = _now() if archived else None
             self._conn.execute(
                 "UPDATE artifacts SET deleted_at = %s, archived_by = %s WHERE id = ANY(%s)",

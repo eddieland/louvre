@@ -12,8 +12,11 @@ The starting point already has the owner's archive and restore (#93) and an oper
   Restore keeps the id. A second page of the same name keeps its own id too.
 - A web write still needs a session and `X-Louvre: 1` (D009). Alongside `DELETE /api/artifacts/{id}` and
   `POST /api/artifacts/{id}/restore`, there is `POST /api/artifacts/{id}/archive`. Post `artifact_ids` together to
-  `/api/artifacts/archive` and its answer to `/api/artifacts/restore` to undo just that archive. A stale selection
-  changes nothing. Read the archive at `/api/archived` or ask for `?include_archived=true` on one artifact's GET.
+  `/api/artifacts/archive`. Its receipt has `artifact_ids` and `archived_at` (a UTC timestamp); send it unchanged to
+  `/api/artifacts/restore` to undo just that archive. A successful bulk restore returns `artifact_ids` and
+  `archived_at: null`. A stale selection changes nothing. Active artifacts in the catalogue and on boards include
+  `owned`, true for the signed-in owner. Read the archive at `/api/archived` or ask for `?include_archived=true` on
+  one artifact's GET, where the owner receives `archived` with that entry and `watch: null`.
 - People alone could archive before. A token's right to publish another version in its namespace never proved it
   made the page. Keep the token id at version one. Only that token, with publish, may call `artifact_archive` and
   `artifact_restore`, or with read, `artifact_archived`. Two tokens with the same name are distinct. For old pages

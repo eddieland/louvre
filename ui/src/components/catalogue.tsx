@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { ArchiveError, UndoArchive } from '@/components/archived'
@@ -61,8 +61,24 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
     const [picked, pick] = useState<string[]>([])
     const mine = artifacts.filter((item) => item.owned).map((item) => item.id)
     const selected = mine.filter((id) => picked.includes(id))
+    const selectAll = useRef<HTMLButtonElement>(null)
+    const returnFocus = useRef(false)
+    useEffect(() => {
+        if (!archive.data && mine.length > 0 && returnFocus.current && selectAll.current) {
+            returnFocus.current = false
+            selectAll.current.focus()
+        }
+    }, [archive.data, mine.length])
     const undo = archive.data ? (
-        <UndoArchive key={archive.data.archived_at} receipt={archive.data} dismiss={archive.reset} />
+        <UndoArchive
+            key={archive.data.archived_at}
+            receipt={archive.data}
+            dismiss={archive.reset}
+            restored={() => {
+                returnFocus.current = true
+                archive.reset()
+            }}
+        />
     ) : null
     const nothing = whole && list.isSuccess && artifacts.length === 0
     const client = useQueryClient()
@@ -158,6 +174,7 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
                         <>
                             <button
                                 type="button"
+                                ref={selectAll}
                                 className="action min-h-11"
                                 disabled={archive.isPending}
                                 onClick={() => pick(selected.length > 0 ? [] : mine)}

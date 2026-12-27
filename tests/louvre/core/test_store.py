@@ -331,9 +331,9 @@ def test_an_owner_can_restore_an_archived_artifact_as_it_was(agent: MakeAgent, c
     assert ana.archived() == {"artifacts": []}
     [listed] = sam.archived()["artifacts"]  # type: ignore[misc]
     assert (listed["id"], listed["title"], listed["latest_version"]) == (artifact, "R", 1)
-    refused(Code.OUT_OF_SCOPE, lambda: agent().restore_artifact(artifact))
+    refused(Code.NOT_FOUND, lambda: agent().restore_artifact(artifact))
     assert agent().archived() == {"artifacts": []}
-    refused(Code.OUT_OF_SCOPE, lambda: ana.restore_artifact(artifact))
+    refused(Code.NOT_FOUND, lambda: ana.restore_artifact(artifact))
     sam.restore_artifact(artifact)
 
     assert sam.archived() == {"artifacts": []}
@@ -646,6 +646,6 @@ def test_an_old_artifact_has_no_claimant_but_its_person_can_still_restore_it(
     [entry] = owner.archived()["artifacts"]  # type: ignore[misc]
     assert entry["archived_by"]["display_name"] == "Sam Okafor"
     assert worker.archived() == {"artifacts": []}
-    refused(Code.OUT_OF_SCOPE, lambda: worker.restore_artifact(artifact))
+    refused(Code.NOT_FOUND, lambda: worker.restore_artifact(artifact))
     owner.restore_artifact(artifact)
     refused(Code.OUT_OF_SCOPE, lambda: worker.delete_artifact(artifact))

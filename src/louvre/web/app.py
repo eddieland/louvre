@@ -238,9 +238,11 @@ def _content(app: FastAPI) -> None:
 
         CORS lets the page, on its opaque origin, load a font or read data from it.
         """
+        # Recheck links after both archive and restore, even if this browser has opened one before.
+        cache = {"Cache-Control": "private, no-cache"}
         found = version_files.served(conn, artifact_id, n, key, path)
         if found is None:
-            raise HTTPException(status_code=404, detail="Not found.")
+            raise HTTPException(status_code=404, detail="Not found.", headers=cache)
         content_type, data = found
         return Response(
             data,
@@ -248,7 +250,7 @@ def _content(app: FastAPI) -> None:
             headers={
                 "Content-Security-Policy": FILE_POLICY,
                 "Access-Control-Allow-Origin": "*",
-                "Cache-Control": "private, max-age=31536000, immutable",
+                **cache,
                 **_NO_SNIFF,
             },
         )

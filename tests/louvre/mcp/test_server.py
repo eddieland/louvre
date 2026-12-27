@@ -775,14 +775,18 @@ def test_only_the_publishing_token_archives_and_restores_and_the_old_contract_st
     with connected(agent(scopes=("read",))) as reader:
         assert reader.refused("artifact_archive", artifact_id=artifact) == "read_only"
     with connected(agent("another")) as elsewhere:
-        assert elsewhere.refused("artifact_archive", artifact_id=artifact) == "out_of_scope"
+        assert elsewhere.refused("artifact_archive", artifact_id=artifact) == "not_found"
     # Same person, namespace and agent name. Publishing another version does not transfer the original's rights.
     with connected(agent()) as other:
         other.publish(REVISED, artifact_id=artifact)
         assert other.refused("artifact_archive", artifact_id=artifact) == "out_of_scope"
         assert client.call("artifact_archive", artifact_id=artifact) == {"artifact_id": artifact}
         assert other.call("artifact_archived") == {"artifacts": []}
-        assert other.refused("artifact_restore", artifact_id=artifact) == "out_of_scope"
+        assert other.refused("artifact_restore", artifact_id=artifact) == "not_found"
+        assert other.tool("artifact_restore", artifact_id=artifact) == other.tool(
+            "artifact_restore",
+            artifact_id="a_missing",
+        )
     assert client.call("artifact_list") == {"artifacts": [], "next_cursor": None}
     assert client.refused("artifact_read", artifact_id=artifact) == "not_found"
     assert (

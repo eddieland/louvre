@@ -146,8 +146,9 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 - Rejected: files behind a session (a sandboxed page's requests carry none); a key in the frame's URL that the UI
   asks for (`/content/<artifact>/<n>` answers a signed-in person with a redirect to it, so no frame changes); files
   across an artifact or a namespace (a version would not keep its own).
-- While an artifact is archived, even its keyed paths answer as missing. Restore keeps those keys. A reader's
-  downloaded or cached copy is beyond Louvre's reach.
+- While an artifact is archived, even its keyed paths answer as missing. Browsers check with Louvre before reusing
+  a cached file response. Restore keeps the keys. A reader's downloaded copy or a response originally served with
+  a long cache lifetime is beyond Louvre's reach.
 
 ## D013. Every advisory lock is a transaction's, never a session's
 
