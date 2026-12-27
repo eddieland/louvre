@@ -5,6 +5,11 @@ an entry and how to write one.
 
 ## 0.3.0 (unreleased)
 
+- **Archive several pages at once and bring any of them back.** Undo brings the selection back together, or open
+  Archived to see who put each page away and restore just one, with its reviews and boards intact. An agent can do
+  the same for pages its token created, and operators can inspect what remains with `louvre archive-report`.
+  ([#87](https://github.com/eddieland/louvre/issues/87))
+
 - **Charts can show small differences between large numbers.** Their axes keep distinct, readable labels, and a chart
   whose values are all the same no longer fails to draw. ([#167](https://github.com/eddieland/louvre/pull/167))
 

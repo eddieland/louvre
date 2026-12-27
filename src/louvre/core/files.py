@@ -145,12 +145,12 @@ def served(conn: Connection, artifact_id: str, n: int, key: str, path: str) -> t
     """Find a file by the path it is served at, as Louvre serves it to whoever has the version's key.
 
     Returns:
-        Its type and its bytes, or None when the version has no file at that path, or the key is not its key.
+        Its type and its bytes, or None for an archived artifact, a missing file or a wrong key.
     """
     row = conn.execute(
         "SELECT f.content_type, b.data FROM files f JOIN versions v ON (v.artifact_id, v.n) = (f.artifact_id, f.n)"
-        " JOIN blobs b ON b.sha256 = f.sha256 WHERE f.artifact_id = %s AND f.n = %s AND f.path = %s"
-        " AND v.files_key = %s",
+        " JOIN blobs b ON b.sha256 = f.sha256 JOIN artifacts a ON a.id = f.artifact_id"
+        " WHERE f.artifact_id = %s AND f.n = %s AND f.path = %s AND v.files_key = %s AND a.deleted_at IS NULL",
         (artifact_id, n, path, key),
     ).fetchone()
     if row is None:

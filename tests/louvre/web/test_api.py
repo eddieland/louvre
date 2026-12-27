@@ -687,6 +687,11 @@ def test_a_version_with_files_is_served_beside_them_under_a_policy_for_them_alon
     assert drawn.headers["access-control-allow-origin"] == "*"
     assert web().get(f"/content/{artifact}/1/not-its-key/chart.svg").status_code == 404
     assert web().get(f"{here}other.svg").status_code == 404
+    store.delete_artifact(artifact)
+    assert reader.get(here).status_code == 404
+    assert web().get(f"{here}chart.svg").status_code == 404
+    store.restore_artifact(artifact)
+    assert web().get(f"{here}chart.svg").content == svg
 
 
 def test_a_version_without_files_is_served_where_it_was(web: MakeWeb, agent: MakeAgent) -> None:
@@ -873,3 +878,98 @@ def test_edits_sent_again_under_their_key_are_kept_once(web: MakeWeb, published:
     assert len({e["thread_id"] for e in ana.get(url).json()["edits"]}) == 4
     for bad in ("", "a b", "a" * 65, "a/b", "a\n"):
         assert ana.post(url, json=given | {"key": bad}, headers=WRITES).status_code == 422
+
+
+def test_only_the_owner_gets_a_way_back_and_the_old_link_keeps_its_identity(
+    web: MakeWeb,
+    agent: MakeAgent,
+    published: str,
+) -> None:
+    owner, reader = web(), web()
+    sign_in(owner, "sam", "Sam Okafor")
+    sign_in(reader, "ana")
+    url = f"/api/artifacts/{published}"
+    previous = owner.get(url).json()
+    assert owner.post(f"{url}/archive").status_code == 403
+    assert owner.post(f"{url}/archive", headers=WRITES).json() == {"artifact_id": published}
+
+    assert owner.get(url).status_code == 404
+    assert owner.get(f"/content/{published}/1").status_code == 404
+    opt_in = f"{url}?include_archived=true"
+    for client in (reader, web(demo=True)):
+        assert client.get(opt_in).status_code == 404
+        assert client.get(opt_in).json()["code"] == "not_found"
+        assert "Report" not in client.get(opt_in).text
+    assert web().get(opt_in).status_code == 401
+    notice = owner.get(opt_in).json()
+    assert set(notice) == {"archived", "watch"}
+    assert notice["archived"]["archived_by"]["display_name"] == "Sam Okafor"
+    assert notice["archived"]["archived_at"].endswith("Z")
+    assert owner.get("/api/artifacts?namespace=canopy/sam&q=fraud").json()["artifacts"] == []
+
+    # Titles are labels. The newer artifact and every link keep their ids.
+    second = agent().publish(title="Report", content_type="text/html", content="Other")["artifact_id"]
+    assert owner.post(f"{url}/restore", headers=WRITES).status_code == 200
+    assert owner.get(url).json() == previous
+    both = owner.get("/api/artifacts?namespace=canopy/sam").json()["artifacts"]
+    assert [entry["id"] for entry in both] == [second, published]
+
+
+def test_a_selection_and_its_undo_are_atomic_and_a_stale_undo_leaves_a_later_archive_alone(
+    web: MakeWeb,
+    agent: MakeAgent,
+    published: str,
+) -> None:
+    owner, reader = web(), web()
+    sign_in(owner, "sam")
+    sign_in(reader, "ana")
+    worker = agent()
+    other = str(worker.publish(title="Other", content_type="text/html", content=REPORT)["artifact_id"])
+    body = {"artifact_ids": [published, other]}
+    path = "/api/artifacts/archive"
+    assert owner.post(path, json=body).status_code == 403
+    assert reader.post(path, json=body, headers=WRITES).status_code == 403
+    assert owner.post(path, json={"artifact_ids": []}, headers=WRITES).status_code == 422
+    assert owner.post(path, json={"artifact_ids": [published, "missing"]}, headers=WRITES).status_code == 404
+    assert owner.get("/api/archived").json()["artifacts"] == []
+    receipt = owner.post(path, json=body, headers=WRITES).json()
+    assert owner.get("/api/artifacts").json()["artifacts"] == []
+    undo = "/api/artifacts/restore"
+    assert owner.post(undo, json=receipt, headers=WRITES).status_code == 200
+    assert owner.get("/api/archived").json()["artifacts"] == []
+    receipt = owner.post(path, json=body, headers=WRITES).json()
+    worker.restore_artifact(other)
+    worker.delete_artifact(other)
+    assert owner.post(undo, json=receipt, headers=WRITES).status_code == 404
+    assert owner.get("/api/artifacts").json()["artifacts"] == []
+    [latest, earlier] = owner.get("/api/archived").json()["artifacts"]
+    assert latest["archived_by"]["kind"] == "agent"
+    assert earlier["archived_by"]["kind"] == "person"
+
+
+def test_half_a_board_disappears_and_returns_in_place_with_the_whole_review(web: MakeWeb, agent: MakeAgent) -> None:
+    worker = agent()
+    pages = [
+        str(worker.publish(title=title, content_type="text/html", content=REPORT)["artifact_id"])
+        for title in ("First", "Second", "Third", "Fourth")
+    ]
+    tiles = [Framed(page, f"Study {n}", 390, 844) for n, page in enumerate(pages)]
+    board = Boards(worker).publish(title="Study", rows=[tiles[:2], tiles[2:]])["board_id"]
+    first = pages[0]
+    thread = worker.comment(first, Anchor.of("twice"), "Why?")["thread_id"]
+    worker.reply(str(thread), "For safety.")
+    decision = Decisions(worker).ask(first, "Which?", [Option("One"), Option("Two")], asked=["sam"])
+    owner = web()
+    sign_in(owner, "sam")
+    answer = {"choices": ["o2"], "note": "Twice."}
+    assert owner.post(f"/api/decisions/{decision['decision_id']}/answer", json=answer, headers=WRITES).is_success
+    url = f"/api/boards/{board}"
+    links = [url, f"/api/artifacts/{first}/threads", f"/api/artifacts/{first}/decisions"]
+    before = [owner.get(link).json() for link in links]
+    picked = {"artifact_ids": pages[::2]}
+    assert owner.post("/api/artifacts/archive", json=picked, headers=WRITES).is_success
+    assert owner.get(url).json()["frames"] == before[0]["frames"][1::2]
+    assert owner.get("/api/boards").json()["boards"][0]["frames"] == 2
+    assert owner.get("/api/decisions").json()["decisions"] == []
+    assert owner.post("/api/artifacts/restore", json=picked, headers=WRITES).is_success
+    assert [owner.get(link).json() for link in links] == before

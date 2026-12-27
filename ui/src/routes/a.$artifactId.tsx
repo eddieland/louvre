@@ -6,6 +6,7 @@ import { MAX_OPS } from '@/bridge/edits'
 import { mapPlaceOf } from '@/bridge/protocol'
 import type { FromBridge, MapPlace, Mark, Place, Selected } from '@/bridge/protocol'
 import type { Anchor } from '@/bridge/text'
+import { ArchivedLink } from '@/components/archived'
 import { ChangeNote } from '@/components/change-note'
 import { ChangesSummary } from '@/components/changes-summary'
 import { DecisionCard } from '@/components/decision'
@@ -142,19 +143,20 @@ export const Route = createFileRoute('/a/$artifactId')({
 
 function ArtifactPage() {
     const { artifactId } = Route.useParams()
+    const archive = useArchive()
     // Read again while the page is shown, so a version an agent publishes comes to it (ui/DESIGN.md, "Following").
     const detail = useQuery({ ...artifactQuery(artifactId), refetchInterval: THREADS_POLL })
     // Not while it is refused: an artifact restored is watched afresh as it comes back.
     useWatch('artifact', artifactId, detail.error ? null : detail.data?.watch)
     const session = useQuery(sessionQuery)
     if (detail.error) {
-        const missing = detail.error instanceof ApiError && detail.error.status === 404
+        const missing = detail.error instanceof ApiError && [403, 404].includes(detail.error.status)
         const signIn = detail.error instanceof ApiError && detail.error.status === 401
         return (
             <>
                 <Header />
                 <Notice title={missing ? 'No such artifact' : signIn ? 'Sign in to read this' : 'It did not load'}>
-                    <p>{missing ? 'It may have been deleted, or the link is mistyped.' : detail.error.message}</p>
+                    <p>{missing ? 'Check the link or ask the person who sent it.' : detail.error.message}</p>
                     {signIn ? (
                         <SignInLink className="link">Sign in</SignInLink>
                     ) : (
@@ -171,8 +173,17 @@ function ArtifactPage() {
     if (!detail.data || !detail.isFetchedAfterMount || !session.data) {
         return <Header />
     }
+    if ('archived' in detail.data) {
+        return (
+            <>
+                <Header />
+                <ArchivedLink artifact={detail.data.archived} receipt={archive.data} />
+            </>
+        )
+    }
     return (
         <Exhibit
+            archive={archive}
             key={`${artifactId} ${session.data.account?.id ?? ''}`}
             detail={detail.data}
             account={session.data.account}
@@ -180,7 +191,15 @@ function ArtifactPage() {
     )
 }
 
-function Exhibit({ detail, account }: { detail: Detail; account: Account | null }) {
+function Exhibit({
+    detail,
+    account,
+    archive,
+}: {
+    detail: Detail
+    account: Account | null
+    archive: ReturnType<typeof useArchive>
+}) {
     const { artifact, versions } = detail
     const search = Route.useSearch()
     const navigate = useNavigate()
@@ -239,7 +258,6 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
     const [selection, setSelection] = useState<{ selected: Selected; top: number; left: number } | null>(null)
     const [toast, setToast] = useState<{ text: string; undo?: () => void; label?: string } | null>(null)
     const [archiving, setArchiving] = useState(false)
-    const archive = useArchive()
     const [locating, setLocating] = useState(false)
     // The thread that was open as a version landed, which stays beside its changes, or was just sent, and where its
     // note stood, from the frame's top: there it stays until its words are placed, or for good when they are not in
@@ -1580,15 +1598,14 @@ function Exhibit({ detail, account }: { detail: Detail; account: Account | null 
                 <footer className="mx-auto max-w-295 px-5 pb-16 sm:px-8">
                     {archiving ? (
                         <p className="font-ui text-sm">
-                            Archive this artifact? It leaves every list, for everyone, until you restore it from the
-                            catalogue.{' '}
+                            Archive this artifact? It leaves lists and boards for everyone. You can undo this or restore
+                            it from Archived.{' '}
                             <button
                                 type="button"
                                 className="action action-primary"
                                 disabled={archive.isPending}
                                 onClick={() => {
-                                    archive.mutate(artifact.id, {
-                                        onSuccess: () => void navigate({ to: '/' }),
+                                    archive.mutate([artifact.id], {
                                         onError: (error) => {
                                             setArchiving(false)
                                             const said =

@@ -1,12 +1,22 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { ArchiveError, UndoArchive } from '@/components/archived'
 import { Notice } from '@/components/notice'
 import { OriginFilters } from '@/components/origins'
 import { FoundLines, Marked, SearchField } from '@/components/search'
-import { ApiError, boardsQuery, inboxQuery, isRefusal, listArtifacts, originsQuery, sessionQuery } from '@/lib/api'
+import {
+    ApiError,
+    boardsQuery,
+    inboxQuery,
+    isRefusal,
+    listArtifacts,
+    originsQuery,
+    sessionQuery,
+    useArchive,
+} from '@/lib/api'
 import type { Listed, ListedBoard } from '@/lib/api'
 import { ago, count, provenance } from '@/lib/format'
 
@@ -47,6 +57,13 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
                 : false,
     })
     const artifacts = list.data?.pages.flatMap((page) => page.artifacts) ?? []
+    const archive = useArchive()
+    const [picked, pick] = useState<string[]>([])
+    const mine = artifacts.filter((item) => item.owned).map((item) => item.id)
+    const selected = mine.filter((id) => picked.includes(id))
+    const undo = archive.data ? (
+        <UndoArchive key={archive.data.archived_at} receipt={archive.data} dismiss={archive.reset} />
+    ) : null
     const nothing = whole && list.isSuccess && artifacts.length === 0
     const client = useQueryClient()
     useEffect(() => {
@@ -97,7 +114,7 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
     if (list.isPending) {
         return null
     }
-    if (query === undefined && from !== null && artifacts.length === 0) {
+    if (query === undefined && from !== null && artifacts.length === 0 && !undo) {
         return (
             <Notice title={`Nothing from ${from}`}>
                 <p>No artifact you can read came from {from}.</p>
@@ -106,7 +123,12 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
         )
     }
     if (nothing && boards.length === 0) {
-        return empty
+        return (
+            <>
+                {empty}
+                {undo}
+            </>
+        )
     }
     return (
         <section className="catalogue" aria-labelledby="catalogue-title">
@@ -130,15 +152,66 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
                     {filters.join(', ')} &middot; <EveryArtifact />
                 </p>
             )}
+            {namespace === undefined && signedIn ? (
+                <div className="sticky top-0 z-10 mt-3 flex flex-wrap items-center gap-x-5 bg-wall font-ui text-sm">
+                    {mine.length > 0 ? (
+                        <>
+                            <button
+                                type="button"
+                                className="action min-h-11"
+                                disabled={archive.isPending}
+                                onClick={() => pick(selected.length > 0 ? [] : mine)}
+                            >
+                                {selected.length > 0 ? 'Clear selection' : 'Select all shown'}
+                            </button>
+                            <button
+                                type="button"
+                                className="action action-primary min-h-11"
+                                disabled={selected.length === 0 || archive.isPending}
+                                onClick={() => archive.mutate(selected, { onSuccess: () => pick([]) })}
+                            >
+                                {selected.length > 0
+                                    ? `Archive ${count(selected.length, 'artifact')}`
+                                    : 'Archive selected'}
+                            </button>
+                        </>
+                    ) : null}
+                    <Link to="/archived" className="link ml-auto py-3">
+                        Archived
+                    </Link>
+                </div>
+            ) : null}
+            {archive.error ? <ArchiveError error={archive.error} /> : null}
+            {undo}
             {query !== undefined && artifacts.length === 0 ? (
                 <p className="mt-6 max-w-prose text-muted">
                     Nothing you can read holds these words in its title, its page, or its comments. A word is found
                     where a word starts: &ldquo;retr&rdquo; finds &ldquo;retry&rdquo;.
                 </p>
             ) : (
-                <ol className="mt-6 border-t border-rule">
+                <ol className={namespace === undefined ? 'border-t border-rule' : 'mt-6 border-t border-rule'}>
                     {artifacts.map((artifact) => (
-                        <Entry key={artifact.id} artifact={artifact} news={news.has(artifact.id)} />
+                        <li className="entry flex items-center" key={artifact.id}>
+                            {artifact.owned && namespace === undefined ? (
+                                <label className="-ml-4 flex min-h-11 cursor-pointer items-center self-stretch px-4">
+                                    <input
+                                        type="checkbox"
+                                        className="size-4 cursor-pointer accent-accent"
+                                        aria-label={`Select ${artifact.title}`}
+                                        checked={picked.includes(artifact.id)}
+                                        disabled={archive.isPending}
+                                        onChange={(event) =>
+                                            pick(
+                                                event.target.checked
+                                                    ? [...picked, artifact.id]
+                                                    : picked.filter((id) => id !== artifact.id),
+                                            )
+                                        }
+                                    />
+                                </label>
+                            ) : null}
+                            <Entry artifact={artifact} news={news.has(artifact.id)} />
+                        </li>
                     ))}
                 </ol>
             )}
@@ -185,34 +258,32 @@ function Entry({ artifact, news }: { artifact: Listed; news: boolean }) {
     // A search that found words in a comment opens the artifact at its thread, as the inbox opens its news.
     const thread = found?.comments[0]?.thread_id
     return (
-        <li className="entry">
-            <Link
-                to="/a/$artifactId"
-                params={{ artifactId: artifact.id }}
-                search={thread === undefined ? {} : { t: thread }}
-                className="entry-link"
-            >
-                <span className="entry-title">{found ? <Marked runs={found.title} /> : artifact.title}</span>
-                <span className="entry-meta">
-                    {news ? <span className="text-accent">New to you</span> : null}
-                    <span>{artifact.namespace}</span>
-                    {from ? <span className="text-ink">{from}</span> : null}
-                    <span>{ago(artifact.updated_at)}</span>
-                    {artifact.latest_version > 1 ? <span>{count(artifact.latest_version, 'version')}</span> : null}
-                    {artifact.awaiting > 0 ? (
-                        <span className="text-accent">Your answer is wanted</span>
-                    ) : artifact.open_decisions > 0 ? (
-                        <span>{count(artifact.open_decisions, 'open decision')}</span>
-                    ) : null}
-                </span>
-                {artifact.open_threads > 0 ? (
-                    <span className="entry-open">{artifact.open_threads} open</span>
-                ) : (
-                    <span className="entry-open text-muted">&mdash;</span>
-                )}
-                {found ? <FoundLines found={found} /> : null}
-            </Link>
-        </li>
+        <Link
+            to="/a/$artifactId"
+            params={{ artifactId: artifact.id }}
+            search={thread === undefined ? {} : { t: thread }}
+            className="entry-link min-w-0 flex-1"
+        >
+            <span className="entry-title">{found ? <Marked runs={found.title} /> : artifact.title}</span>
+            <span className="entry-meta">
+                {news ? <span className="text-accent">New to you</span> : null}
+                <span>{artifact.namespace}</span>
+                {from ? <span className="text-ink">{from}</span> : null}
+                <span>{ago(artifact.updated_at)}</span>
+                {artifact.latest_version > 1 ? <span>{count(artifact.latest_version, 'version')}</span> : null}
+                {artifact.awaiting > 0 ? (
+                    <span className="text-accent">Your answer is wanted</span>
+                ) : artifact.open_decisions > 0 ? (
+                    <span>{count(artifact.open_decisions, 'open decision')}</span>
+                ) : null}
+            </span>
+            {artifact.open_threads > 0 ? (
+                <span className="entry-open">{artifact.open_threads} open</span>
+            ) : (
+                <span className="entry-open text-muted">&mdash;</span>
+            )}
+            {found ? <FoundLines found={found} /> : null}
+        </Link>
     )
 }
 

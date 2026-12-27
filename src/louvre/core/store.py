@@ -19,7 +19,7 @@ import secrets
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import Semaphore
@@ -110,6 +110,8 @@ class Scope:
     account_id: str | None = None
     #: Origin pairs set on every artifact it makes, over the caller's.
     origin: Mapping[str, str] = field(default_factory=dict[str, str])
+    #: The issuing token's id, never its secret. Two tokens can have the same author.
+    token_id: str | None = None
 
 
 #: A row, as the database returns it.
@@ -194,8 +196,17 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                 artifact_id, version = _id("a"), 1
                 self._conn.execute(
                     "INSERT INTO artifacts (id, namespace, title, origin, latest_version, owner_id, created_at,"
-                    " updated_at) VALUES (%s, %s, %s, %s, 1, %s, %s, %s)",
-                    (artifact_id, self.scope.home, title, json.dumps(pairs), self.scope.account_id, now, now),
+                    " creator_token_id, updated_at) VALUES (%s, %s, %s, %s, 1, %s, %s, %s, %s)",
+                    (
+                        artifact_id,
+                        self.scope.home,
+                        title,
+                        json.dumps(pairs),
+                        self.scope.account_id,
+                        now,
+                        self.scope.token_id,
+                        now,
+                    ),
                 )
             else:
                 version = int(str(self.artifact_row(artifact_id, locked=True)["latest_version"])) + 1
@@ -291,6 +302,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             shown = {
                 **_artifact_json(row),
                 "updated_at": iso(row["updated_at"]),
+                "owned": self.scope.account_id is not None and row["owner_id"] == self.scope.account_id,
                 "open_threads": row["open_threads"],
                 "open_decisions": row["open_decisions"],
                 "awaiting": row["awaiting"],
@@ -576,7 +588,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         if anchor is not None:
             check_anchor(anchor)
         with self.writing():
-            artifact = self.artifact_row(artifact_id)
+            # An archive racing a new thread must see it committed, or win the row and refuse it.
+            artifact = self.artifact_row(artifact_id, locked=True)
             on = self._version(artifact, version)
             place = None if pick is None else _place(on, pick)
             if place is not None:
@@ -660,65 +673,94 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         return {"seq": seq}
 
     def delete_artifact(self, artifact_id: str) -> dict[str, object]:
-        """Archive an artifact the scope's person owns, as a person does on the web; no tool archives one.
-
-        An archived artifact is gone from every list and read, its versions, threads, and decisions kept, until its
-        owner restores it, or an operator purges it for good (louvre.core.purge).
+        """Archive one artifact. The original web DELETE keeps its answer.
 
         Returns:
             Its id.
-
-        Raises:
-            Refused: `not_found` or `out_of_scope` for the artifact, `out_of_scope` when it is not the person's.
         """
-        self._person("archives an artifact")
-        with self.writing():
-            artifact = self.artifact_row(artifact_id, locked=True)
-            if artifact["owner_id"] != self.scope.account_id:
-                raise Refused(Code.OUT_OF_SCOPE, f"{artifact_id} is not yours to archive")
-            self._conn.execute("UPDATE artifacts SET deleted_at = %s WHERE id = %s", (_now(), artifact_id))
+        self.set_archived([artifact_id], archived=True)
         return {"artifact_id": artifact_id}
 
     def restore_artifact(self, artifact_id: str) -> dict[str, object]:
-        """Restore an artifact the scope's person archived, as it was: its versions, threads, and decisions.
+        """Restore an artifact in place, keeping its id, versions and every reference to it.
 
         Returns:
             Its id.
-
-        Raises:
-            Refused: `read_only` but for a person on the web; `not_found` for no archived artifact, or one purged;
-                `out_of_scope` for one outside the scope or not the person's.
         """
-        self._person("restores an artifact")
-        with self.writing():
-            row = self._conn.execute(
-                f"SELECT * FROM artifacts WHERE id = %s AND deleted_at IS NOT NULL{_LOCKED}",  # noqa: S608  (constant)
-                (artifact_id,),
-            ).fetchone()
-            if row is None:
-                raise Refused(Code.NOT_FOUND, f"no archived artifact {artifact_id!r}")
-            self.reaches(str(row["namespace"]), artifact_id)
-            if row["owner_id"] != self.scope.account_id:
-                raise Refused(Code.OUT_OF_SCOPE, f"{artifact_id} is not yours to restore")
-            self._conn.execute("UPDATE artifacts SET deleted_at = NULL WHERE id = %s", (artifact_id,))
+        self.set_archived([artifact_id], archived=False)
         return {"artifact_id": artifact_id}
 
-    def archived(self) -> dict[str, object]:
-        """List the artifacts the scope's person owns and has archived, the latest archived first.
+    def set_archived(
+        self,
+        artifact_ids: Sequence[str],
+        *,
+        archived: bool,
+        expected: datetime | None = None,
+    ) -> dict[str, object]:
+        """Archive or restore a selection in one write. Undo names the archive it means by its time.
+
+        Lock in id order, so two overlapping selections never wait on one another in opposite orders.
+        Postgres checks the state again after waiting. A stale selection changes nothing, including who and when.
 
         Returns:
-            `{"artifacts": [...]}`, each its id, namespace, title, latest version, and when it was archived.
+            The ids and the time of the archive, or None on restore.
 
         Raises:
-            Refused: `read_only` but for a person on the web.
+            Refused: `read_only` without an owner or publish permission, `out_of_scope` for another's artifact,
+                `not_found` for a missing artifact or one no longer in the expected state.
         """
-        self._person("lists the artifacts they archived")
+        token = self._archive_token()
+        if self.scope.via == Via.MCP:
+            self.require(Permission.PUBLISH)
+        ids = sorted(set(artifact_ids))
+        with self.writing():
+            rows = self._conn.execute(
+                "SELECT id, namespace, owner_id, creator_token_id FROM artifacts"
+                " WHERE id = ANY(%s) AND (deleted_at IS NULL) = %s"
+                " AND (%s::timestamptz IS NULL OR deleted_at = %s) ORDER BY id FOR NO KEY UPDATE",
+                (ids, archived, expected, expected),
+            ).fetchall()
+            if not ids or len(rows) != len(ids):
+                raise Refused(Code.NOT_FOUND, "An artifact is missing or has changed. Check the list again.")
+            for row in rows:
+                self.reaches(str(row["namespace"]), str(row["id"]))
+                if row["owner_id"] != self.scope.account_id or (token is not None and row["creator_token_id"] != token):
+                    raise Refused(Code.OUT_OF_SCOPE, "Only the owner or the token that created it may do that.")
+            at = _now() if archived else None
+            self._conn.execute(
+                "UPDATE artifacts SET deleted_at = %s, archived_by = %s WHERE id = ANY(%s)",
+                (at, json.dumps(asdict(self.scope.author)) if archived else None, ids),
+            )
+            self.named.update(ids)
+        # Undo compares against the exact instant, including Postgres's microseconds.
+        return {"artifact_ids": ids, "archived_at": None if at is None else at.isoformat()}
+
+    def archived(self, artifact_id: str | None = None, origin: Mapping[str, str] | None = None) -> dict[str, object]:
+        """List what the person owns or the token created, latest archived first, optionally for one link.
+
+        A link to another person's archive answers exactly as one to a missing artifact does.
+
+        Returns:
+            The artifacts, with who archived each and when.
+        """
+        token = self._archive_token()
         with self.reading():
             rows = self._conn.execute(
-                "SELECT a.id, a.namespace, a.title, a.latest_version, a.deleted_at FROM artifacts a"
+                "SELECT a.id, a.namespace, a.title, a.latest_version, a.deleted_at, a.origin,"
+                " coalesce(a.archived_by, jsonb_build_object('id', c.id, 'display_name', c.display_name,"
+                " 'kind', 'person', 'on_behalf_of', NULL)) AS archived_by"
+                " FROM artifacts a JOIN accounts c ON c.id = a.owner_id"
                 " WHERE a.owner_id = %(owner)s AND a.deleted_at IS NOT NULL"
+                " AND (%(token)s::text IS NULL OR a.creator_token_id = %(token)s)"
+                " AND (%(id)s::text IS NULL OR a.id = %(id)s) AND a.origin @> %(filter)s::jsonb"
                 " AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) ORDER BY a.deleted_at DESC, a.n DESC",
-                {"owner": self.scope.account_id, **self.reach()},
+                {
+                    "owner": self.scope.account_id,
+                    "token": token,
+                    "id": artifact_id,
+                    "filter": json.dumps(dict(origin or {})),
+                    **self.reach(),
+                },
             ).fetchall()
         return {
             "artifacts": [
@@ -726,8 +768,10 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                     "id": r["id"],
                     "namespace": r["namespace"],
                     "title": r["title"],
+                    "origin": r["origin"],
                     "latest_version": r["latest_version"],
                     "archived_at": iso(r["deleted_at"]),
+                    "archived_by": r["archived_by"],
                 }
                 for r in rows
             ],
@@ -889,14 +933,18 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         )
         return author.id
 
-    def _person(self, does: str) -> None:
-        """Hold the scope to a person on the web: only a person `does` that.
+    def _archive_token(self) -> str | None:
+        """The extra restriction for an agent in its person's archive.
+
+        Returns:
+            Its token id, or None for the person themselves.
 
         Raises:
-            Refused: `read_only` for any other scope.
+            Refused: `read_only` for anonymous readers and scopes made without a token.
         """
-        if self.scope.via != Via.WEB or self.scope.account_id is None:
-            raise Refused(Code.READ_ONLY, f"only a person {does}, on the web")
+        if self.scope.account_id is None or (self.scope.via == Via.MCP and self.scope.token_id is None):
+            raise Refused(Code.READ_ONLY, "Only an owner or the publishing token can reach the archive.")
+        return self.scope.token_id
 
     def _listed(
         self,

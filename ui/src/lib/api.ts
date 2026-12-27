@@ -121,6 +121,8 @@ export interface Artifact {
 
 /** An artifact in the list: with when it last changed, and how many threads are open. */
 export interface Listed extends Artifact {
+    /** Whether the reader may archive this entry. */
+    owned: boolean
     /** When its latest version came. */
     updated_at: string
     /** How many of its threads are open. */
@@ -443,6 +445,10 @@ export interface ArchivedArtifact {
     title: string
     /** Its latest version. */
     latest_version: number
+    /** Its origin, to tell entries with the same title apart. */
+    origin: Record<string, string>
+    /** Who archived it, as they were named at the time. */
+    archived_by: Author
     /** When it was archived, as ISO 8601. */
     archived_at: string
 }
@@ -658,7 +664,13 @@ export const directionsBoardQuery = queryOptions({
 export function artifactQuery(id: string) {
     return queryOptions({
         queryKey: ['artifact', id],
-        queryFn: () => request<Detail>('GET', `/api/artifacts/${encodeURIComponent(id)}`),
+        // A reader who cannot see a page should get the missing-link notice straight away.
+        retry: (failures, error) => !isRefusal(error) && failures < 3,
+        queryFn: () =>
+            request<Detail | { archived: ArchivedArtifact; watch: null }>(
+                'GET',
+                `/api/artifacts/${encodeURIComponent(id)}?include_archived=true`,
+            ),
     })
 }
 
@@ -841,30 +853,45 @@ export const archivedQuery = queryOptions({
     queryFn: () => request<{ artifacts: ArchivedArtifact[] }>('GET', '/api/archived'),
 })
 
-/** Archive an artifact its reader owns, then read the archived and the lists again. */
+/** A single archive, including the instant Undo checks against. */
+export interface SelectionArchived {
+    /** The ids, as one selection even for a single page. */
+    artifact_ids: string[]
+    /** The instant the selection was archived. */
+    archived_at: string
+}
+
+/** Archive the whole selection in one write and keep its receipt for Undo. */
 export function useArchive() {
     const settle = useSettleArchived()
     return useMutation({
-        mutationFn: (artifactId: string) => request('DELETE', `/api/artifacts/${encodeURIComponent(artifactId)}`),
+        mutationFn: (ids: string[]) =>
+            request<SelectionArchived>('POST', '/api/artifacts/archive', { artifact_ids: ids }),
         onSettled: settle,
     })
 }
 
-/** Restore an archived artifact, then read the archived and the lists again. */
+/** Bring one artifact back or undo one whole selection. */
 export function useRestore() {
     const settle = useSettleArchived()
     return useMutation({
-        mutationFn: (artifactId: string) => request('POST', `/api/artifacts/${encodeURIComponent(artifactId)}/restore`),
+        mutationFn: (given: string | SelectionArchived) =>
+            typeof given === 'string'
+                ? request('POST', `/api/artifacts/${encodeURIComponent(given)}/restore`)
+                : request('POST', '/api/artifacts/restore', given),
         onSettled: settle,
     })
 }
 
-/** Read what was archived, and the lists it left or came back to, again. */
+/** An archive changes the lists and their counts, the page itself and any board it was on. */
 function useSettleArchived() {
     const client = useQueryClient()
-    return async () => {
-        await client.invalidateQueries({ queryKey: archivedQuery.queryKey })
-        await client.invalidateQueries({ queryKey: ['artifacts'] })
+    return () => {
+        for (const key of ['artifacts', 'artifact', 'origins', 'boards', 'board', 'inbox', 'decisions']) {
+            void client.invalidateQueries({ queryKey: [key] })
+        }
+        // On Archived, finish removing the row before offering the link to the restored page.
+        return client.invalidateQueries({ queryKey: archivedQuery.queryKey })
     }
 }
 

@@ -126,8 +126,9 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 
 - The contract's eight tools, their results, and `comment_feed`'s kinds are canopy's (REQUIREMENTS L1). A tool of
   Louvre's own (the `style_` and `decision_` tools, `files_publish`, `map_publish`, `board_publish`, `presence_set`,
-  `feedback_wait`, `feedback_pending`, `page_errors`, and `edits_read`) is a new name; what it records that a reader
-  follows gets a feed of its own (`decision_feed`), never a new kind in `comment_feed`, which canopy's loop reads.
+  `feedback_wait`, `feedback_pending`, `page_errors`, `edits_read`, `artifact_archive`, `artifact_archived` and
+  `artifact_restore`) is a new name. What it records that a reader follows gets a feed of its own (`decision_feed`),
+  never a new kind in `comment_feed`, which canopy's loop reads.
 - So does a content type of Louvre's own: `artifact_publish` takes the contract's two, and only `map_publish` writes
   `application/geo+json`, which `artifact_read` returns as it is for the versions it wrote.
 - A thread on a place on a map carries `place` beside its `anchor`, whose `exact` holds the place's words, so a reader
@@ -145,7 +146,8 @@ the log reads as what is true now; the old text is in git history. Numbers are n
 - Rejected: files behind a session (a sandboxed page's requests carry none); a key in the frame's URL that the UI
   asks for (`/content/<artifact>/<n>` answers a signed-in person with a redirect to it, so no frame changes); files
   across an artifact or a namespace (a version would not keep its own).
-- Revisit: if a file must be taken back from someone who already has its path.
+- While an artifact is archived, even its keyed paths answer as missing. Restore keeps those keys. A reader's
+  downloaded or cached copy is beyond Louvre's reach.
 
 ## D013. Every advisory lock is a transaction's, never a session's
 

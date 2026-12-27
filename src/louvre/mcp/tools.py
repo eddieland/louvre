@@ -1,7 +1,7 @@
 """The tools agents call: the contract's eight, and Louvre's own beside them.
 
 Louvre's own are the style's, the decisions' five, `files_publish`, `map_publish`, `board_publish`, `presence_set`,
-`feedback_wait`, `feedback_pending`, `page_errors`, and `edits_read`.
+`feedback_wait`, `feedback_pending`, `page_errors`, `edits_read`, and the archive tools.
 
 The contract's eight are canopy's own definitions, from its package (`canopy_artifacts.contract.tools`), so a skill
 written against canopy's local store works against Louvre unchanged; Louvre only notes beside a call what its readers
@@ -110,6 +110,18 @@ def tool[R: BaseModel](
 
 #: Each kind of artifact the house style has a starter page for, and what it is for.
 _KINDS: Final = " ".join(f"{kind}: {about}" for kind, about in style.KINDS.items())
+
+
+class Archive(Request):
+    """One artifact the calling token created."""
+
+    artifact_id: StrictStr
+
+
+class Archived(Request):
+    """The archived artifacts the calling token created."""
+
+    origin: OriginFilter = None
 
 
 class FileRequest(Request):
@@ -758,6 +770,33 @@ TOOLS: Final = (
         EditsRead,
         lambda store, r: patches.read(store, r.artifact_id, r.thread_id, r.skip),
         canopy_mcp.READS,
+    ),
+    tool(
+        "artifact_archive",
+        "Put away an artifact this token created. It leaves every list and board for everyone until restored. "
+        "Requires publish. The owner can also restore it from Archived.",
+        Archive,
+        lambda store, r: store.delete_artifact(r.artifact_id),
+        canopy_mcp.Hints(read_only=False, destructive=True),
+        noted=False,
+    ),
+    tool(
+        "artifact_archived",
+        "List only archived artifacts this token created, newest archive first, with who and when. "
+        "Optionally filter by origin. Requires read.",
+        Archived,
+        lambda store, r: store.archived(origin=r.origin),
+        canopy_mcp.READS,
+        noted=False,
+    ),
+    tool(
+        "artifact_restore",
+        "Bring back an archived artifact this token created, with all versions, threads, decisions, board frames "
+        "and links intact. Requires publish. Find its id with artifact_archived.",
+        Archive,
+        lambda store, r: store.restore_artifact(r.artifact_id),
+        canopy_mcp.WRITES,
+        noted=False,
     ),
 )
 

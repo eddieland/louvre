@@ -93,6 +93,7 @@ M6 keeps its number, though it comes after M18: it is the same milestone, waitin
 - [M23. What changed since you were here](M23-since-you-were-here.md): built 2026-12-24, for the operator to
   accept.
 - [M24. Several agents, one calm line](M24-several-agents-calm.md): proposed 2026-12-24; not started.
+- [M25. Put away and bring back](M25-archive-restore.md): built 2026-12-27, for the operator to accept.
 
 ## Five moments
 

@@ -79,3 +79,27 @@ def test_purge_says_what_it_would_purge_until_told_yes(
     assert younger.stdout == "Purged 0 archived artifacts and 0 files (0 bytes).\n"
     assert purged.stdout.endswith("Purged 1 archived artifact and 0 files (0 bytes).\n")
     assert conn.execute("SELECT count(*) AS n FROM artifacts").fetchone() == {"n": 0}
+
+
+def test_the_archive_report_needs_only_read_access_and_has_no_apply_switch(
+    runner: CliRunner,
+    database_url: str,
+    agent: MakeAgent,
+) -> None:
+    worker = agent()
+    made = str(worker.publish(title="A note", content_type="text/html", content="é")["artifact_id"])
+    worker.delete_artifact(made)
+    with mock.patch.dict(
+        os.environ,
+        {"DATABASE_URL": database_url, "PGOPTIONS": "-c default_transaction_read_only=on"},
+    ):
+        result = runner.invoke(cli, ["archive-report"])
+        refused = runner.invoke(cli, ["archive-report", "--yes"])
+
+    assert result.exit_code == 0, result.exception
+    assert made in result.stdout
+    assert "1 archived artifact, 2 source bytes" in result.stdout
+    assert "read only" in result.stdout
+    assert refused.exit_code == 2
+    worker.restore_artifact(made)
+    assert worker.read(made)["content"] == "é"

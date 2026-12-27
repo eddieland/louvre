@@ -67,6 +67,21 @@ class Scene:
     owned: bool = False
 
 
+def _chosen(page: Page) -> None:
+    """Two of Lee's three studies selected, before archiving."""
+    for title in ("The compact checkout", "Checkout in two steps"):
+        page.get_by_role("checkbox", name=f"Select {title}").check()
+    expect(page.get_by_role("button", name="Archive 2 artifacts")).to_be_enabled()
+
+
+def _undo(page: Page) -> None:
+    """The selection put away, with a way back for one or both."""
+    _chosen(page)
+    page.get_by_role("button", name="Archive 2 artifacts").press("Enter")
+    expect(page.get_by_role("button", name="Undo both")).to_be_focused()
+    expect(page.get_by_role("checkbox")).to_have_count(1)
+
+
 def _open_thread(page: Page) -> None:
     page.click('mark[data-thread="t1"]')
     page.wait_for_selector('.thread[data-id="t1"].is-active', state="visible")
@@ -291,14 +306,14 @@ def _minted(lee: APIRequestContext, origin: str, name: str) -> str:
     return str(lee.post(f"{origin}/api/tokens", data=given, headers=WRITES).json()["secret"])
 
 
-def _tool(lee: APIRequestContext, origin: str, secret: str, name: str, **arguments: object) -> dict[str, object]:
+def _tool(lee: APIRequestContext, base_url: str, secret: str, name: str, **arguments: object) -> dict[str, object]:
     """Call a tool over MCP with an agent's token, as its runtime would.
 
     Returns:
         What it returned.
     """
     response = lee.post(
-        f"{origin}/mcp",
+        f"{base_url}/mcp",
         data={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
         headers={"Authorization": f"Bearer {secret}", "Accept": "application/json, text/event-stream"},
     )
@@ -318,10 +333,16 @@ SCREENS: Final = (
     Screen("phone-light", "Phone, 390", 390, 844, "light", touch=True),
     Screen("laptop-light", "Laptop, 1440", 1440, 900, "light", touch=False),
 )
+#: Lee's three directions alone, by their ticket.
+STUDY: Final = "/?origin=%7B%22ticket%22%3A%22PAY-88%22%7D"
 #: Every page the web app serves, each in the state worth looking at.
 SCENES: Final = (
     Scene("front-door", "The catalogue, before signing in", "/", signed_in=False),
     Scene("catalogue", "The demo, signed in", "/demo"),
+    Scene("archive-selection", "Two artifacts selected", STUDY, _chosen, login="lee"),
+    Scene("archive-undo", "Just archived, with Undo", STUDY, _undo, login="lee"),
+    Scene("archived", "Archived artifacts and who put them away", "/archived", login="lee"),
+    Scene("archived-link", "A saved link to an archived artifact", "/a/{archived}?v=1", login="lee"),
     # The origin is JSON, percent-encoded: its braces would read as a name of DEMO's.
     Scene(
         "catalogue-origin",
@@ -467,6 +488,39 @@ def at_work(live_app: str, browser: Browser) -> dict[str, str]:
     return {"at_work": artifact}
 
 
+@pytest.fixture(scope="module")
+def studies(live_app: str, browser: Browser) -> dict[str, str]:
+    """Lee's checkout studies and the two earlier ones Lee and an agent archived."""
+    context = browser.new_context()
+    try:
+        lee = context.request
+        assert lee.post(f"{live_app}/auth/dev", data={"login": "lee", "name": NAMES["lee"]}, headers=WRITES).ok
+        secret = _minted(lee, live_app, "canopy worker")
+
+        def study(title: str) -> str:
+            made = _tool(
+                lee,
+                live_app,
+                secret,
+                "artifact_publish",
+                title=title,
+                content_type="text/markdown",
+                content=f"# {title}",
+                origin={"ticket": "PAY-88"},
+            )
+            return str(made["artifact_id"])
+
+        old = study("A single page for cards and wallets")
+        _tool(lee, live_app, secret, "artifact_archive", artifact_id=old)
+        chosen = study("Where to show the delivery estimate")
+        assert lee.post(f"{live_app}/api/artifacts/{chosen}/archive", headers=WRITES).ok
+        for title in ("The compact checkout", "Checkout in two steps", "A shorter path to payment"):
+            study(title)
+        return {"archived": chosen}
+    finally:
+        context.close()
+
+
 @browser_only
 @pytest.mark.parametrize("screen", SCREENS, ids=[s.name for s in SCREENS])
 @pytest.mark.parametrize("scene", SCENES, ids=[s.name for s in SCENES])
@@ -479,6 +533,7 @@ def test_a_page_fits_the_screen(
     scene: Scene,
     screen: Screen,
 ) -> None:
+    studies_shown = request.getfixturevalue("studies") if scene.name.startswith("archive") else {}
     app = str(request.getfixturevalue("owned_app")) if scene.owned else live_app
     context = browser.new_context(
         viewport={"width": screen.width, "height": screen.height},
@@ -500,7 +555,7 @@ def test_a_page_fits_the_screen(
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
     try:
-        page.goto(app + scene.path.format_map({**demo, **at_work}), wait_until="networkidle")
+        page.goto(app + scene.path.format_map({**demo, **at_work, **studies_shown}), wait_until="networkidle")
         page.evaluate("document.fonts.ready")
         if scene.act:
             scene.act(page)
@@ -511,6 +566,9 @@ def test_a_page_fits_the_screen(
         if MODE == "update":
             _shot(scene, screen).parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=_shot(scene, screen), animations="disabled", caret="hide")
+        if scene.act is _undo:
+            page.get_by_role("button", name="Undo both").press("Enter")
+            expect(page.get_by_role("checkbox")).to_have_count(3)
     finally:
         context.close()
 

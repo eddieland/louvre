@@ -65,6 +65,9 @@ TOOLS: Final = [
     "page_errors",
     "feedback_pending",
     "edits_read",
+    "artifact_archive",
+    "artifact_archived",
+    "artifact_restore",
 ]
 
 
@@ -671,6 +674,8 @@ def test_it_serves_its_tools_and_says_what_it_is_for(client: Client) -> None:
         "map_publish",
         "board_publish",
         "presence_set",
+        "artifact_archive",
+        "artifact_restore",
     }
     assert info is not None
     assert info.name == "louvre"
@@ -757,3 +762,44 @@ def test_a_decision_is_never_answered_with_a_token(client: Client, agent: MakeAg
     with connected(agent(scopes=("read",))) as reader:
         assert reader.refused("decision_create", artifact_id=artifact, question="Ship?", options=options) == "read_only"
         assert reader.refused("decision_close", decision_id=made["decision_id"]) == "read_only"
+
+
+def test_only_the_publishing_token_archives_and_restores_and_the_old_contract_still_reads(
+    client: Client,
+    agent: MakeAgent,
+) -> None:
+    made = client.publish(origin={"ticket": "ABC"})
+    artifact = made["artifact_id"]
+    original = client.call("artifact_read", artifact_id=artifact)
+    thread = client.call("comment_create", artifact_id=artifact, body="Keep me.")
+    with connected(agent(scopes=("read",))) as reader:
+        assert reader.refused("artifact_archive", artifact_id=artifact) == "read_only"
+    with connected(agent("another")) as elsewhere:
+        assert elsewhere.refused("artifact_archive", artifact_id=artifact) == "out_of_scope"
+    # Same person, namespace and agent name. Publishing another version does not transfer the original's rights.
+    with connected(agent()) as other:
+        other.publish(REVISED, artifact_id=artifact)
+        assert other.refused("artifact_archive", artifact_id=artifact) == "out_of_scope"
+        assert client.call("artifact_archive", artifact_id=artifact) == {"artifact_id": artifact}
+        assert other.call("artifact_archived") == {"artifacts": []}
+        assert other.refused("artifact_restore", artifact_id=artifact) == "out_of_scope"
+    assert client.call("artifact_list") == {"artifacts": [], "next_cursor": None}
+    assert client.refused("artifact_read", artifact_id=artifact) == "not_found"
+    assert (
+        client.refused("artifact_publish", title="Late", content_type="text/html", content=REPORT, artifact_id=artifact)
+        == "not_found"
+    )
+    assert client.refused("comment_reply", thread_id=thread["thread_id"], body="Late.") == "not_found"
+    assert client.call("artifact_archived", origin={"ticket": "DEF"}) == {"artifacts": []}
+    [entry] = client.call("artifact_archived", origin={"ticket": "ABC"})["artifacts"]
+    assert entry["id"] == artifact
+    assert entry["archived_by"]["kind"] == "agent"
+    assert entry["archived_at"]
+    assert client.call("artifact_restore", artifact_id=artifact) == {"artifact_id": artifact}
+    assert client.call("artifact_archived") == {"artifacts": []}
+    [active] = client.call("artifact_list")["artifacts"]
+    assert (active["id"], active["latest_version"]) == (artifact, 2)
+    assert client.call("artifact_read", artifact_id=artifact, version=1)["version"] == original["version"]
+    assert client.call("artifact_read", artifact_id=artifact)["content"] == REVISED
+    [kept] = client.call("thread_list", artifact_id=artifact)["threads"]
+    assert kept["id"] == thread["thread_id"]

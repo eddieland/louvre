@@ -3204,3 +3204,124 @@ def test_an_agent_at_work_leaves_the_field_of_a_reply_where_it_is(context: Brows
     call(context, worker, "presence_set", artifact_id=artifact, activity="reading")
     expect(note.locator(".working")).to_have_count(0)
     assert field.evaluate(rests) == pytest.approx(before, abs=0.5)
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+@pytest.mark.parametrize("dark", [True, False])
+def test_archive_and_undo_by_keyboard_and_restore_one_from_the_list_and_a_link(
+    context: BrowserContext,
+    width: int,
+    *,
+    dark: bool,
+) -> None:
+    secret = mint(context)
+    ticket = f"Put-{width}-{'night' if dark else 'day'}"
+    titles = [f"{ticket} {word}" for word in ("First", "Second", "Third")]
+    pages = [
+        json.loads(
+            call(
+                context,
+                secret,
+                "artifact_publish",
+                title=title,
+                content=PAGE,
+                content_type="text/html",
+                origin={"ticket": ticket},
+            ),
+        )["artifact_id"]
+        for title in titles
+    ]
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(color_scheme="dark" if dark else "light", reduced_motion="reduce")
+    page.goto(f'/?origin={{"ticket":"{ticket}"}}')
+    boxes = page.get_by_role("checkbox")
+    expect(boxes).to_have_count(3)
+    page.get_by_role("button", name="Select all shown").press("Enter")
+    page.keyboard.press("Tab")
+    take = page.get_by_role("button", name="Archive 3 artifacts")
+    expect(take).to_be_focused()
+    page.keyboard.press("Enter")
+    undo = page.get_by_role("button", name="Undo all 3")
+    expect(undo).to_be_focused()
+    expect(boxes).to_have_count(0)
+    page.keyboard.press("Enter")
+    expect(boxes).to_have_count(3)
+    for box in boxes.all():
+        box.press("Space")
+    take.press("Enter")
+    expect(undo).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("link", name="Restore one")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("heading", name="Archived", exact=True)).to_be_visible()
+    page.get_by_role("button", name=f"Restore {titles[1]}").press("Enter")
+    restored = page.get_by_role("status").filter(has_text="Restored")
+    expect(restored.get_by_role("link", name=titles[1])).to_be_focused()
+    expect(page.get_by_role("button", name=f"Restore {titles[1]}")).to_have_count(0)
+
+    url = f"/a/{pages[0]}?v=1"
+    page.goto(url)
+    expect(page.get_by_role("heading", name="This artifact is archived")).to_be_visible()
+    expect(page.get_by_text("Archived by Ana Ruiz", exact=False)).to_be_visible()
+    expect(page.locator("iframe")).to_have_count(0)
+    page.get_by_role("button", name="Restore", exact=True).press("Enter")
+    exhibit = page.frame_locator("iframe.exhibit").get_by_role("heading", name="Cache report")
+    expect(exhibit).to_be_visible()
+    assert page.url.endswith(url)
+    page.get_by_role("button", name="Archive this artifact").press("Enter")
+    page.get_by_role("button", name="Archive", exact=True).press("Enter")
+    expect(page.get_by_role("button", name="Undo", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(exhibit).to_be_visible()
+    assert page.url.endswith(url)
+    [left] = json.loads(call(context, secret, "artifact_archived"))["artifacts"]
+    assert left["id"] == pages[2]
+
+
+def test_an_open_board_hears_when_its_hidden_frames_are_restored(context: BrowserContext) -> None:
+    secret = mint(context)
+    ids = [
+        json.loads(call(context, secret, "artifact_publish", title=title, content_type="text/html", content=PAGE))[
+            "artifact_id"
+        ]
+        for title in ("North", "South")
+    ]
+    frames = [{"artifact_id": one, "label": "Phone", "width": 390, "height": 844} for one in ids]
+    board_id = json.loads(call(context, secret, "board_publish", title="Both", rows=[frames]))["board_id"]
+    page = context.new_page()
+    page.goto(f"/b/{board_id}")
+    shown = page.locator(".board-frame")
+    expect(shown).to_have_count(2)
+    call(context, secret, "artifact_archive", artifact_id=ids[0])
+    expect(shown).to_have_count(1)
+    expect(shown).to_contain_text("South")
+    call(context, secret, "artifact_restore", artifact_id=ids[0])
+    expect(shown).to_have_count(2)
+    expect(shown.first).to_contain_text("North")
+
+
+def test_a_second_reader_cannot_tell_an_archived_link_from_a_missing_one(
+    browser: Browser,
+    live_app: str,
+    context: BrowserContext,
+) -> None:
+    secret = mint(context)
+    published = call(context, secret, "artifact_publish", title="Private draft", content_type="text/html", content=PAGE)
+    artifact = json.loads(published)["artifact_id"]
+    call(context, secret, "artifact_archive", artifact_id=artifact)
+    reader = browser.new_context(base_url=live_app)
+    try:
+        assert reader.request.post("/auth/dev", data={"login": "raj", "name": "Raj"}, headers=WRITES).ok
+        page = reader.new_page()
+        seen: list[str] = []
+        for target in (artifact, "missing"):
+            # Compare the whole page once its header has fetched the reader's decision and inbox counts too.
+            page.goto(f"/a/{target}", wait_until="networkidle")
+            expect(page.get_by_role("heading", name="No such artifact")).to_be_visible()
+            expect(page.get_by_role("button", name="Restore")).to_have_count(0)
+            seen.append(page.title() + page.locator("body").inner_text())
+        assert seen[0] == seen[1]
+        assert "Private draft" not in seen[0]
+    finally:
+        reader.close()
