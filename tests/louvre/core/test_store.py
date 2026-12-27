@@ -648,7 +648,10 @@ def test_an_old_artifact_has_no_claimant_but_its_person_can_still_restore_it(
     assert worker.archived() == {"artifacts": []}
     refused(Code.NOT_FOUND, lambda: worker.restore_artifact(artifact))
     owner.restore_artifact(artifact)
-    refused(Code.OUT_OF_SCOPE, lambda: worker.delete_artifact(artifact))
+    with pytest.raises(Refused, match="The owner can archive it") as refused_legacy:
+        worker.delete_artifact(artifact)
+    assert refused_legacy.value.code == Code.OUT_OF_SCOPE
+    owner.delete_artifact(artifact)
 
 
 def test_a_reply_and_an_archive_commit_in_lock_order(
@@ -692,3 +695,35 @@ def test_two_reads_of_the_same_page_racing_to_issue_a_cursor_agree(
             wait_for_lock(worker, second)
         assert polling.result() == first
     assert worker.feed(since=int(str(first[-1]["through"]))) == [first[-1]]
+
+
+def test_a_reply_key_is_for_one_person_and_thread_even_on_concurrent_retries(
+    agent: MakeAgent,
+    ana: Store,
+    database_url: str,
+) -> None:
+    worker = agent()
+    artifact = str(worker.publish(title="Plan", content_type="text/html", content=V1)["artifact_id"])
+    thread, second = [str(worker.comment(artifact, None, title)["thread_id"]) for title in ("One", "Two")]
+    with elsewhere(database_url, ana.scope) as retry, ThreadPoolExecutor() as pool:
+        with ana.writing():
+            first = ana.reply(thread, "Yes.", key="send")
+            again = pool.submit(retry.reply, thread, "Yes.", key="send")
+            wait_for_lock(ana, retry)
+        assert again.result() == first
+    worker.delete_artifact(artifact)
+    refused(Code.NOT_FOUND, lambda: ana.reply(thread, "Yes.", key="send"))
+    worker.restore_artifact(artifact)
+    ana.edit(str(first["comment_id"]), "Yes, please.")
+    assert ana.reply(thread, "Yes.", key="send") == first
+    assert ana.reply(thread, "Yes.", key="another") != first
+    assert worker.reply(thread, "Yes.", key="send") != first
+    assert ana.reply(second, "Yes.", key="send") != first
+    assert [event["body"] for event in worker.feed() if event["kind"] == "comment_created"] == [
+        "One",
+        "Two",
+        "Yes, please.",
+        "Yes.",
+        "Yes.",
+        "Yes.",
+    ]

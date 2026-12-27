@@ -21,6 +21,7 @@ from typing import Any, Final
 import httpx2
 import pytest
 from playwright.sync_api import (
+    APIResponse,
     Browser,
     BrowserContext,
     CDPSession,
@@ -3369,3 +3370,50 @@ def test_an_archive_during_a_reply_leaves_the_writers_text_on_the_page(
     expect(reply).to_have_value("")
     kept = json.loads(call(context, secret, "thread_list", artifact_id=artifact))
     assert [row["body"] for row in kept["threads"][0]["comments"]] == ["When?", words]
+
+
+@pytest.mark.parametrize("lost", [False, True], ids=["late", "lost"])
+def test_a_reply_saved_before_archive_is_kept_once_even_when_its_answer_is_missing(
+    context: BrowserContext,
+    *,
+    lost: bool,
+) -> None:
+    secret = mint(context)
+    artifact = plan(context, secret)
+    thread = json.loads(call(context, secret, "comment_create", artifact_id=artifact, body="When?"))["thread_id"]
+    page = context.new_page()
+    page.goto(f"/a/{artifact}?t={thread}")
+    reply = page.get_by_role("textbox", name="Reply", exact=True)
+    reply.fill("Tomorrow.")
+    held: list[tuple[Route, APIResponse]] = []
+
+    def save_first(route: Route) -> None:
+        response = route.fetch()
+        assert response.status == 201
+        held.append((route, response))
+        call(context, secret, "artifact_archive", artifact_id=artifact)
+
+    page.route("**/replies", save_first, times=1)
+    reply.press("Control+Enter")
+    expect(page.get_by_role("textbox", name="Pending reply")).to_have_value("Tomorrow.", timeout=20_000)
+    expect(page.get_by_role("textbox", name="Unsent reply")).to_have_count(0)
+    [(route, saved)] = held
+    if lost:
+        route.abort()
+        expect(page.get_by_text("Your reply may have been saved.", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Restore", exact=True).click()
+    expect(reply).to_have_value("Tomorrow.")
+    with page.expect_response("**/replies") as retry:
+        if lost:
+            reply.press("Control+Enter")
+        else:
+            page.get_by_role("button", name="Check reply", exact=True).click()
+    assert retry.value.json() == saved.json()
+    expect(reply).to_have_value("")
+    if not lost:
+        reply.fill("A different thought.")
+        with page.expect_response("**/replies"):
+            route.fulfill(response=saved)
+        expect(reply).to_have_value("A different thought.")
+    kept = json.loads(call(context, secret, "thread_list", artifact_id=artifact))
+    assert [row["body"] for row in kept["threads"][0]["comments"]] == ["When?", "Tomorrow."]

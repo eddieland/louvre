@@ -581,7 +581,7 @@ function whyOf(error: unknown): string {
 }
 
 /** A key for one send, which no other has. A page not served over HTTPS has no `crypto.randomUUID`. */
-function newKey(): string {
+export function newKey(): string {
     return [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 

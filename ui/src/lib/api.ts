@@ -915,8 +915,8 @@ export function useThreadWrites(artifactId: string) {
             onSettled: settle,
         }),
         reply: useMutation({
-            mutationFn: (given: { threadId: string; body: string }) =>
-                request('POST', `/api/threads/${encodeURIComponent(given.threadId)}/replies`, { body: given.body }),
+            mutationFn: ({ threadId, ...reply }: { threadId: string; body: string; key: string }) =>
+                request('POST', `/api/threads/${encodeURIComponent(threadId)}/replies`, reply),
             // Archive may have won the race. Read the link again before requesting any more threads.
             onSettled: (_, error) =>
                 error instanceof ApiError && error.status === 404

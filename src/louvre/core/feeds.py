@@ -2,8 +2,9 @@
 
 An event keeps its seq for life. A reader passing an archived event needs a different continuation from one who saw
 it before archive, even if both end on the very same visible event. Each position means "through high except missed".
-Only events in this subscription count. Read everything in the caller's snapshot, then keep the position separately
-before returning the page. Losing a response cannot consume the page. An empty poll allocates nothing.
+An artifact wait leaves the other artifacts' events in missed too. Read everything in the caller's snapshot, then
+keep the position separately before returning the page. Losing a response cannot consume the page. An empty poll
+allocates nothing.
 """
 
 import hashlib
@@ -35,17 +36,48 @@ class Position:
     size: int
     high: int
     missed: str
+    expired: bool = False
+    renew: bool = False
+
+    def end(self, conn: Connection) -> dict[str, object]:
+        """Make the end line, warning only when the reader's saved gaps have expired.
+
+        Returns:
+            The cursor and, on expiry, the reason to read again from zero.
+        """
+        line: dict[str, object] = {"kind": "end", "through": self.through(conn)}
+        if self.expired:
+            line["cursor_expired"] = True
+        return line
 
     def through(self, conn: Connection) -> int:
         """Keep a continuation for a nonempty page, reusing it on retries and forks that meet again.
 
         Returns:
-            An integer to pass back on this same feed and filter. A previous cursor never changes meaning.
+            An integer to pass back on this same feed and filter. A kept cursor never changes meaning.
         """
-        if not self.size:
+        if not (self.size or self.expired or self.renew):
             return self.since
         with conn.transaction():
             limited(conn)
+            # Prune a bounded batch on use. No timer, no sweep of all the streams and no lock on a busy page.
+            conn.execute(
+                """
+                DELETE FROM feed_positions WHERE (stream, position) IN (
+                    SELECT stream, position FROM feed_positions WHERE kept_on < current_date - 30
+                    AND position <= (SELECT first FROM feed_floor)
+                    ORDER BY kept_on LIMIT 128 FOR UPDATE SKIP LOCKED
+                )
+                """,
+            )
+            if not self.size:
+                if self.renew:
+                    conn.execute(
+                        "UPDATE feed_positions SET kept_on = current_date WHERE stream = %s AND position = %s"
+                        " AND kept_on < current_date",
+                        (self.stream, self.since),
+                    )
+                return self.since
             # Most clients follow one path. A second path (a different set of gaps) gets a fresh number.
             # The unique key arbitrates concurrent calls without ever changing an already issued position.
             while True:
@@ -53,13 +85,17 @@ class Position:
                     """
                     WITH known AS (
                         SELECT position FROM feed_positions WHERE stream = %(stream)s AND high = %(high)s
-                        AND missed = %(missed)s::int8multirange AND position > %(since)s ORDER BY position LIMIT 1
+                        AND missed = %(missed)s::int8multirange AND position > %(since)s
+                        AND kept_on >= current_date - 30 ORDER BY position LIMIT 1
+                    ), renewed AS (
+                        UPDATE feed_positions SET kept_on = current_date WHERE stream = %(stream)s
+                        AND position = (SELECT position FROM known) AND kept_on < current_date
                     ), made AS (
                         INSERT INTO feed_positions (stream, position, high, missed)
-                        SELECT %(stream)s, greatest(%(since)s, base, coalesce((
+                        SELECT %(stream)s, greatest(%(since)s, first, coalesce((
                             SELECT max(position) FROM feed_positions WHERE stream = %(stream)s
                         ), 0)) + %(size)s, %(high)s, %(missed)s::int8multirange
-                        FROM feed_start WHERE NOT EXISTS (SELECT FROM known)
+                        FROM feed_floor WHERE NOT EXISTS (SELECT FROM known)
                         ON CONFLICT DO NOTHING RETURNING position
                     )
                     SELECT position FROM known UNION ALL SELECT position FROM made
@@ -82,6 +118,8 @@ def page(
     origin: Mapping[str, str] | None,
     since: int,
     limit: int,
+    *,
+    artifact_id: str | None = None,
 ) -> tuple[list[int], Position]:
     """Read a page in the store's open snapshot.
 
@@ -91,15 +129,20 @@ def page(
     stream, scope = _stream(store, feed, origin)
     conn = store.connection
     previous = conn.execute(
-        "SELECT high, missed::text FROM feed_positions WHERE stream = %s AND position = %s",
-        (stream, since),
+        "SELECT p.high, p.missed::text, p.kept_on < current_date AS renew,"
+        " p.position IS NULL AND %s > s.base AS expired FROM feed_start s"
+        " LEFT JOIN feed_positions p ON p.stream = %s AND p.position = %s AND p.kept_on >= current_date - 30",
+        (since, stream, since),
     ).fetchone()
-    # A cursor issued before this migration was a raw seq.
-    high = int(previous["high"]) if previous else since
-    missed = str(previous["missed"]) if previous else "{}"
-    params = scope | {"high": high, "missed": missed, "limit": limit}
+    assert previous is not None  # noqa: S101  (one feed_start row)
+    # Old clients sent a seq. An expired position falls back to the same rule, with a warning.
+    high = int(previous["high"] or since)
+    missed = str(previous["missed"] or "{}")
+    expired = bool(previous["expired"])
+    params = scope | {"high": high, "missed": missed, "limit": limit, "artifact": artifact_id}
     rows = conn.execute(
         "SELECT seq FROM feed_entries WHERE feed = %(feed)s AND deleted_at IS NULL"
+        " AND (%(artifact)s::text IS NULL OR artifact_id = %(artifact)s)"
         " AND (%(all)s OR namespace = ANY(%(namespaces)s)) AND origin @> %(filter)s::jsonb"
         " AND (seq > %(high)s OR (%(missed)s::int8multirange <> '{}' AND seq <@ %(missed)s::int8multirange))"
         " ORDER BY greatest(returned, seq), seq LIMIT %(limit)s",
@@ -107,11 +150,12 @@ def page(
     ).fetchall()
     seqs = [int(row["seq"]) for row in rows]
     if not seqs:
-        return [], Position(stream, since, 0, high, missed)
+        return [], Position(stream, since, 0, high, missed, expired, bool(previous["renew"]))
     end = max(high, *seqs)
     if missed == "{}" and end - high == len(seqs):
-        return seqs, Position(stream, since, len(seqs), end, missed)
-    # A page can stop part-way through a restore. Include even visible events still owed after the page break.
+        return seqs, Position(stream, since, len(seqs), end, missed, expired)
+    # Count gaps over the whole subscription. A page can stop mid-restore, and a wait on one artifact
+    # must still owe the reader every intervening event on another when they switch back to the feed.
     gaps = conn.execute(
         """
         SELECT ((%(missed)s::int8multirange + coalesce((
@@ -125,7 +169,7 @@ def page(
         params | {"end": end, "seqs": seqs},
     ).fetchone()
     assert gaps is not None  # noqa: S101  (one expression)
-    return seqs, Position(stream, since, len(seqs), end, str(gaps["missed"]))
+    return seqs, Position(stream, since, len(seqs), end, str(gaps["missed"]), expired)
 
 
 def current(store: "Store", feed: Feed, origin: Mapping[str, str] | None) -> Position:

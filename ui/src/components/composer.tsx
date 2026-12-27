@@ -12,7 +12,9 @@ export interface ComposerProps {
     /** Whether the field takes the focus when it appears: when the reader opened it themselves. `still` takes it
      *  without scrolling to the field, for a note the margin has yet to place. */
     focused?: boolean | 'still'
-    /** Hear the text as it is typed, and once more, empty, when it is sent. */
+    /** A reply may still be on its way when the composer opens again. */
+    sending?: boolean
+    /** When the page owns the reply, it supplies the current text and hears every change. */
     onType?: (body: string) => void
     /** Send the text: resolves once it is saved, and rejects with why it was not. */
     onSubmit: (body: string) => Promise<unknown>
@@ -29,11 +31,13 @@ export function Composer({
     submitLabel,
     initial = '',
     focused = false,
+    sending = false,
     onType,
     onSubmit,
     onCancel,
 }: ComposerProps) {
-    const [body, setBody] = useState(initial)
+    const [local, setLocal] = useState(initial)
+    const body = onType ? initial : local
     const [error, setError] = useState<string | null>(null)
     const [pending, setPending] = useState(false)
     const fieldRef = useRef<HTMLTextAreaElement>(null)
@@ -46,10 +50,7 @@ export function Composer({
         }
     }, [focused])
 
-    const type = (text: string) => {
-        setBody(text)
-        onType?.(text)
-    }
+    const type = onType ?? setLocal
 
     const send = async () => {
         const text = body.trim()
@@ -60,7 +61,7 @@ export function Composer({
         setError(null)
         try {
             await onSubmit(text)
-            type('')
+            setLocal('')
         } catch (error_) {
             setError(error_ instanceof Error ? error_.message : 'It did not save. Try again.')
         } finally {
@@ -72,7 +73,7 @@ export function Composer({
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
             event.preventDefault()
             void send()
-        } else if (event.key === 'Escape') {
+        } else if (event.key === 'Escape' && !sending) {
             event.preventDefault()
             event.stopPropagation()
             onCancel()
@@ -91,6 +92,7 @@ export function Composer({
                 ref={fieldRef}
                 rows={1}
                 value={body}
+                readOnly={sending}
                 placeholder={placeholder}
                 aria-label={placeholder}
                 maxLength={4000}
@@ -109,9 +111,9 @@ export function Composer({
             ) : null}
             <div className="actions">
                 <button type="submit" className="action action-primary" disabled={pending || !body.trim()}>
-                    {submitLabel}
+                    {sending && !pending ? 'Check reply' : submitLabel}
                 </button>
-                <button type="button" className="action" onClick={onCancel}>
+                <button type="button" className="action" disabled={sending} onClick={onCancel}>
                     Cancel
                 </button>
                 <span className="kbd-hint">Ctrl Enter</span>

@@ -26,6 +26,7 @@ import {
     boardQuery,
     compareQuery,
     DEMO_NAMESPACE,
+    isRefusal,
     pageErrorsQuery,
     presenceQuery,
     sessionQuery,
@@ -40,7 +41,7 @@ import type { Account, Decision, Detail, RecordedError, Thread, ThreadPlace } fr
 import { changeMarks, featureMarks, featureNotes, notesOf, SUMMARY, tally } from '@/lib/changes'
 import { answerBody } from '@/lib/answers'
 import { passageId, rank } from '@/lib/decisions'
-import { heldOf, useEditing, useStaying, useStranded, useTrays, useUnsent } from '@/lib/editing'
+import { heldOf, newKey, useEditing, useStaying, useStranded, useTrays, useUnsent } from '@/lib/editing'
 import { follow, REVISING_POLL, revising } from '@/lib/follow'
 import { ago, count, provenancePair, roman, whereSaid } from '@/lib/format'
 import { clearSelection, showPlace } from '@/lib/frame'
@@ -150,21 +151,41 @@ function ArtifactPage() {
 
 // Keep a reply here while the exhibit gives way to a missing link or an archive notice. Never store it on disk
 // or carry it to another account or page.
+interface Reply {
+    body: string
+    key?: string
+    pending?: boolean
+}
+
 function useReplies() {
-    return useState<Readonly<Record<string, string | undefined>>>({})
+    return useState<Readonly<Record<string, Reply | undefined>>>({})
 }
 
 function Reading({ artifactId, account }: { artifactId: string; account: Account | null | undefined }) {
     const archive = useArchive()
     const replies = useReplies()
-    const unsent = Object.entries(replies[0])
-        .filter(([, body]) => body?.trim())
-        .map(([id, body]) => (
+    const drafts = Object.entries(replies[0]).flatMap(([id, reply]) => {
+        if (!reply?.body.trim()) {
+            return []
+        }
+        let message = 'Your reply was not sent. You can copy it here.'
+        if (reply.pending) {
+            message = 'Waiting for confirmation of your reply.'
+        } else if (reply.key) {
+            message = 'Your reply may have been saved. You can safely retry it after restore.'
+        }
+        return (
             <label className="grid gap-2 font-ui text-sm text-ink" key={id}>
-                Your reply was not sent. You can copy it here.
-                <textarea aria-label="Unsent reply" readOnly className="w-full border border-rule p-2" value={body} />
+                {message}
+                <textarea
+                    aria-label={reply.key ? 'Pending reply' : 'Unsent reply'}
+                    readOnly
+                    className="w-full border border-rule p-2"
+                    value={reply.body}
+                />
             </label>
-        ))
+        )
+    })
     // Read again while the page is shown, so a version an agent publishes comes to it (ui/DESIGN.md, "Following").
     const detail = useQuery({ ...artifactQuery(artifactId), refetchInterval: THREADS_POLL })
     // Not while it is refused: an artifact restored is watched afresh as it comes back.
@@ -172,7 +193,7 @@ function Reading({ artifactId, account }: { artifactId: string; account: Account
     if (detail.error) {
         const missing = detail.error instanceof ApiError && [403, 404].includes(detail.error.status)
         const explanation =
-            unsent.length > 0
+            drafts.length > 0
                 ? 'This artifact is archived or unavailable.'
                 : 'Check the link or ask the person who sent it.'
         const signIn = detail.error instanceof ApiError && detail.error.status === 401
@@ -181,7 +202,7 @@ function Reading({ artifactId, account }: { artifactId: string; account: Account
                 <Header />
                 <Notice title={missing ? 'No such artifact' : signIn ? 'Sign in to read this' : 'It did not load'}>
                     <p>{missing ? explanation : detail.error.message}</p>
-                    {unsent}
+                    {drafts}
                     {signIn ? (
                         <SignInLink className="link">Sign in</SignInLink>
                     ) : (
@@ -203,7 +224,7 @@ function Reading({ artifactId, account }: { artifactId: string; account: Account
             <>
                 <Header />
                 <ArchivedLink artifact={detail.data.archived} receipt={archive.data}>
-                    {unsent}
+                    {drafts}
                 </ArchivedLink>
             </>
         )
@@ -681,7 +702,7 @@ function Exhibit({
     const close = () => {
         setDraft(null)
         setActive(null)
-        if (active) {
+        if (active && !replies[active]?.pending) {
             setReplies((all) => ({ ...all, [active]: undefined }))
         }
         if (active === null || active === beside?.id) {
@@ -778,7 +799,7 @@ function Exhibit({
     // Edit mode takes the margin from the threads; what the reader is writing there is theirs to send or drop first.
     const unsent = () => {
         const editingOne = railRef.current?.querySelector('.comments textarea') ?? null
-        return draft !== null || editingOne !== null || (active !== null && Boolean(replies[active]?.trim()))
+        return draft !== null || editingOne !== null || (active !== null && Boolean(replies[active]?.body.trim()))
     }
     const writing = (then: string) => {
         const found = unsent()
@@ -1220,8 +1241,9 @@ function Exhibit({
                 writable={writable}
                 onActivate={() => activate(id)}
                 onHover={(on) => setHover(on ? id : null)}
-                reply={replies[id]}
-                onType={(reply) => setReplies((all) => ({ ...all, [id]: reply }))}
+                reply={replies[id]?.body}
+                sending={Boolean(replies[id]?.pending)}
+                onType={(body) => setReplies((all) => ({ ...all, [id]: body ? { body } : undefined }))}
                 onClose={close}
                 onReply={async (body) => {
                     if (thread.state === 'draft') {
@@ -1236,7 +1258,19 @@ function Exhibit({
                         setBeside({ id: made.thread_id, top: places[thread.mark]?.top ?? thread.top ?? 0 })
                         return
                     }
-                    await writes.reply.mutateAsync({ threadId: id, body })
+                    // A late answer can outlive this exhibit. Keep its key and text in Reading until we know.
+                    const written = replies[id]?.body ?? body
+                    const key = replies[id]?.key ?? newKey()
+                    const finish = (remaining?: Reply) =>
+                        setReplies((all) => (all[id]?.key === key ? { ...all, [id]: remaining } : all))
+                    setReplies((all) => ({ ...all, [id]: { body: written, key, pending: true } }))
+                    try {
+                        await writes.reply.mutateAsync({ threadId: id, body, key })
+                    } catch (error) {
+                        finish(isRefusal(error) && !replies[id]?.key ? { body: written } : { body: written, key })
+                        throw error
+                    }
+                    finish()
                     acted()
                 }}
                 onResolve={(resolved) => {

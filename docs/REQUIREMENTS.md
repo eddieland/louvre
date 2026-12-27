@@ -323,6 +323,12 @@ and pass that opaque integer back as `since` with the same identity and origin f
 Only visible events advance the cursor, and restores deliver unseen events once in restore order, keeping each
 event's original `seq` even when it is lower than one already read.
 
+A wait on one artifact leaves the others' feedback for the feeds. Louvre keeps a cursor through the thirtieth
+day after it last returned that cursor, including on an empty poll. After expiry the feed sets
+`cursor_expired: true` on the end line and returns events with `seq` greater than the supplied number.
+That number can exceed every `seq`, leaving an empty page. A wait names each expired input in `expired_cursors`
+(`since` or `decisions_since`). To recover gaps, read from zero and skip event numbers already seen in that feed.
+
 ### L4. Who wrote each comment
 
 Built. Each comment's author is an id Louvre authenticated, stable for the life of the account. A comment

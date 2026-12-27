@@ -107,6 +107,12 @@ class CommentBody(_Body):
     body: Annotated[str, Field(max_length=MAX_BODY)]
 
 
+class ReplyBody(CommentBody):
+    """One send, with an optional key so the page can retry it without writing twice."""
+
+    key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")] | None = None
+
+
 class ResolveBody(_Body):
     """Whether a thread is resolved."""
 
@@ -486,9 +492,9 @@ def directions_board() -> dict[str, object]:
 
 
 @router.post("/threads/{thread_id}/replies", status_code=201)
-def reply(store: Reader, thread_id: str, given: CommentBody) -> dict[str, object]:
+def reply(store: Reader, thread_id: str, given: ReplyBody) -> dict[str, object]:
     """Reply in a thread."""
-    return store.reply(thread_id, given.body)
+    return store.reply(thread_id, given.body, key=given.key)
 
 
 @router.post("/threads/{thread_id}/resolve")

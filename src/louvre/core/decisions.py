@@ -257,7 +257,14 @@ class Decisions:
             seq = self._event(Event.CLOSED, decision_id, chosen, note.strip())
         return {"state": "closed", "seq": seq}
 
-    def feed(self, origin: Mapping[str, str] | None = None, since: int = 0, limit: int = MAX_FEED) -> list[object]:
+    def feed(
+        self,
+        origin: Mapping[str, str] | None = None,
+        since: int = 0,
+        limit: int = MAX_FEED,
+        *,
+        artifact_id: str | None = None,
+    ) -> list[object]:
         """Read the events after `since` on the decisions the scope reaches whose artifacts' origin holds `origin`.
 
         Returns:
@@ -270,7 +277,7 @@ class Decisions:
             raise Refused(Code.INVALID, f"since is an integer from 0, and limit from 1 to {MAX_FEED}")
         store = self._store
         with store.reading():
-            seqs, position = feeds.page(store, feeds.Feed.DECISIONS, origin, since, limit)
+            seqs, position = feeds.page(store, feeds.Feed.DECISIONS, origin, since, limit, artifact_id=artifact_id)
             rows = self._conn.execute(
                 "SELECT e.seq, e.kind, e.at, e.choices, e.note, d.id AS decision_id, d.artifact_id, a.origin,"
                 " d.question, d.state, d.outcome, w.id AS author_id, w.display_name, w.kind AS author_kind,"
@@ -279,8 +286,7 @@ class Decisions:
                 " WHERE e.seq = ANY(%(ids)s) ORDER BY array_position(%(ids)s::bigint[], e.seq)",
                 {"ids": seqs},
             ).fetchall()
-        through = position.through(self._conn)
-        return [*(_event_json(r) for r in rows), {"kind": "end", "through": through}]
+        return [*(_event_json(r) for r in rows), position.end(self._conn)]
 
     def url(self, artifact_id: str, decision_id: str) -> str:
         """Name the page a decision is answered on: its artifact's, opened at it.

@@ -4,6 +4,8 @@ from unittest import mock
 
 from louvre.core import db
 from louvre.core.db import Connection
+from louvre.core.decisions import Decisions, Option
+from louvre.core.wait import Wait
 from tests.conftest import MakeAgent
 
 
@@ -63,3 +65,53 @@ def test_a_page_break_can_split_a_restored_batch_even_on_the_first_read(agent: M
     *rest, end = worker.feed(since=int(str(cursor["through"])))
     assert [event["body"] for event in rest] == ["B", "C", "New"]
     assert worker.feed(since=int(str(end["through"]))) == [end]
+
+
+def test_keep_cursors_for_thirty_days_then_warn_and_read_after_their_numbers(
+    conn: Connection,
+    agent: MakeAgent,
+) -> None:
+    worker = agent()
+    decisions = Decisions(worker)
+    page = str(worker.publish(title="Review", content_type="text/html", content="Page")["artifact_id"])
+
+    def send(label: str) -> None:
+        worker.comment(page, None, label)
+        decisions.ask(page, label, [Option("Yes"), Option("No")])
+
+    # Advance the installation clock as well as the age of its saved positions.
+    with conn.transaction(force_rollback=True):
+        send("First")
+        start = Wait().look(worker, last=True)
+        assert start
+        assert (start["since"], start["decisions_since"]) == (1, 1)
+        conn.execute("UPDATE feed_positions SET kept_on = current_date - 30")
+        assert worker.feed(since=1) == [{"kind": "end", "through": 1}]
+        assert decisions.feed()[-1] == {"kind": "end", "through": 1}
+        assert not conn.execute("SELECT FROM feed_positions WHERE kept_on <> current_date").fetchall()
+        conn.execute("UPDATE feed_start SET started_on = current_date - 31")
+        conn.execute("UPDATE feed_positions SET kept_on = current_date - 31")
+        send("Next")
+        comment, continued = worker.feed(since=1)
+        assert comment["body"] == "Next"
+        through = int(str(continued["through"]))
+        assert through > 1
+        assert continued == {"kind": "end", "through": through, "cursor_expired": True}
+        assert not conn.execute("SELECT FROM feed_positions WHERE position = 1").fetchall()
+        # Cleaning up a much busier subscription must not change this reader's next number.
+        conn.execute(
+            "INSERT INTO feed_positions (stream, position, high, missed, kept_on)"
+            " VALUES ('other', 100000, 100000, '{}', current_date - 31)",
+        )
+        event, end = decisions.feed(since=1)
+        assert not conn.execute("SELECT FROM feed_positions WHERE stream = 'other'").fetchall()
+        assert isinstance(event, dict)
+        assert event["question"] == "Next"
+        assert end == continued
+        waited = Wait(since=1, decisions_since=1).look(worker, last=True)
+        assert waited
+        assert waited["expired_cursors"] == ["decisions_since", "since"]
+        assert worker.feed(since=through) == [{"kind": "end", "through": through}]
+        # A new reader taking a one-event page must not give position 1 a new meaning.
+        assert worker.feed(limit=1)[-1]["through"] != 1
+        assert worker.feed(since=1)[-1] == continued

@@ -23,10 +23,19 @@ The starting point already has the owner's archive and restore (#93) and an oper
   with no token recorded, the owner alone can act. Keep canopy's eight tools unchanged (D010, D011).
 - A reply and Archive take the same lock on the artifact. If the reply gets there first it stays on the
   thread. If Archive gets there first the writer sees the refusal and keeps the text in the tab.
+  While the answer is outstanding the reply is pending. Check reply after restore sends the same key again.
+  One author, thread and key have one receipt, even when the first answer arrives after the second.
+- Each request for a version or file checks access before answering a matching ETag with 304. A server-only
+  key binds the stored hash to the artifact, version and path so the tag cannot identify shared files or
+  confirm a guess at their bytes.
 - The two feeds keep a position for each distinct page a reader has passed, including the gaps owed on restore.
   A restore takes its place in commit order. Events restored together keep their order. Passing a cursor issued
   before the upgrade still starts after its old sequence number. Such a cursor cannot say what it skipped.
-  The store keeps these positions for as long as clients can resume. Empty polls add nothing.
+  A wait on one artifact used to pass feedback on others too, including on `main` at `3318ce3`. It now leaves
+  those events for the next feed read. Empty polls renew a position without adding one. Keep it through day 30
+  after last use. A later read warns and continues after the number as a sequence (REQUIREMENTS L3).
+  Every 30 days the store starts a new range of numbers, independent of what anyone has read. When keeping a
+  cursor, prune up to 128 expired positions below that range. Never reuse a retired number.
 - `louvre archive-report` reads the store in short read-only batches. Count references even on hidden
   boards and older versions. Count each blob's bytes once. [DEPLOY](../DEPLOY.md#inspecting-the-archive) says
   exactly what the figures cover. There is no switch to act on them.
@@ -82,9 +91,17 @@ Status: built 2026-12-27, for the operator to accept. On Postgres, the only stor
   printing. In a second run under load the command closed its connection after 15.6 seconds and finished printing
   at 38.4 seconds. The longest transaction sampled in either run was 353 ms. Only ordinary table read locks
   (`AccessShareLock`) appeared. A concurrent update and `VACUUM` both completed.
-- On `main` at `3318ce3` a board already keeps the numbers and positions of surviving frames after a deletion.
-  A gap can give away that a tile is missing. Archiving leaves this behavior unchanged.
 - [Screenshots](../screenshots/README.md#two-artifacts-selected) include the selection, Undo, Archived and a saved
   link, plus [an interrupted reply](../screenshots/README.md#a-reply-kept-after-archive). Chromium, by keyboard
   at 1440 and 390 pixels, in light and dark. The historical design studies used local copies of their font
   families because Google Fonts was unavailable. A physical phone and screen reader remain unchecked.
+
+## Known limits
+
+- On `main` at `3318ce3` a board already keeps the numbers and positions of surviving frames after a deletion.
+  A gap can give away that a tile is missing. Archiving leaves this behavior unchanged.
+- As on `main`, gaps in event numbers can show that something happened somewhere. A refusal can take longer
+  while a restore holds the lock. We accept both limits given the cost of hiding them.
+- With ten 700-byte JPEGs, a second visit at 390 pixels in Chromium took 12 content requests including the
+  redirect, as before. Response bodies fell from 51,490 bytes to 7,000. The new sandbox sent no image tags.
+  Chromium fetching the same URLs again outside the sandbox sent all eleven tags and received zero body bytes.

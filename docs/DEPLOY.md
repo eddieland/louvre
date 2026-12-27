@@ -201,7 +201,9 @@ recorded token, ask the owner to use the catalogue.
 `artifacts` array includes `id`, `namespace`, `title`, `origin`, `latest_version`, `archived_at` (UTC), and
 `archived_by` (the recorded author with `id`, `display_name`, `kind`, and `on_behalf_of`). An archive from before
 this feature shows the owner's current name. The web archive list uses the same entry fields.
-During a rolling deploy the previous server can lose who archived an artifact while both versions are running.
+
+Stop every old server before starting the new one, or the old server can return empty pages for new cursors,
+save a reply after archive and lose who archived an artifact.
 
 A token is bound to the person who minted it and one namespace, with scopes `read`, `publish`, and `comment`. The
 Tokens page shows it once, with the commands to give an agent; for Claude Code:

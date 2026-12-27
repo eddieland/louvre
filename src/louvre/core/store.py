@@ -529,6 +529,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         origin: Mapping[str, str] | None = None,
         since: int = 0,
         limit: int = MAX_FEED,
+        *,
+        artifact_id: str | None = None,
     ) -> list[dict[str, object]]:
         """Read the changes after `since` to the artifacts the scope reaches whose origin holds every pair of `origin`.
 
@@ -543,7 +545,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         if not 1 <= limit <= MAX_FEED or not 0 <= since <= _MAX_SEQ:
             raise Refused(Code.INVALID, f"since is an integer from 0, and limit from 1 to {MAX_FEED}")
         with self.reading():
-            seqs, position = feeds.page(self, feeds.Feed.COMMENTS, origin, since, limit)
+            seqs, position = feeds.page(self, feeds.Feed.COMMENTS, origin, since, limit, artifact_id=artifact_id)
             rows = self._conn.execute(
                 "SELECT ch.seq, ch.kind, ch.at, ch.via AS change_via, a.id AS artifact_id, a.origin,"
                 " t.id AS thread_id, t.exact, t.prefix, t.suffix, t.place, t.anchored_version, t.state,"
@@ -555,12 +557,11 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                 {"ids": seqs},
             ).fetchall()
             latest = self._latest({str(row["artifact_id"]) for row in rows})
-        through = position.through(self._conn)
         changes = [{**_change_json(row), "anchor_status": latest[str(row["artifact_id"])].status(row)} for row in rows]
-        return [*changes, {"kind": "end", "through": through}]
+        return [*changes, position.end(self._conn)]
 
-    def reply(self, thread_id: str, body: str) -> dict[str, object]:
-        """Reply in a thread, open or resolved.
+    def reply(self, thread_id: str, body: str, *, key: str | None = None) -> dict[str, object]:
+        """Reply in a thread, open or resolved. A retry with the same key returns the first receipt.
 
         Returns:
             The comment's id and its `seq`.
@@ -587,7 +588,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
                     Code.NOT_FOUND,
                     "This artifact is archived or unavailable. Your reply was not sent.",
                 ) from None
-            comment_id, seq = self._comment(thread_id, body)
+            comment_id, seq = self._comment(thread_id, body, key=key)
         return {"comment_id": comment_id, "seq": seq}
 
     def comment(
@@ -759,6 +760,11 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             if not ids or len(rows) != len(ids):
                 raise Refused(Code.NOT_FOUND, "No artifacts changed. An artifact is missing or has changed.")
             for row in rows:
+                if token is not None and row["creator_token_id"] is None:
+                    raise Refused(
+                        Code.OUT_OF_SCOPE,
+                        "No artifacts changed. No publishing token was recorded. The owner can archive it.",
+                    )
                 if row["owner_id"] != self.scope.account_id or (token is not None and row["creator_token_id"] != token):
                     raise Refused(
                         Code.OUT_OF_SCOPE,
@@ -1119,18 +1125,33 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             raise Refused(Code.OUT_OF_SCOPE, f"{comment_id} is another's comment")
         return row
 
-    def _comment(self, thread_id: str, body: str) -> tuple[str, int]:
+    def _comment(self, thread_id: str, body: str, *, key: str | None = None) -> tuple[str, int]:
         """Write the scope's author's comment in a thread, and its change, inside a write.
 
         Returns:
             The comment's id and its `seq`.
         """
-        comment_id = _id("c")
-        self._conn.execute(
+        author = self.author_id()
+        # Use the existing primary key to arbitrate simultaneous retries, scoped to one author and thread.
+        # Never match on the text. Two deliberate sends of the same words are two comments.
+        if key is None:
+            comment_id = _id("c")
+        else:
+            send = json.dumps([author, thread_id, key]).encode()
+            comment_id = "c_" + hashlib.sha256(send).hexdigest()
+        inserted = self._conn.execute(
             "INSERT INTO comments (id, thread_id, seq, author_id, body, created_at, via)"
-            " VALUES (%s, %s, 0, %s, %s, %s, %s)",
-            (comment_id, thread_id, self.author_id(), body, _now(), self.scope.via.value),
+            " VALUES (%s, %s, 0, %s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
+            (comment_id, thread_id, author, body, _now(), self.scope.via.value),
         )
+        if not inserted.rowcount:
+            # A later edit can change comments.seq, but the receipt is for creation.
+            saved = self._conn.execute(
+                "SELECT seq FROM changes WHERE thread_id = %s AND comment_id = %s AND kind = 'comment_created'",
+                (thread_id, comment_id),
+            ).fetchone()
+            assert saved is not None  # noqa: S101  (comment and creation commit together)
+            return comment_id, int(saved["seq"])
         return comment_id, self._change("comment_created", thread_id, comment_id)
 
     def _change(self, kind: str, thread_id: str, comment_id: str | None) -> int:
