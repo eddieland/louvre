@@ -29,7 +29,8 @@ Since 2026-12-17 the work has gone outside the milestones, at the operator's wor
   the review loop needs faster than the milestones did.
 - **The review loop, tightened** (U15 to U20): an agent waits for the next comment in one call, the open page follows
   its new versions, each version says what changed, a comment shows Seen, Working, and Done, a page's own controls
-  answer, and a click comments on a figure or a cell. Archive, restore, and `louvre purge` landed beside them.
+  answer, and a click comments on a figure or a cell. Archive and restore landed beside them.
+  Cleanup is now preview only (M25).
 
 M6, a deployment for the organization, has not started; the preview runs the whole app on Vercel.
 
@@ -181,9 +182,8 @@ Themes with a reason to build, not yet milestones; each becomes one when it is n
   people asking decisions on the web as agents do (U5, U7, Open), if the operator wants pins at all.
 - **Larger maps**: geodata past M11's 2,000 features as a PMTiles file beside a version, threads on its features by id,
   and the street tiles Louvre passes on cached (U9, U10, Open).
-- **Deleting what archive does not cover**: a board deleted by its owner, a revoked token's reach ended at once, and
-  what Louvre keeps of an artifact whose ticket canopy forgets (L6, D012, Open). Archive and `louvre purge` did the
-  rest.
+- **Retention**: what Louvre keeps of an artifact whose ticket canopy forgets, when a revoked token's reach
+  ends (L6, D012, Open), and whether to allow permanent removal under [M25's safeguards](M25-archive-restore.md).
 - **A picture of the page for its agent**, at a phone's and a laptop's size, once M18 shows what errors alone miss.
 - **Louvre 1.0**: `louvre-1` and `louvre-map-1` frozen, `v1.0.0` tagged and pinned by the image and the chart (D004,
   D008), once every milestone before it is done.

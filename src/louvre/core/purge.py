@@ -1,93 +1,56 @@
-"""Purging what people archived: an operator's step, never a person's or an agent's (issue #87).
+"""A preview only. Never remove a board, an artifact or a file (issue #87).
 
-An artifact its owner archives stays in the database, restorable, until an operator purges it: its row goes, and with
-it, by the schema's cascades, its versions, files, threads, comments, decisions, reads, and presence. A file's bytes
-are kept once by their hash (`blobs`), so a purge then removes the bytes no file names any more.
-
-`plan` says what a purge would remove and changes nothing; `purge` removes it. Both take the artifacts archived
-before a cutoff, so a person who archived something by mistake has until then to restore it.
+Even an archived board can come back, so every stored frame still counts. Do not assume that an old artifact
+owns all the bytes it names, or that a blob without a path has been unreferenced for any particular time.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from psycopg.sql import SQL
-
+from louvre.core.archive_report import Blob, Board, Entry, inspect_archive
 from louvre.core.db import Connection
 
 
 @dataclass(frozen=True)
-class Archived:
-    """An archived artifact a purge removes."""
+class Preview:
+    """Archived candidates, the older artifacts still in use and the files of the candidates."""
 
-    #: Its id.
-    id: str
-    #: Its namespace.
-    namespace: str
-    #: Its title.
-    title: str
-    #: When its owner archived it.
-    archived_at: datetime
+    boards: Sequence[Board]
+    artifacts: Sequence[Entry]
+    blocked: Sequence[Entry]
+    #: Each hash counted once, either named by candidates alone or shared with another artifact.
+    exclusive: Sequence[Blob]
+    shared: Sequence[Blob]
 
 
-@dataclass(frozen=True)
-class Purge:
-    """What a purge removes, or would."""
-
-    #: The archived artifacts, the earliest archived first.
-    artifacts: Sequence[Archived]
-    #: How many files' bytes no file names once the artifacts are gone.
-    blobs: int
-    #: How many bytes those are.
-    size: int
-
-
-def plan(conn: Connection, archived_before: datetime) -> Purge:
-    """Say what `purge` would remove, changing nothing.
+def plan(conn: Connection, archived_before: datetime) -> Preview:
+    """Estimate what might be removed with the given age threshold, across every namespace.
 
     Returns:
-        The artifacts archived before `archived_before`, and the bytes no other file names.
+        A preview from short read-only transactions. The store could change between batches.
     """
-    with conn.transaction():
-        artifacts = _archived(conn, archived_before, locked=False)
-        row = conn.execute(
-            "SELECT count(*) AS n, coalesce(sum(length(b.data)), 0) AS size FROM blobs b WHERE NOT EXISTS"
-            " (SELECT 1 FROM files f WHERE f.sha256 = b.sha256 AND f.artifact_id <> ALL(%s))",
-            ([a.id for a in artifacts],),
-        ).fetchone()
-    assert row is not None  # noqa: S101  (an aggregate always answers a row)
-    return Purge(artifacts, int(row["n"]), int(row["size"]))
+    report = inspect_archive(conn)
+    boards = [board for board in report.boards if board.since < archived_before]
+    artifacts: list[Entry] = []
+    blocked: list[Entry] = []
+    for entry in report.entries:
+        if entry.since >= archived_before:
+            continue
+        if entry.references or entry.open_decisions or entry.open_threads:
+            blocked.append(entry)
+        else:
+            artifacts.append(entry)
 
-
-def purge(conn: Connection, archived_before: datetime) -> Purge:
-    """Remove the artifacts archived before `archived_before` for good, and the bytes no file names any more.
-
-    The artifacts are locked first, so an owner restoring one at the same moment either restores it before the purge,
-    which then leaves it, or waits and finds it gone.
-
-    Returns:
-        What it removed.
-    """
-    with conn.transaction():
-        artifacts = _archived(conn, archived_before, locked=True)
-        conn.execute("DELETE FROM artifacts WHERE id = ANY(%s)", ([a.id for a in artifacts],))
-        # A publish that stores a file whose bytes a purge is removing at that moment fails on the files' foreign key,
-        # loudly, and its agent publishes again: a rare race, and no reason to hold every publish to a purge's lock.
-        sizes = conn.execute(
-            "DELETE FROM blobs b WHERE NOT EXISTS (SELECT 1 FROM files f WHERE f.sha256 = b.sha256)"
-            " RETURNING length(b.data) AS size",
-        ).fetchall()
-    return Purge(artifacts, len(sizes), sum(int(r["size"]) for r in sizes))
-
-
-def _archived(conn: Connection, before: datetime, *, locked: bool) -> list[Archived]:
-    rows = conn.execute(
-        SQL(
-            "SELECT id, namespace, title, deleted_at FROM artifacts WHERE deleted_at < %s ORDER BY deleted_at, n{}",
-        ).format(
-            SQL(" FOR UPDATE" if locked else ""),
-        ),
-        (before,),
-    ).fetchall()
-    return [Archived(r["id"], r["namespace"], r["title"], r["deleted_at"]) for r in rows]
+    candidates = {item.id for item in artifacts}
+    exclusive: list[Blob] = []
+    shared: list[Blob] = []
+    for blob in report.blobs:
+        if candidates.isdisjoint(blob.artifacts):
+            continue
+        # Check age again at the file read. A restore or a new archive may have landed since the first scan.
+        if blob.since is not None and blob.since < archived_before and candidates.issuperset(blob.artifacts):
+            exclusive.append(blob)
+        else:
+            shared.append(blob)
+    return Preview(boards, artifacts, blocked, exclusive, shared)

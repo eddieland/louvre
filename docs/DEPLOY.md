@@ -158,39 +158,47 @@ bundled PostgreSQL for a local cluster (`make kind-up`) or a managed one in prod
 
 ## Inspecting the archive
 
-On the instance named by `DATABASE_URL`, run this with read access to the tables. The output includes private titles
-and ids across namespaces. Keep it with the operator.
+Both commands need only read access to the database named by `DATABASE_URL`. They print private titles, account ids,
+board and artifact ids, and file hashes across namespaces. Keep the output with the administrator. Neither command
+runs migrations, so first let the upgraded server open the database as usual.
 
 ```sh
 uv run louvre archive-report
 ```
 
-The report lists each archived artifact, its namespace, when it was archived in UTC, all its versions and their
-source bytes, boards and frames, decisions and answers, threads and comments, file paths and distinct blobs with
-their size on that artifact. Even a board with no visible frames counts. A missing target is reported separately.
+The report lists each archived board with its frames, and each archived artifact with its versions, file paths,
+distinct blobs, decisions and answers, threads and comments. Each entry includes the namespace, owner, who archived it
+and when in UTC. Every board that names an archived artifact counts, even an archived board or one with no visible
+frames. A frame whose target is missing is reported separately. A free-text link or a bookmark outside Louvre cannot
+be counted.
 
-Each read-only transaction covers at most 500 boards, artifacts or blob hashes. The report releases its snapshot
-and ordinary table read locks after each batch, so writes and vacuum can proceed. Each statement has five seconds
-to finish and one second to wait for a lock. Changes during the scan can appear in one count and miss another.
-Run it again on a quiet instance if you need the figures to agree.
+The file totals count bytes once per hash across every version and namespace. The report shows when a blob's last
+active reference went away. A shared blob still has active paths. A blob with no paths has no recorded time.
 
-The file totals count stored bytes once per hash across every version and namespace. A blob used only in the archive
-has the time its last active page left. A shared blob still has active paths. A blob with no paths has no recorded
-time. Source and file sizes exclude indexes, derived text and other database overhead. A reference in free text or
-a bookmark outside Louvre cannot be counted. The report runs no migrations and has no option to remove anything.
-
-## Purging archived artifacts
-
-An archived artifact stays in the database, so its owner can restore it from **Archived**. The separate, existing
-purge command removes it for good, with its versions, files, threads, and decisions, and the file bytes
-no other artifact uses. It cannot be undone, so it is an operator's command, run where `DATABASE_URL` names the
-database:
+## Previewing a cleanup
 
 ```sh
-uv run louvre purge                         # say what would be purged: archived over 30 days ago
-uv run louvre purge --older-than 90         # only what was archived over 90 days ago
-uv run louvre purge --yes                   # purge it
+uv run louvre purge                         # preview items archived over 30 days ago
+uv run louvre purge --older-than 90         # a longer review period
 ```
+
+**Preview only.** The former `--yes` option is gone. There is no way to apply the preview. Retire any scheduled
+invocation of the old executable before upgrading. The old release can still delete data if run against this store.
+
+The preview considers only boards and artifacts archived before the UTC cutoff it prints. Restoring and archiving
+again resets the clock. It sets aside artifacts with open threads or decisions and those named by any board, even a
+board in this very preview. Removing a board would leave its artifacts alone. The estimate adds up the candidates'
+frame layouts as JSON text, the UTF-8 sources of all their versions, and each file blob named **only** by those
+artifacts, once. It lists shared bytes separately with the ids that use them. Unreferenced blobs have no known age
+and stay out of the estimate. Use `archive-report` to inspect them.
+
+These are logical bytes. They exclude reviews, derived text, indexes, compression and database overhead. PostgreSQL
+may keep freed space for reuse. See [the safeguards a real purge would need](roadmap/M25-archive-restore.md#removing-for-good-a-proposal).
+
+Both commands read at most 500 boards, artifacts or blob hashes per transaction. Each read-only transaction releases
+its snapshot and table read locks before the next batch, so writes and vacuum can proceed. A statement has five
+seconds to finish and one second to wait for a lock. A concurrent change may appear in only part of the report.
+Repeat on a quiet instance if you need the figures to agree.
 
 ## Connecting an agent
 

@@ -1,67 +1,81 @@
-"""Purging what people archived: only what was archived before the cutoff, and only the bytes no file names."""
+"""A read-only preview of a cleanup across every version and namespace."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Final
+from hashlib import sha256
 
 from louvre.core import accounts
+from louvre.core.archive import Selection
+from louvre.core.boards import Boards, Framed
 from louvre.core.db import Connection
+from louvre.core.decisions import Decisions, Option
 from louvre.core.files import File, Type
-from louvre.core.purge import plan, purge
+from louvre.core.purge import plan
 from louvre.core.store import Store
 from tests.conftest import MakeAgent, person
 
-#: The smallest PNG: one transparent pixel.
-PIXEL: Final = bytes.fromhex(
-    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b4944415478da6360"
-    "00020000050001e9fadcd80000000049454e44ae426082",
-)
-#: A file two artifacts both carry, kept once.
-SHARED: Final = File("data.csv", Type.CSV, b"region,p95\nus-east,410\n")
-#: A page that names its files.
-PAGE: Final = '<img src="p95.png" alt="p95"><a href="data.csv">The data</a>'
 
-
-def test_a_purge_removes_only_what_was_archived_before_the_cutoff(agent: MakeAgent, conn: Connection) -> None:
+def test_only_files_exclusive_to_the_candidates_count_once(agent: MakeAgent, conn: Connection) -> None:
     worker = agent()
-    old = str(
-        worker.publish(
-            title="Old",
-            content_type="text/html",
-            content=PAGE,
-            files=(File("p95.png", Type.PNG, PIXEL), SHARED),
-        )["artifact_id"],
-    )
-    recent = str(worker.publish(title="Recent", content_type="text/html", content=PAGE, files=(SHARED,))["artifact_id"])
-    kept = str(worker.publish(title="Kept", content_type="text/html", content=PAGE)["artifact_id"])
-    sam = Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")))
-    sam.comment(old, None, "Gone with it.")
+    # An old version in another namespace, and an artifact archived exactly at the cutoff, both keep bytes.
+    other = agent(namespace="workshop")
+    exclusive = File("paper.txt", Type.TEXT, b"paper")
+    active = File("thick.txt", Type.TEXT, b"thick")
+    recent = File("thin.txt", Type.TEXT, b"thin")
+    files = [exclusive, active, recent]
+    old = str(worker.publish(title="Old", content_type="text/html", content="é", files=files)["artifact_id"])
+    second = str(other.publish(title="Two", content_type="text/html", content="A", files=[exclusive])["artifact_id"])
+    young = str(worker.publish(title="New", content_type="text/html", content="B", files=[recent])["artifact_id"])
+    live = str(other.publish(title="Live", content_type="text/html", content="C", files=[active])["artifact_id"])
+    other.publish(title="Live", content_type="text/html", content="D", artifact_id=live)
+    worker.publish(title="Old", content_type="text/html", content="E", files=[exclusive], artifact_id=old)
+    sam = Store(conn, accounts.person_scope(person(conn, "sam")))
+    thread = str(sam.comment(old, None, "Resolved.")["thread_id"])
+    sam.resolve(thread, resolved=True)
+    sam.set_archived([old, second, young], archived=True)
+    cutoff = datetime(2000, 1, 1, tzinfo=UTC)
+    conn.execute("UPDATE artifacts SET deleted_at = %s WHERE id = ANY(%s)", (cutoff - timedelta(days=1), [old, second]))
+    conn.execute("UPDATE artifacts SET deleted_at = %s WHERE id = %s", (cutoff, young))
+    conn.execute("INSERT INTO blobs (sha256, data) VALUES (%s, %s)", (sha256(b"stray").hexdigest(), b"stray"))
+
+    preview = plan(conn, cutoff)
+
+    assert {a.id for a in preview.artifacts} == {old, second}
+    assert sum(a.content_bytes for a in preview.artifacts) == 4
+    assert [(b.size, b.archived) for b in preview.exclusive] == [(5, 3)]
+    assert {b.sha256 for b in preview.shared} == {sha256(f.data).hexdigest() for f in [active, recent]}
+    assert conn.execute("SELECT count(*) AS n FROM blobs").fetchone() == {"n": 4}
+    assert conn.execute("SELECT count(*) AS n FROM threads").fetchone() == {"n": 1}
+    assert plan(conn, cutoff) == preview
+    sam.restore_artifact(old)
+    assert not plan(conn, cutoff).exclusive
     sam.delete_artifact(old)
-    sam.delete_artifact(recent)
-    now = datetime.now(UTC)
-    conn.execute("UPDATE artifacts SET deleted_at = %s WHERE id = %s", (now - timedelta(days=40), old))
-    cutoff = now - timedelta(days=30)
-
-    planned = plan(conn, cutoff)
-    purged = purge(conn, cutoff)
-
-    assert [a.id for a in planned.artifacts] == [old]
-    assert (planned.blobs, planned.size) == (1, len(PIXEL))
-    assert purged == planned
-    assert conn.execute("SELECT id FROM artifacts ORDER BY title").fetchall() == [{"id": kept}, {"id": recent}]
-    assert conn.execute("SELECT count(*) AS n FROM threads").fetchone() == {"n": 0}
-    assert conn.execute("SELECT count(*) AS n FROM blobs").fetchone() == {"n": 1}
-    assert plan(conn, cutoff).artifacts == []
-    sam.restore_artifact(recent)
+    assert [a.id for a in plan(conn, cutoff).artifacts] == [second]
 
 
-def test_a_plan_changes_nothing(agent: MakeAgent, conn: Connection) -> None:
+def test_references_and_open_reviews_keep_their_artifacts(agent: MakeAgent, conn: Connection) -> None:
     worker = agent()
-    artifact = str(worker.publish(title="Old", content_type="text/html", content=PAGE, files=(SHARED,))["artifact_id"])
-    sam = Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")))
-    sam.delete_artifact(artifact)
+    file = File("ink.txt", Type.TEXT, b"ink")
+    framed, asked, discussed, free = [
+        str(worker.publish(title=title, content_type="text/html", content="I", files=[file])["artifact_id"])
+        for title in ["Study", "Choice", "Draft", "Notes"]
+    ]
+    tile = Framed(framed, "Phone", 390, 844)
+    layout = Boards(worker)
+    active = str(layout.publish(title="Live", rows=[[tile]])["board_id"])
+    archived = str(layout.publish(title="Shelved", rows=[[tile, tile]])["board_id"])
+    worker.comment(discussed, None, "Keep this.")
+    Decisions(worker).ask(asked, "Which?", [Option("One"), Option("Two")])
+    Selection([framed, asked, discussed, free], [archived]).change(worker, archived=True)
 
-    planned = plan(conn, datetime.now(UTC) + timedelta(days=1))
+    preview = plan(conn, datetime.now(UTC) + timedelta(days=1))
 
-    assert [a.title for a in planned.artifacts] == ["Old"]
-    assert planned.blobs == 1
-    sam.restore_artifact(artifact)
+    assert [a.id for a in preview.artifacts] == [free]
+    assert [b.id for b in preview.boards] == [archived]
+    assert preview.boards[0].targets == {framed: 2}
+    assert preview.boards[0].layout_bytes > 0
+    blocked = {a.id: a for a in preview.blocked}
+    assert blocked[framed].references == {active: 1, archived: 2}
+    assert blocked[asked].open_decisions == blocked[discussed].open_threads == 1
+    assert not preview.exclusive
+    assert preview.shared[0].size == 3
+    assert conn.execute("SELECT count(*) AS n FROM board_records").fetchone() == {"n": 2}

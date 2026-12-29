@@ -1,0 +1,32 @@
+# serializer version: 1
+# name: test_cleanup_has_only_a_read_only_preview
+  '''
+  Cleanup preview · read only · all namespaces · UTC
+  Archived before 2000-01-11T00:00:00+00:00 (over 30 days ago).
+  Candidates
+  Board b_study  'canopy/sam'  'Study'  owner 'dev:sam'
+    Archived 2000-01-01T00:00:00+00:00 by 'dev:sam'
+    1 frame, 102 layout bytes
+    1 frame on a_kept
+  Artifact a_old  'canopy/sam'  'Old notes'  owner 'dev:sam'
+    Archived 2000-01-01T00:00:00+00:00 by 'dev:sam'
+    1 version (2 source bytes), 0 decisions (0 open, 0 answers)
+    0 threads (0 open, 0 comments), 2 files (2 distinct blobs, 8 bytes)
+  Retained because a board refers to them or a review is open
+  Artifact a_kept  'canopy/sam'  'Keep'  owner 'dev:sam'
+    Archived 2000-01-01T00:00:00+00:00 by 'dev:sam'
+    1 version (2 source bytes), 0 decisions (0 open, 0 answers)
+    0 threads (0 open, 0 comments), 1 file (1 distinct blob, 3 bytes)
+    Named by 1 frame on board b_study
+  Files named only by candidates
+  382635c9325bf3273d195ff1b8a44e5b11afd7d97addeb8863ea35feb98c1a07  5 bytes  archive only since 2000-01-01 00:00:00
+    1 archived and 0 active paths  a_old
+  Files retained
+  b728b7e775f708faf513b988271e39176d3efb8efcb6523124e0592d7c7b4165  3 bytes  archive only since 2000-01-01 00:00:00
+    2 archived and 0 active paths  a_kept a_old
+  1 board and 1 artifact could be removed. 1 artifact blocked.
+  Estimated savings of 109 logical bytes (102 layout, 2 source, 5 file bytes counted once per hash).
+  3 shared file bytes retained.
+  Nothing was removed.
+  '''
+# ---

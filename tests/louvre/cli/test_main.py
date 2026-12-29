@@ -1,13 +1,19 @@
 import os
+from datetime import UTC, datetime
 from unittest import mock
 
 from click.testing import CliRunner
 from fastapi import FastAPI
+from syrupy.assertion import SnapshotAssertion
 
 from louvre import version
+from louvre.cli import main
 from louvre.cli.main import cli
-from louvre.core import accounts
+from louvre.core import accounts, store
+from louvre.core.archive import Selection
+from louvre.core.boards import Boards, Framed
 from louvre.core.db import Connection
+from louvre.core.files import File, Type
 from louvre.core.store import Store
 from louvre.web import serving
 from tests.conftest import MakeAgent, person
@@ -58,27 +64,50 @@ def test_demo_publishes_once(runner: CliRunner, database_url: str, conn: Connect
     assert row == {"n": 56}
 
 
-def test_purge_says_what_it_would_purge_until_told_yes(
+def test_cleanup_has_only_a_read_only_preview(
     runner: CliRunner,
     database_url: str,
     agent: MakeAgent,
     conn: Connection,
+    snapshot: SnapshotAssertion,
 ) -> None:
-    artifact = str(agent().publish(title="Old notes", content_type="text/markdown", content="# Old")["artifact_id"])
-    Store(conn, accounts.person_scope(person(conn, "sam"))).delete_artifact(artifact)
-    conn.execute("UPDATE artifacts SET deleted_at = now() - interval '40 days' WHERE id = %s", (artifact,))
+    worker = agent()
+    ink = File("ink.txt", Type.TEXT, b"ink")
+    paper = File("paper.txt", Type.TEXT, b"paper")
+    # The file references sort by id, so give the two artifacts stable ids for the snapshot.
+    with mock.patch.object(store, "_id", autospec=True, side_effect=["a_old", "a_kept"]):
+        old = str(
+            worker.publish(title="Old notes", content_type="text/html", content="É", files=[ink, paper])["artifact_id"],
+        )
+        kept = str(worker.publish(title="Keep", content_type="text/html", content="II", files=[ink])["artifact_id"])
+    board = str(Boards(worker).publish(title="Study", rows=[[Framed(kept, "Phone", 390, 844)]])["board_id"])
+    sam = Store(conn, accounts.person_scope(person(conn, "sam")))
+    Selection([old, kept], [board]).change(sam, archived=True)
+    conn.execute("UPDATE artifacts SET deleted_at = '2000-01-01T00:00:00Z'")
+    conn.execute("UPDATE board_records SET deleted_at = '2000-01-01T00:00:00Z'")
+    with (
+        mock.patch.dict(os.environ, {"DATABASE_URL": database_url, "PGOPTIONS": "-c default_transaction_read_only=on"}),
+        mock.patch.object(main, "datetime", autospec=True) as clock,
+    ):
+        clock.now.return_value = datetime(2000, 2, 10, tzinfo=UTC)
+        planned = runner.invoke(cli, ["purge"])
+        older = runner.invoke(cli, ["purge", "--older-than", "60"])
+        for switch in ("--yes", "--apply", "--force"):
+            assert runner.invoke(cli, ["purge", switch]).exit_code == 2
+        for invalid in ("-1", "999999999999"):
+            assert runner.invoke(cli, ["purge", "--older-than", invalid]).exit_code == 2
 
-    with mock.patch.dict(os.environ, {"DATABASE_URL": database_url}):
-        planned = runner.invoke(cli, ["purge"], prog_name="louvre")
-        younger = runner.invoke(cli, ["purge", "--older-than", "60", "--yes"], prog_name="louvre")
-        purged = runner.invoke(cli, ["purge", "--yes"], prog_name="louvre")
-
-    assert planned.exit_code == 0
-    assert "Old notes" in planned.stdout
-    assert "Would purge 1 archived artifact and 0 files (0 bytes), archived over 30 days ago." in planned.stdout
-    assert younger.stdout == "Purged 0 archived artifacts and 0 files (0 bytes).\n"
-    assert purged.stdout.endswith("Purged 1 archived artifact and 0 files (0 bytes).\n")
-    assert conn.execute("SELECT count(*) AS n FROM artifacts").fetchone() == {"n": 0}
+    assert planned.exit_code == 0, planned.exception
+    assert planned.stdout.rstrip().replace(board, "b_study") == snapshot
+    assert older.exit_code == 0, older.exception
+    assert "Old notes" not in older.stdout
+    assert "0 boards and 0 artifacts" in older.stdout
+    assert "0 logical bytes" in older.stdout
+    sam.restore_artifact(old)
+    sam.restore_artifact(kept)
+    assert worker.read(old)["content"] == "É"
+    assert conn.execute("SELECT count(*) AS n FROM files").fetchone() == {"n": 3}
+    assert conn.execute("SELECT count(*) AS n FROM board_records WHERE deleted_at IS NOT NULL").fetchone() == {"n": 1}
 
 
 def test_the_archive_report_needs_only_read_access_and_has_no_apply_switch(

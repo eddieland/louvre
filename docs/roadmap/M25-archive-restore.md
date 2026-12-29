@@ -2,7 +2,7 @@
 
 REQUIREMENTS L1, L3, L5, L6, U4, U5. A person clears the shelf and can still follow an old link back to the same page.
 At the operator's word, [#87](https://github.com/eddieland/louvre/issues/87), through restore and inspection.
-The starting point already has the owner's archive and restore (#93) and an operator's purge (#94).
+This extends the owner's archive and restore (#93) and replaces the operator's purge (#94) with a preview.
 
 - Choose one page or several in the catalogue, even in a search, or archive the page being read. Undo brings back
   that selection together. Archived lists the owner's pages, latest archived first, with who did it, when, and
@@ -38,18 +38,25 @@ The starting point already has the owner's archive and restore (#93) and an oper
   cursor, prune up to 128 expired positions below that range. Never reuse a retired number.
 - `louvre archive-report` reads the store in short read-only batches. Count references even on hidden
   boards and older versions. Count each blob's bytes once. [DEPLOY](../DEPLOY.md#inspecting-the-archive) says
-  exactly what the figures cover. There is no switch to act on them.
+  exactly what the figures cover. `louvre purge` previews the savings after setting aside artifacts that a
+  board still names or that have an open review. Neither command can remove anything.
 
 ## Removing for good, a proposal
 
-This would replace the operator's existing `louvre purge`. None of these safeguards is implemented here. Keep
-inspection separate, always read-only. Give neither a web session nor an agent the power to remove for good.
+The former destructive command is gone. Keep both inspection commands read only. Their figures can change between
+batches and confer no authority to delete. Before building any separate removal tool, settle the following.
 
-**Age and scope.** Start with 30 full days since the latest archive, measured in UTC. Restoring and archiving again
-restarts the clock. Require one named instance and namespace and an explicit set of artifact ids. Exclude holds,
-unresolved reviews and pages a board still names, even if that board is hidden. Show the owner, archive time, every
-affected version, comment and decision count, the frames blocking removal and the bytes that would remain shared.
-Never infer age from a version's date or a file's age. Leave unreferenced blobs of unknown age for separate review.
+**Authority, age and scope.** Restrict removal to an administrator with a separate database role. Give neither a web
+session nor an agent the ability to remove for good. Start with 30 full days since the latest archive, measured in
+UTC. Restoring and archiving again restarts the clock. Require one named instance and namespace and an explicit set of
+board and artifact ids. Never infer age from a version's date or a file's age. Define retention and legal holds,
+who can place or lift one and what happens when the owner leaves. Exclude holds and unresolved reviews.
+
+**References.** A board owns its layout alone. Removing it leaves every framed artifact in place. Require a second
+review after removing a board before considering any artifact it named. Check even archived boards and boards with
+no visible frames. Show the owner, archive time, versions, comments, decisions, answers, affected links and shared
+bytes. Specify what happens to feed cursors, receipts, patches, reads and audit history. Leave blobs of unknown age
+for separate review. Never recycle ids or file keys.
 
 **Two confirmations.** An operator first approves a dated plan. Bind it to the instance, namespace, ids, archive
 instants, references and expiry. At a second prompt require the operator to type the namespace, count and plan
@@ -57,18 +64,19 @@ identifier after seeing the irreversible effects and the last tested backup. A c
 
 **A crash or a race.** Keep a bounded plan in one transaction. Lock the selected rows in id order, guard board
 updates against adding a frame, then check every condition again. A restore that got there first cancels the plan.
-Remove only the selected records and their dependants. Recheck each candidate hash against every remaining file in
-every namespace. Keep the bytes if any path survives. Commit a receipt with the plan id and counts in the same
-transaction. Before commit a crash leaves everything archived. After commit a retry reads the receipt and stops.
+Recheck each candidate hash against every remaining file in every version and namespace, including concurrent
+publishes. Keep the bytes if any path survives. Commit a receipt with the administrator, time, plan id and counts in
+the same transaction. Before commit a crash leaves everything archived. After commit a retry reads the receipt and
+stops. Test partial failures, lock timeouts and retries under concurrent edits and restores before enabling removal.
 
 **Backups.** Rehearse recovery from an encrypted backup before enabling removal. Say how long the data will remain
-in snapshots, replicas and logs. Keep the minimal removal receipts separately through that period. Recover into
-isolation, replay committed removals and verify the shared bytes before serving reads. A downloaded copy or a
+in snapshots, replicas and logs. Keep minimal removal receipts separately through that period. Recover into
+isolation, replay committed removals and verify shared bytes before serving reads. A downloaded copy or a
 reader's cache is outside Louvre's reach.
 
-**Open.** Who can place or lift a hold, and should someone else give the second confirmation? Is 30 days enough
-for an organization and a personal instance alike? Should an owner be able to retire a board's frame explicitly?
-How long may backups and receipts live, and when can a blob of unknown age first be considered?
+**Open.** Should someone else give the second confirmation? Is 30 days enough for an organization and a personal
+instance alike? Should an owner be able to retire a board's frame explicitly? How long may backups and receipts live,
+and when can a blob of unknown age first be considered?
 
 ## Acceptance
 

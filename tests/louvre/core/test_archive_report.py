@@ -30,7 +30,7 @@ def test_a_report_counts_each_reference_and_each_blob_once(agent: MakeAgent, con
     active = str(another.publish(title="Live", content_type="text/html", content="I", files=[shared])["artifact_id"])
     another.publish(title="Live", content_type="text/html", content="II", artifact_id=active)
     tile = Framed(artifact, "Phone", 390, 844)
-    Boards(worker).publish(title="Study", rows=[[tile, tile]])
+    board = str(Boards(worker).publish(title="Study", rows=[[tile, tile]])["board_id"])
     thread = str(sam.comment(artifact, None, "One.")["thread_id"])
     sam.reply(thread, "Two.")
     decision = Decisions(worker).ask(artifact, "Which?", [Option("One"), Option("Two")])
@@ -46,7 +46,8 @@ def test_a_report_counts_each_reference_and_each_blob_once(agent: MakeAgent, con
 
     entry, second = report.entries
     assert (entry.id, entry.since, entry.versions, entry.content_bytes) == (artifact, since, 2, 5)
-    assert (entry.boards, entry.frames, entry.decisions, entry.answers) == (1, 2, 1, 1)
+    assert entry.references == {board: 2}
+    assert (entry.decisions, entry.answers, entry.open_decisions, entry.open_threads) == (1, 1, 1, 1)
     assert (entry.threads, entry.comments, entry.files, entry.blobs, entry.file_bytes) == (1, 2, 3, 2, 9)
     by_hash = {b.sha256: b for b in report.blobs}
     only = by_hash[sha256(old.data).hexdigest()]
@@ -71,4 +72,4 @@ def test_a_missing_target_is_distinct_from_an_archived_one(agent: MakeAgent, con
     conn.execute("UPDATE boards SET frames = jsonb_set(frames, '{0,artifact_id}', '\"missing\"')")
     report = inspect_archive(conn)
     assert report.dangling == [(board["board_id"], "missing")]
-    assert report.entries[0].frames == 1
+    assert report.entries[0].references == {board["board_id"]: 1}

@@ -5,6 +5,9 @@ an entry and how to write one.
 
 ## 0.3.0 (unreleased)
 
+- **Before you upgrade:** Retire any scheduled cleanup using an older copy of Louvre. `louvre purge` now only
+  previews what could go, what still refers to it and how many bytes it would save. It no longer accepts `--yes`.
+
 - **Archive several pages at once and bring any of them back.** Undo brings the selection back together, or open
   Archived to see who put each page away and restore just one, with its reviews and boards intact. An agent can do
   the same for pages its token created, and operators can inspect what remains with `louvre archive-report`.

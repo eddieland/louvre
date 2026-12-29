@@ -4,12 +4,12 @@ import contextlib
 import threading
 from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any, Final
 
 import pytest
 
-from louvre.core import accounts, db, holds, presence, purge, receipts
+from louvre.core import accounts, db, holds, presence, receipts
 from louvre.core.db import Connection
 from louvre.core.holds import HELD_FOR, MOST_HELD
 from louvre.core.pending import MOST, pending
@@ -383,10 +383,13 @@ def test_of_sessions_that_ask_at_once_one_is_given_it_and_the_others_are_told(
     assert all(sorted(given(f) + given(f, "held")) == sorted(threads) for f in found)
 
 
-def test_an_artifact_purged_takes_its_holds_with_it(conn: Connection, sam: Store, artifact: str) -> None:
+def test_archive_and_restore_leave_an_agents_hold_intact(conn: Connection, sam: Store, artifact: str) -> None:
     receipts.saw(sam, [comment(conn, artifact)])
-    Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")), base_url=BASE_URL).delete_artifact(artifact)
+    owner = Store(conn, accounts.person_scope(person(conn, "sam", "Sam Okafor")), base_url=BASE_URL)
+    held = conn.execute("SELECT * FROM holds").fetchall()
 
-    purge.purge(conn, datetime.now(UTC) + timedelta(minutes=1))
+    owner.delete_artifact(artifact)
+    owner.restore_artifact(artifact)
 
-    assert conn.execute("SELECT count(*) AS n FROM holds").fetchone() == {"n": 0}
+    assert len(held) == 1
+    assert conn.execute("SELECT * FROM holds").fetchall() == held

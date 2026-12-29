@@ -4,7 +4,6 @@ import json
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import BoundedSemaphore
 from typing import Any, Final
@@ -23,7 +22,6 @@ from louvre.core.edits import MAX_NOTE, MOST_OPS, MOST_STYLED, Op, Ops, StyleOp,
 from louvre.core.geodata import GEOJSON
 from louvre.core.patches import MOST_OPS_SHOWN, MOST_SHOWN
 from louvre.core.pending import pending
-from louvre.core.purge import purge
 from louvre.core.store import Store
 from louvre.core.wait import Wait
 from tests.conftest import BASE_URL, MakeAgent, person
@@ -273,7 +271,11 @@ def test_a_resolved_thread_s_patch_is_read_only_by_its_thread(conn: Connection, 
     assert [e["thread_id"] for e in edits(patches.read(sam, artifact, thread))] == [thread]
 
 
-def test_deleting_the_comment_takes_the_patch_and_a_purge_the_rest(conn: Connection, sam: Store, artifact: str) -> None:
+def test_deleting_the_comment_takes_its_patch_and_archive_preserves_the_rest(
+    conn: Connection,
+    sam: Store,
+    artifact: str,
+) -> None:
     gone = patches.send(ana(conn), artifact, 1, "", EDITS)
     kept = patches.send(ana(conn), artifact, 1, "", EDITS)
     [comment] = [t["comments"][0] for t in sam.threads(artifact)["threads"] if t["id"] == gone]  # type: ignore[attr-defined]
@@ -290,10 +292,7 @@ def test_deleting_the_comment_takes_the_patch_and_a_purge_the_rest(conn: Connect
     with pytest.raises(Refused):
         patches.listed(ana(conn), artifact)
     owner.restore_artifact(artifact)
-    assert len(patches.listed(ana(conn), artifact)) == 1
-    owner.delete_artifact(artifact)
-    purge(conn, datetime.now(UTC) + timedelta(days=1))
-    assert conn.execute("SELECT count(*) AS n FROM patches").fetchone() == {"n": 0}
+    assert [e["thread_id"] for e in patches.listed(ana(conn), artifact)] == [kept]
 
 
 def test_a_patch_is_news_and_is_found_by_its_words(conn: Connection, sam: Store, artifact: str) -> None:

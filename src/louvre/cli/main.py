@@ -1,13 +1,16 @@
 """The `louvre` console script: the root command, which every subcommand is added to."""
 
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import click
 from rich.console import Console
-from rich.markup import escape
 
 from louvre import DISTRIBUTION
 from louvre.cli import personal
+
+if TYPE_CHECKING:
+    from louvre.core.archive_report import Archived, Blob, Board, Entry
 
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
@@ -52,7 +55,7 @@ def demo() -> None:
 
 @cli.command()
 def archive_report() -> None:
-    """Inspect archived artifacts, references and unreferenced file bytes. Read only, across all namespaces."""
+    """Inspect archived artifacts, boards and file references. Read only, across all namespaces."""
     from louvre.core import db  # noqa: PLC0415  (only this command needs the report)
     from louvre.core.archive_report import inspect_archive  # noqa: PLC0415
 
@@ -60,32 +63,21 @@ def archive_report() -> None:
         report = inspect_archive(conn)
     console = Console(highlight=False, markup=False, soft_wrap=True)
     console.print("Archive report · read only · all namespaces · UTC")
+    for board in report.boards:
+        _board(console, board)
     for item in report.entries:
-        console.print(
-            f"{item.id}  {item.namespace}  {item.title!r}  archived {item.since.astimezone(UTC):%Y-%m-%d %H:%M:%S}",
-        )
-        console.print(
-            f"  {_count(item.versions, 'version')} ({item.content_bytes:,} source bytes),"
-            f" {_count(item.boards, 'board')}"
-            f" ({_count(item.frames, 'frame')}), {_count(item.decisions, 'decision')}"
-            f" ({_count(item.answers, 'answer')}),"
-            f" {_count(item.threads, 'thread')} ({_count(item.comments, 'comment')}),"
-            f" {_count(item.files, 'file')} ({_count(item.blobs, 'distinct blob')}, {item.file_bytes:,} bytes)",
-        )
-    for board, target in report.dangling:
-        console.print(f"Missing artifact {target} still named by board {board}.")
+        _artifact(console, item)
+    for board_id, target in report.dangling:
+        console.print(f"Missing artifact {target} still named by board {board_id}.")
     for blob in report.blobs:
-        reach = "still active" if blob.active else "unreferenced"
-        if blob.since is not None:
-            reach = f"archive only since {blob.since.astimezone(UTC):%Y-%m-%d %H:%M:%S}"
-        console.print(f"{blob.sha256}  {blob.size:,} bytes  {reach}")
-        console.print(f"  {blob.archived} archived and {blob.active} active paths  {' '.join(blob.artifacts)}")
+        _blob(console, blob)
     content = sum(item.content_bytes for item in report.entries)
     only = sum(b.size for b in report.blobs if b.archived and not b.active)
     shared = sum(b.size for b in report.blobs if b.active)
     orphaned = [b for b in report.blobs if not b.artifacts]
     console.print(
-        f"{_count(len(report.entries), 'archived artifact')}, {content:,} source bytes. "
+        f"{_count(len(report.boards), 'archived board')},"
+        f" {_count(len(report.entries), 'archived artifact')}, {content:,} source bytes. "
         f"File bytes counted once per hash: {only:,} archive only, {shared:,} shared with active versions,"
         f" {sum(b.size for b in orphaned):,} in {_count(len(orphaned), 'unreferenced blob')}.",
     )
@@ -98,37 +90,55 @@ def archive_report() -> None:
     type=click.IntRange(min=0),
     default=30,
     show_default=True,
-    help="Purge only what was archived at least this many days ago.",
+    help="Preview what has been archived for more than this many days.",
 )
-@click.option("--yes", is_flag=True, help="Purge it: without this, only say what would be purged.")
-def purge(days: int, *, yes: bool) -> None:
-    """Purge artifacts their owners archived, for good, with the bytes no other file names.
+def purge(days: int) -> None:
+    """Preview a cleanup across all namespaces. Read only. Nothing is removed.
 
-    Without --yes, it only says what it would purge. What it purges cannot be restored.
+    Even an archived board still refers to its frames. Set aside any artifact a board names or with
+    open threads or decisions. Count only the file bytes used by the remaining candidates alone.
     """
     from louvre.core import db  # noqa: PLC0415  (as above)
-    from louvre.core import purge as purge_  # noqa: PLC0415
+    from louvre.core.purge import plan  # noqa: PLC0415
 
-    before = datetime.now(UTC) - timedelta(days=days)
+    before = _cutoff(days)
     with db.connect(_database_url()) as conn:
-        found = (purge_.purge if yes else purge_.plan)(conn, before)
-    console = Console(highlight=False)
-    for artifact in found.artifacts:
-        console.print(
-            f"  {escape(artifact.namespace)}  {escape(artifact.title)}  [dim]{artifact.id},"
-            f" archived {artifact.archived_at:%Y-%m-%d}[/]",
-            soft_wrap=True,
-        )
-    what = (
-        f"{_count(len(found.artifacts), 'archived artifact')} and {_count(found.blobs, 'file')} ({found.size:,} bytes)"
+        preview = plan(conn, before)
+    console = Console(highlight=False, markup=False, soft_wrap=True)
+    console.print("Cleanup preview · read only · all namespaces · UTC")
+    console.print(f"Archived before {before.isoformat()} (over {_count(days, 'day')} ago).")
+    if preview.boards or preview.artifacts:
+        console.print("Candidates")
+    for board in preview.boards:
+        _board(console, board)
+    for item in preview.artifacts:
+        _artifact(console, item)
+    if preview.blocked:
+        console.print("Retained because a board refers to them or a review is open")
+        for item in preview.blocked:
+            _artifact(console, item)
+    if preview.exclusive:
+        console.print("Files named only by candidates")
+        for blob in preview.exclusive:
+            _blob(console, blob)
+    if preview.shared:
+        console.print("Files retained")
+        for blob in preview.shared:
+            _blob(console, blob)
+
+    layout = sum(b.layout_bytes for b in preview.boards)
+    content = sum(a.content_bytes for a in preview.artifacts)
+    files = sum(b.size for b in preview.exclusive)
+    console.print(
+        f"{_count(len(preview.boards), 'board')} and {_count(len(preview.artifacts), 'artifact')} could be removed."
+        f" {_count(len(preview.blocked), 'artifact')} blocked.",
     )
-    if yes:
-        console.print(f"Purged {what}.", soft_wrap=True)
-    else:
-        console.print(
-            f"Would purge {what}, archived over {_count(days, 'day')} ago. Run again with --yes to purge.",
-            soft_wrap=True,
-        )
+    console.print(
+        f"Estimated savings of {layout + content + files:,} logical bytes"
+        f" ({layout:,} layout, {content:,} source, {files:,} file bytes counted once per hash).",
+    )
+    console.print(f"{sum(b.size for b in preview.shared):,} shared file bytes retained.")
+    console.print("Nothing was removed.")
 
 
 for command in (
@@ -155,6 +165,57 @@ def _database_url() -> str:
         return db.database_url()
     except db.NotConfiguredError as e:
         raise click.ClickException(str(e)) from None
+
+
+def _cutoff(days: int) -> datetime:
+    """Work in whole days of 24 hours.
+
+    Returns:
+        The instant before which the preview considers an archive.
+
+    Raises:
+        click.BadParameter: The cutoff precedes the earliest date.
+    """
+    try:
+        return datetime.now(UTC) - timedelta(days=days)
+    except OverflowError:
+        raise click.BadParameter("too many days", param_hint="--older-than") from None
+
+
+def _heading(console: Console, kind: str, item: "Archived") -> None:
+    owner = repr(item.owner_id) if item.owner_id else "unknown"
+    author = repr(item.archived_by) if item.archived_by else "unknown"
+    console.print(f"{kind} {item.id}  {item.namespace!r}  {item.title!r}  owner {owner}")
+    console.print(f"  Archived {item.since.astimezone(UTC).isoformat()} by {author}")
+
+
+def _board(console: Console, board: "Board") -> None:
+    _heading(console, "Board", board)
+    console.print(f"  {_count(sum(board.targets.values()), 'frame')}, {board.layout_bytes:,} layout bytes")
+    for target, n in board.targets.items():
+        console.print(f"  {_count(n, 'frame')} on {target}")
+
+
+def _artifact(console: Console, item: "Entry") -> None:
+    _heading(console, "Artifact", item)
+    console.print(
+        f"  {_count(item.versions, 'version')} ({item.content_bytes:,} source bytes),"
+        f" {_count(item.decisions, 'decision')} ({item.open_decisions} open, {_count(item.answers, 'answer')})",
+    )
+    console.print(
+        f"  {_count(item.threads, 'thread')} ({item.open_threads} open, {_count(item.comments, 'comment')}),"
+        f" {_count(item.files, 'file')} ({_count(item.blobs, 'distinct blob')}, {item.file_bytes:,} bytes)",
+    )
+    for board_id, n in item.references.items():
+        console.print(f"  Named by {_count(n, 'frame')} on board {board_id}")
+
+
+def _blob(console: Console, blob: "Blob") -> None:
+    reach = "still active" if blob.active else "unreferenced"
+    if blob.since is not None:
+        reach = f"archive only since {blob.since.astimezone(UTC):%Y-%m-%d %H:%M:%S}"
+    console.print(f"{blob.sha256}  {blob.size:,} bytes  {reach}")
+    console.print(f"  {blob.archived} archived and {blob.active} active paths  {' '.join(blob.artifacts)}")
 
 
 def _count(n: int, one: str) -> str:
