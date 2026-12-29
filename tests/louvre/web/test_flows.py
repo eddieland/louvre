@@ -1804,7 +1804,7 @@ def test_a_board_stays_on_the_screen_while_the_server_is_away(context: BrowserCo
         failed.append(route.request.url)
         route.fulfill(status=503, body="")
 
-    page.route(f"**/api/boards/{board}", away)
+    page.route(f"**/api/boards/{board}?include_archived=true", away)
     call(context, secret, "artifact_publish", content="<p>Arrives by six.</p>", artifact_id=artifact, **made)
     deadline = time.monotonic() + DEADLINE
     while len(failed) <= TRIES and time.monotonic() < deadline:
@@ -1813,7 +1813,7 @@ def test_a_board_stays_on_the_screen_while_the_server_is_away(context: BrowserCo
     assert len(failed) > TRIES
 
     # Back, it brings what came meanwhile to the board as its reader left it.
-    page.unroute(f"**/api/boards/{board}")
+    page.unroute(f"**/api/boards/{board}?include_archived=true")
     deadline = time.monotonic() + DEADLINE
     while not shown.get_by_text("Arrives by six.").is_visible() and time.monotonic() < deadline:
         page.clock.fast_forward(2000)
@@ -1869,7 +1869,19 @@ def test_an_open_board_moves_a_frame_to_its_new_version_and_opens_it_with_what_c
     # Another frame comes, and the board, not moved by its reader, is fitted again.
     hang(a, b, publish("Arrives when it does."), board_id=board)
     expect(frames).to_have_count(3)
-    expect(frames.nth(2)).to_be_in_viewport(ratio=1)
+    # Chromium can round a fully visible fraction to 0.99999994. Check the actual edges of all three frames.
+    page.wait_for_function(
+        """() => {
+            const canvas = document.querySelector('.canvas').getBoundingClientRect()
+            const frames = document.querySelectorAll('.board-frame')
+            return frames.length === 3 && [...frames].every(frame => {
+                const box = frame.getBoundingClientRect()
+                return box.width > 0 && box.height > 0 && box.left >= canvas.left && box.right <= canvas.right
+                    && box.top >= canvas.top && box.bottom <= canvas.bottom
+            })
+        }""",
+        timeout=DEADLINE * 1000,
+    )
 
 
 def draw_box(page: Page, frame: FrameLocator, west: tuple[float, float], east: tuple[float, float]) -> None:
@@ -3207,6 +3219,17 @@ def test_an_agent_at_work_leaves_the_field_of_a_reply_where_it_is(context: Brows
     assert field.evaluate(rests) == pytest.approx(before, abs=0.5)
 
 
+def _archive_from_the_link(page: Page, kind: str) -> None:
+    """Keep it first, then confirm. Each step leaves the keyboard at the next choice."""
+    take = page.get_by_role("button", name=f"Archive this {kind}")
+    take.press("Enter")
+    expect(page.get_by_role("button", name="Keep it")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(take).to_be_focused()
+    take.press("Enter")
+    page.get_by_role("button", name="Archive", exact=True).press("Enter")
+
+
 @pytest.mark.parametrize("width", [390, 1440])
 @pytest.mark.parametrize("dark", [True, False])
 def test_archive_and_undo_by_keyboard_and_restore_one_from_the_list_and_a_link(
@@ -3271,14 +3294,134 @@ def test_archive_and_undo_by_keyboard_and_restore_one_from_the_list_and_a_link(
     exhibit = page.frame_locator("iframe.exhibit").get_by_role("heading", name="Cache report")
     expect(exhibit).to_be_visible()
     assert page.url.endswith(url)
-    page.get_by_role("button", name="Archive this artifact").press("Enter")
-    page.get_by_role("button", name="Archive", exact=True).press("Enter")
+    _archive_from_the_link(page, "artifact")
     expect(page.get_by_role("button", name="Undo", exact=True)).to_be_focused()
     page.keyboard.press("Enter")
     expect(exhibit).to_be_visible()
     assert page.url.endswith(url)
     [left] = json.loads(call(context, secret, "artifact_archived"))["artifacts"]
     assert left["id"] == pages[2]
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_a_board_and_page_can_be_put_away_and_brought_back_together(context: BrowserContext, width: int) -> None:
+    secret = mint(context)
+    title = f"Packing list {width}"
+    name = f"Packing layouts {width}"
+    made = call(context, secret, "artifact_publish", title=title, content_type="text/html", content=PAGE)
+    artifact = json.loads(made)["artifact_id"]
+    frame = {"artifact_id": artifact, "label": "Phone", "width": 390, "height": 844}
+    board = json.loads(call(context, secret, "board_publish", title=name, rows=[[frame]]))["board_id"]
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto("/")
+    pick_page = page.get_by_role("checkbox", name=f"Select {title}")
+    pick_board = page.get_by_role("checkbox", name=f"Select board {name}")
+    undo = page.get_by_role("button", name="Undo both")
+    for again in (True, False):
+        pick_board.press("Space")
+        pick_page.press("Space")
+        page.get_by_role("button", name="Archive 2 items").press("Enter")
+        expect(undo).to_be_focused()
+        expect(pick_page).to_have_count(0)
+        expect(pick_board).to_have_count(0)
+        if again:
+            page.keyboard.press("Enter")
+            expect(pick_page).not_to_be_checked()
+            expect(pick_board).not_to_be_checked()
+
+    page.get_by_role("link", name="Restore one").press("Enter")
+    expect(page.get_by_role("button", name=f"Restore board {name}")).to_be_visible()
+    for again in (True, False):
+        pick_page.press("Space")
+        pick_board.press("Space")
+        page.get_by_role("button", name="Restore 2 items").press("Enter")
+        expect(undo).to_be_focused()
+        expect(page.get_by_role("status")).to_contain_text("Restored 2 items by Ana Ruiz")
+        expect(pick_board).to_have_count(0)
+        expect(pick_page).to_have_count(0)
+        if again:
+            page.keyboard.press("Enter")
+            expect(pick_page).not_to_be_checked()
+            expect(pick_board).not_to_be_checked()
+
+    page.goto(f"/b/{board}")
+    expect(page.get_by_role("link", name=f"Open {title}, Phone")).to_be_visible()
+
+
+def test_a_board_owner_can_undo_from_its_link_and_restore_an_agents_archive(context: BrowserContext) -> None:
+    secret = mint(context)
+    made = call(context, secret, "artifact_publish", title="Itinerary", content_type="text/html", content=PAGE)
+    artifact = json.loads(made)["artifact_id"]
+    frame = {"artifact_id": artifact, "label": "Phone", "width": 390, "height": 844}
+    board = json.loads(call(context, secret, "board_publish", title="Two days", rows=[[frame]]))["board_id"]
+    page = context.new_page()
+    path = f"/b/{board}"
+    page.goto(path)
+    shown = page.locator(".board-frame")
+    expect(shown).to_have_count(1)
+    _archive_from_the_link(page, "board")
+    expect(shown).to_have_count(0)
+    expect(page.get_by_role("heading", name="This board is archived")).to_be_visible()
+    expect(page.get_by_text("Archived by Ana Ruiz", exact=False)).to_be_visible()
+    undo = page.get_by_role("button", name="Undo", exact=True)
+    expect(undo).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(shown).to_have_count(1)
+    expect(undo).to_have_count(0)
+    assert page.url.endswith(path)
+
+    # An agent can put away an open board. Its pages remain available.
+    call(context, secret, "board_archive", board_id=board)
+    expect(page.get_by_role("heading", name="This board is archived")).to_be_visible()
+    expect(shown).to_have_count(0)
+    assert context.request.get(f"/api/artifacts/{artifact}").ok
+    page.reload()
+    expect(page.get_by_text("Archived by canopy worker (Agent)", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Restore", exact=True).press("Enter")
+    expect(shown).to_have_count(1)
+    expect(undo).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(shown).to_have_count(0)
+    expect(page.get_by_role("button", name="Restore", exact=True)).to_be_visible()
+    assert page.url.endswith(path)
+
+    # Even with every frame hidden, the owner can follow the board back to its pages.
+    call(context, secret, "artifact_archive", artifact_id=artifact)
+    page.get_by_role("button", name="Restore", exact=True).press("Enter")
+    expect(page.get_by_text("No visible frames.", exact=False)).to_be_visible()
+    page.get_by_role("link", name="Archived", exact=True).click()
+    expect(page.get_by_role("button", name="Restore Itinerary")).to_be_visible()
+
+
+def test_a_stale_undo_cannot_restore_a_later_archive_of_the_same_board(context: BrowserContext) -> None:
+    secret = mint(context)
+    made = call(context, secret, "artifact_publish", title="Tree", content_type="text/html", content=PAGE)
+    frame = {"artifact_id": json.loads(made)["artifact_id"], "label": "Phone", "width": 390, "height": 844}
+    # A title without spaces must leave room for the controls in both lists on a small phone.
+    title = "Autumn" * 20
+    board = json.loads(call(context, secret, "board_publish", title=title, rows=[[frame]]))["board_id"]
+    page = context.new_page()
+    page.set_viewport_size({"width": 360, "height": 780})
+    page.goto("/")
+    page.get_by_role("checkbox", name=f"Select board {title}").check()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.get_by_role("button", name="Archive 1 board").click()
+    undo = page.get_by_role("button", name="Undo", exact=True)
+    expect(undo).to_be_visible()
+    call(context, secret, "board_restore", board_id=board)
+    call(context, secret, "board_archive", board_id=board)
+    undo.press("Enter")
+    expect(page.get_by_role("alert")).to_be_visible()
+    assert context.request.get(f"/api/boards/{board}").status == 404
+    page.goto("/archived")
+    action = page.get_by_role("button", name=f"Restore board {title}")
+    expect(action).to_be_visible()
+    assert action.evaluate(
+        "el => { const text = document.createRange(); text.selectNodeContents(el);"
+        " return text.getClientRects().length === 1; }",
+    )
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
 def test_an_open_board_hears_when_its_hidden_frames_are_restored(context: BrowserContext) -> None:
@@ -3303,24 +3446,39 @@ def test_an_open_board_hears_when_its_hidden_frames_are_restored(context: Browse
     expect(shown.first).to_contain_text("North")
 
 
+@pytest.mark.parametrize("kind", ["artifact", "board"])
 def test_a_second_reader_cannot_tell_an_archived_link_from_a_missing_one(
     browser: Browser,
     live_app: str,
     context: BrowserContext,
+    kind: str,
 ) -> None:
     secret = mint(context)
     published = call(context, secret, "artifact_publish", title="Private draft", content_type="text/html", content=PAGE)
     artifact = json.loads(published)["artifact_id"]
-    call(context, secret, "artifact_archive", artifact_id=artifact)
+    if kind == "board":
+        frame = {"artifact_id": artifact, "label": "Tablet", "width": 800, "height": 600}
+        board = json.loads(call(context, secret, "board_publish", title="Private draft", rows=[[frame]]))["board_id"]
+        call(context, secret, "board_archive", board_id=board)
+        link, archived = "b", board
+    else:
+        call(context, secret, "artifact_archive", artifact_id=artifact)
+        link, archived = "a", artifact
     reader = browser.new_context(base_url=live_app)
     try:
         assert reader.request.post("/auth/dev", data={"login": "raj", "name": "Raj"}, headers=WRITES).ok
+        # A quiet network can precede React painting the counts in the header. Wait for the actual labels.
+        waiting = reader.request.get("/api/decisions").json()["awaiting"]
+        news = len(reader.request.get("/api/inbox").json()["entries"])
+        decisions = f"Decisions, {waiting} waiting on you" if waiting else "Decisions"
+        inbox = f"Inbox, {news} new" if news else "Inbox"
         page = reader.new_page()
         seen: list[str] = []
-        for target in (artifact, "missing"):
-            # Compare the whole page once its header has fetched the reader's decision and inbox counts too.
-            page.goto(f"/a/{target}", wait_until="networkidle")
-            expect(page.get_by_role("heading", name="No such artifact")).to_be_visible()
+        for target in (archived, "missing"):
+            page.goto(f"/{link}/{target}")
+            expect(page.get_by_role("heading", name=f"No such {kind}")).to_be_visible()
+            expect(page.get_by_role("link", name=decisions, exact=True)).to_be_visible()
+            expect(page.get_by_role("link", name=inbox, exact=True)).to_be_visible()
             expect(page.get_by_role("button", name="Restore")).to_have_count(0)
             seen.append(page.title() + page.locator("body").inner_text())
         assert seen[0] == seen[1]

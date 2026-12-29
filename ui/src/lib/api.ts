@@ -339,6 +339,8 @@ export interface Decisions {
 
 /** A board in the list: how many of its frames the reader reaches, and their artifacts' open threads. */
 export interface ListedBoard {
+    /** Whether the reader may archive this board. */
+    owned: boolean
     /** Its id. */
     id: string
     /** What it is called. */
@@ -372,7 +374,7 @@ export interface BoardFrame {
 /** A board and the frames on it the reader reaches. */
 export interface Board {
     /** The board. */
-    board: { id: string; title: string; namespace: string }
+    board: { id: string; title: string; namespace: string; owned: boolean }
     /** Its frames, in the order it lists them. */
     frames: BoardFrame[]
     /** What to watch it from for a change (lib/watch), or null where the server lets no page wait. */
@@ -435,16 +437,14 @@ export interface InboxEntry {
     news: News[]
 }
 
-/** An artifact its owner archived: gone from every list until they restore it. */
-export interface ArchivedArtifact {
+/** What both kinds of entry in the archive tell their owner. */
+interface Archived {
     /** Its id. */
     id: string
     /** Its namespace. */
     namespace: string
     /** Its title. */
     title: string
-    /** Its latest version. */
-    latest_version: number
     /** Its origin, to tell entries with the same title apart. */
     origin: Record<string, string>
     /** Who archived it, as they were named at the time. */
@@ -452,6 +452,21 @@ export interface ArchivedArtifact {
     /** When it was archived, as ISO 8601. */
     archived_at: string
 }
+
+/** A page in the archive with all its versions. */
+export interface ArchivedArtifact extends Archived {
+    /** Its latest version. */
+    latest_version: number
+}
+
+/** A board in the archive with every frame in place, even ones hidden until their artifacts come back. */
+export interface ArchivedBoard extends Archived {
+    /** Its total number of frames. */
+    frames: number
+}
+
+/** A stored page or board, linked from the archive. */
+export type ArchivedEntry = ArchivedArtifact | ArchivedBoard
 
 /** A signed-in person. */
 export interface Account {
@@ -646,7 +661,12 @@ export function originsQuery(namespace?: string) {
 export function boardQuery(id: string) {
     return queryOptions({
         queryKey: ['board', id],
-        queryFn: () => request<Board>('GET', `/api/boards/${encodeURIComponent(id)}`),
+        retry: (failures, error) => !isRefusal(error) && failures < 3,
+        queryFn: () =>
+            request<Board | { archived: ArchivedBoard; watch: null }>(
+                'GET',
+                `/api/boards/${encodeURIComponent(id)}?include_archived=true`,
+            ),
     })
 }
 
@@ -847,38 +867,51 @@ export function useDecisionWrites() {
     }
 }
 
-/** The artifacts the signed-in person archived, the latest archived first. */
+/** The signed-in person's archive, each list latest archived first. */
 export const archivedQuery = queryOptions({
     queryKey: ['archived'],
-    queryFn: () => request<{ artifacts: ArchivedArtifact[] }>('GET', '/api/archived'),
+    queryFn: () => request<{ artifacts: ArchivedArtifact[]; boards: ArchivedBoard[] }>('GET', '/api/archived'),
 })
 
-/** A single archive, including the instant Undo checks against. */
-export interface SelectionArchived {
-    /** The ids, as one selection even for a single page. */
+/** One selection, even for a single page or board. */
+export interface ArchiveSelection {
+    /** The pages. */
     artifact_ids: string[]
+    /** The boards. */
+    board_ids: string[]
+}
+
+/** What went into the archive and when, kept whole for Undo. */
+export interface SelectionArchived extends ArchiveSelection {
     /** The instant the selection was archived. */
     archived_at: string
 }
 
-/** Archive the whole selection in one write and keep its receipt for Undo. */
+/** What came back and when, kept whole for Undo. */
+export interface SelectionRestored extends ArchiveSelection {
+    /** No longer archived. */
+    archived_at: null
+    /** The instant the selection was restored. */
+    restored_at: string
+    /** Who brought it back. */
+    restored_by: Author
+}
+
+/** Archive the whole selection in one write or undo a restore by its receipt. */
 export function useArchive() {
     const settle = useSettleArchived()
     return useMutation({
-        mutationFn: (ids: string[]) =>
-            request<SelectionArchived>('POST', '/api/artifacts/archive', { artifact_ids: ids }),
+        mutationFn: (given: ArchiveSelection) => request<SelectionArchived>('POST', '/api/archive', given),
         onSettled: settle,
     })
 }
 
-/** Bring one artifact back or undo one whole selection. */
+/** Restore only the entries seen on screen or undo an archive by its receipt. */
 export function useRestore() {
     const settle = useSettleArchived()
     return useMutation({
-        mutationFn: (given: string | SelectionArchived) =>
-            typeof given === 'string'
-                ? request('POST', `/api/artifacts/${encodeURIComponent(given)}/restore`)
-                : request('POST', '/api/artifacts/restore', given),
+        mutationFn: (given: (ArchiveSelection & { archived_times: Record<string, string> }) | SelectionArchived) =>
+            request<SelectionRestored>('POST', '/api/restore', given),
         onSettled: settle,
     })
 }

@@ -92,7 +92,51 @@ Light:
 | --- | --- |
 | ![Just archived, with Undo, Phone, 390, light](archive-undo/phone-light.png) | ![Just archived, with Undo, Laptop, 1440, light](archive-undo/laptop-light.png) |
 
-## Archived artifacts and who put them away
+## A board and a page selected together
+
+`/`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![A board and a page selected together, Small phone, 360, dark](archive-mixed/phone-small-dark.png) | ![A board and a page selected together, Phone, 390, dark](archive-mixed/phone-dark.png) | ![A board and a page selected together, Tablet, 820, dark](archive-mixed/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![A board and a page selected together, Tablet landscape, 1180, dark](archive-mixed/tablet-landscape-dark.png) | ![A board and a page selected together, Laptop, 1440, dark](archive-mixed/laptop-dark.png) | ![A board and a page selected together, Wide, 1920, dark](archive-mixed/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![A board and a page selected together, Phone, 390, light](archive-mixed/phone-light.png) | ![A board and a page selected together, Laptop, 1440, light](archive-mixed/laptop-light.png) |
+
+## Putting away a board
+
+`/b/{study_board}`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![Putting away a board, Small phone, 360, dark](archive-board/phone-small-dark.png) | ![Putting away a board, Phone, 390, dark](archive-board/phone-dark.png) | ![Putting away a board, Tablet, 820, dark](archive-board/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![Putting away a board, Tablet landscape, 1180, dark](archive-board/tablet-landscape-dark.png) | ![Putting away a board, Laptop, 1440, dark](archive-board/laptop-dark.png) | ![Putting away a board, Wide, 1920, dark](archive-board/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![Putting away a board, Phone, 390, light](archive-board/phone-light.png) | ![Putting away a board, Laptop, 1440, light](archive-board/laptop-light.png) |
+
+## Restoring a board and a page
 
 `/archived`
 
@@ -100,19 +144,41 @@ Narrow, dark:
 
 | Small phone, 360 | Phone, 390 | Tablet, 820 |
 | --- | --- | --- |
-| ![Archived artifacts and who put them away, Small phone, 360, dark](archived/phone-small-dark.png) | ![Archived artifacts and who put them away, Phone, 390, dark](archived/phone-dark.png) | ![Archived artifacts and who put them away, Tablet, 820, dark](archived/tablet-dark.png) |
+| ![Restoring a board and a page, Small phone, 360, dark](archived/phone-small-dark.png) | ![Restoring a board and a page, Phone, 390, dark](archived/phone-dark.png) | ![Restoring a board and a page, Tablet, 820, dark](archived/tablet-dark.png) |
 
 Wide, dark:
 
 | Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
 | --- | --- | --- |
-| ![Archived artifacts and who put them away, Tablet landscape, 1180, dark](archived/tablet-landscape-dark.png) | ![Archived artifacts and who put them away, Laptop, 1440, dark](archived/laptop-dark.png) | ![Archived artifacts and who put them away, Wide, 1920, dark](archived/wide-dark.png) |
+| ![Restoring a board and a page, Tablet landscape, 1180, dark](archived/tablet-landscape-dark.png) | ![Restoring a board and a page, Laptop, 1440, dark](archived/laptop-dark.png) | ![Restoring a board and a page, Wide, 1920, dark](archived/wide-dark.png) |
 
 Light:
 
 | Phone, 390 | Laptop, 1440 |
 | --- | --- |
-| ![Archived artifacts and who put them away, Phone, 390, light](archived/phone-light.png) | ![Archived artifacts and who put them away, Laptop, 1440, light](archived/laptop-light.png) |
+| ![Restoring a board and a page, Phone, 390, light](archived/phone-light.png) | ![Restoring a board and a page, Laptop, 1440, light](archived/laptop-light.png) |
+
+## A saved link to an archived board
+
+`/b/{old_board}`
+
+Narrow, dark:
+
+| Small phone, 360 | Phone, 390 | Tablet, 820 |
+| --- | --- | --- |
+| ![A saved link to an archived board, Small phone, 360, dark](archived-board/phone-small-dark.png) | ![A saved link to an archived board, Phone, 390, dark](archived-board/phone-dark.png) | ![A saved link to an archived board, Tablet, 820, dark](archived-board/tablet-dark.png) |
+
+Wide, dark:
+
+| Tablet landscape, 1180 | Laptop, 1440 | Wide, 1920 |
+| --- | --- | --- |
+| ![A saved link to an archived board, Tablet landscape, 1180, dark](archived-board/tablet-landscape-dark.png) | ![A saved link to an archived board, Laptop, 1440, dark](archived-board/laptop-dark.png) | ![A saved link to an archived board, Wide, 1920, dark](archived-board/wide-dark.png) |
+
+Light:
+
+| Phone, 390 | Laptop, 1440 |
+| --- | --- |
+| ![A saved link to an archived board, Phone, 390, light](archived-board/phone-light.png) | ![A saved link to an archived board, Laptop, 1440, light](archived-board/laptop-light.png) |
 
 ## A saved link to an archived artifact
 

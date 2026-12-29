@@ -92,8 +92,17 @@ ordinary lists. An unrelated token and another reader learn nothing from an arch
 read access alone and accounts for shared files once. Poll both feeds before, during and after archive. No hidden
 event advances the cursor. A reader who missed one gets it once, even across a page break.
 
-Status: built 2026-12-27, for the operator to accept. On Postgres, the only store for both kinds of instance (D007).
+Built 2026-12-27 and extended 2026-12-29, for the operator to accept. Both kinds of instance use Postgres (D007).
 
+- On PostgreSQL 17, 0.2.0 published two pages with two versions each, sharing a PNG and a CSV across six paths.
+  The new server opened the database without a manual step. After restoring a page and archiving its board,
+  0.2.0 opened it again. The hidden board stayed hidden. A new board, a revision, a reply and a read succeeded.
+  On upgrading again, both boards, the decision, the thread, the file keys and both files survived. A second
+  rollback checked that an old server's archive and restore replace the author and invalidate an earlier Undo.
+  [Going back](../DEPLOY.md#upgrading-and-going-back) still requires an isolated instance.
+- The mixed selection covers a board and one of its pages with the same title. Restoring just the board keeps
+  its hidden frames out of sight and offers the owner a way back to Archived. Concurrent changes to one item
+  invalidate the whole Undo.
 - A fresh reader archived Paper boats, Winter windows and Summer hours in one go. They paused over whether Undo
   brought back all three, found Archived, restored Summer hours and opened it. Flight plan was untouched. The
   notice now offers “Undo all 3” and “Restore one”.

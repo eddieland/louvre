@@ -73,11 +73,11 @@ function Empty({ personal, demo }: { personal: boolean; demo: ReactNode }) {
     if (archived.isPending) {
         return null
     }
-    if (archived.error || archived.data.artifacts.length > 0) {
+    if (archived.error || archived.data.artifacts.length > 0 || archived.data.boards.length > 0) {
         return (
             <Notice title="No active artifacts">
                 <p>
-                    You can bring back a page and all its versions from{' '}
+                    You can bring back a page or a board from{' '}
                     <Link className="link" to="/archived">
                         Archived
                     </Link>

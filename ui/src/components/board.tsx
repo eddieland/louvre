@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 
 import { SANDBOX } from '@/components/frame'
 import { Header } from '@/components/header'
@@ -57,13 +57,15 @@ export interface BoardCanvasProps {
     hint: string
     /** Its frames. */
     frames: CanvasFrame[]
+    /** Archive and restore actions, only on a board the reader owns. */
+    actions?: ReactNode
 }
 
 /**
  * A board on its page (ui/DESIGN.md, "Boards"): the header, the toolbar with its zoom control, and the canvas of
  * frames, fitted to the screen, to pan and zoom by pointer, touch, and keys.
  */
-export function BoardCanvas({ title, namespace, hint, frames }: BoardCanvasProps) {
+export function BoardCanvas({ title, namespace, hint, frames, actions }: BoardCanvasProps) {
     const theme = useTheme()
     const viewportRef = useRef<HTMLDivElement>(null)
     const [view, setView] = useState<View | null>(null)
@@ -261,6 +263,7 @@ export function BoardCanvas({ title, namespace, hint, frames }: BoardCanvasProps
                     <span className="tabular-nums">{count(frames.length, 'frame')}</span>
                     <span className="long">{hint}</span>
                 </p>
+                {actions}
                 <fieldset className="zoom">
                     <legend className="sr-only">Zoom</legend>
                     <button type="button" className="pill" aria-label="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)}>
@@ -292,6 +295,21 @@ export function BoardCanvas({ title, namespace, hint, frames }: BoardCanvasProps
                     }
                 }}
             >
+                {frames.length === 0 ? (
+                    <p className="mt-12 px-5 text-center font-ui text-sm text-muted">
+                        No visible frames.
+                        {actions === undefined || actions === null ? null : (
+                            <>
+                                {' '}
+                                Look for your pages in{' '}
+                                <Link to="/archived" className="link">
+                                    Archived
+                                </Link>
+                                .
+                            </>
+                        )}
+                    </p>
+                ) : null}
                 <div
                     className="world"
                     data-ready={view ? '' : undefined}

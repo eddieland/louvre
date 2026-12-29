@@ -6,7 +6,7 @@ import { MAX_OPS } from '@/bridge/edits'
 import { mapPlaceOf } from '@/bridge/protocol'
 import type { FromBridge, MapPlace, Mark, Place, Selected } from '@/bridge/protocol'
 import type { Anchor } from '@/bridge/text'
-import { ArchivedLink } from '@/components/archived'
+import { ArchivedLink, ArchiveOne, Restored } from '@/components/archived'
 import { ChangeNote } from '@/components/change-note'
 import { ChangesSummary } from '@/components/changes-summary'
 import { DecisionCard } from '@/components/decision'
@@ -35,6 +35,7 @@ import {
     useArchive,
     useMarkRead,
     useReportPageError,
+    useRestore,
     useThreadWrites,
 } from '@/lib/api'
 import type { Account, Decision, Detail, RecordedError, Thread, ThreadPlace } from '@/lib/api'
@@ -163,6 +164,7 @@ function useReplies() {
 
 function Reading({ artifactId, account }: { artifactId: string; account: Account | null | undefined }) {
     const archive = useArchive()
+    const restore = useRestore()
     const replies = useReplies()
     const drafts = Object.entries(replies[0]).flatMap(([id, reply]) => {
         if (!reply?.body.trim()) {
@@ -223,25 +225,27 @@ function Reading({ artifactId, account }: { artifactId: string; account: Account
         return (
             <>
                 <Header />
-                <ArchivedLink artifact={detail.data.archived} receipt={archive.data}>
+                <ArchivedLink entry={detail.data.archived} receipt={archive.data} restore={restore}>
                     {drafts}
                 </ArchivedLink>
             </>
         )
     }
-    return <Exhibit archive={archive} repliesState={replies} detail={detail.data} account={account} />
+    return <Exhibit archive={archive} restore={restore} repliesState={replies} detail={detail.data} account={account} />
 }
 
 function Exhibit({
     detail,
     account,
     archive,
+    restore,
     repliesState,
 }: {
     repliesState: ReturnType<typeof useReplies>
     detail: Detail
     account: Account | null
     archive: ReturnType<typeof useArchive>
+    restore: ReturnType<typeof useRestore>
 }) {
     const { artifact, versions } = detail
     const search = Route.useSearch()
@@ -254,8 +258,13 @@ function Exhibit({
     // Opened from a board's frame: shown at the frame's width, with the way back to the board.
     const framed =
         search.board !== undefined && search.frame !== undefined ? { board: search.board, frame: search.frame } : {}
-    const board = useQuery({ ...boardQuery(search.board ?? ''), enabled: search.board !== undefined })
-    const boardFrame = board.data?.frames.find((f) => f.id === search.frame && f.artifact.id === artifact.id)
+    const source = useQuery({
+        ...boardQuery(search.board ?? ''),
+        enabled: search.board !== undefined,
+        refetchInterval: THREADS_POLL,
+    })
+    const board = source.data && 'board' in source.data && !isRefusal(source.error) ? source.data : null
+    const boardFrame = board?.frames.find((f) => f.id === search.frame && f.artifact.id === artifact.id)
     // As the page moves to another version, its threads stay up until they are read against that one.
     const threadsResult = useQuery({ ...threadsQuery(artifact.id, version), placeholderData: keepPreviousData })
     // Comparing with an earlier version: its changes are marked and noted in place of the threads.
@@ -301,7 +310,6 @@ function Exhibit({
     const [laid, setLaid] = useState({ version, height: 0 })
     const [selection, setSelection] = useState<{ selected: Selected; top: number; left: number } | null>(null)
     const [toast, setToast] = useState<{ text: string; undo?: () => void; label?: string } | null>(null)
-    const [archiving, setArchiving] = useState(false)
     const [locating, setLocating] = useState(false)
     // The thread that was open as a version landed, which stays beside its changes, or was just sent, and where its
     // note stood, from the frame's top: there it stays until its words are placed, or for good when they are not in
@@ -1330,14 +1338,14 @@ function Exhibit({
                 }
             />
             <nav className="toolbar" aria-label="Versions and threads">
-                {board.data && boardFrame ? (
+                {board && boardFrame ? (
                     <Link
                         to="/b/$boardId"
-                        params={{ boardId: board.data.board.id }}
+                        params={{ boardId: board.board.id }}
                         className="pill back"
-                        aria-label={`Back to ${board.data.board.title}`}
+                        aria-label={`Back to ${board.board.title}`}
                     >
-                        <span className="long">&larr; {board.data.board.title}</span>
+                        <span className="long">&larr; {board.board.title}</span>
                         <span className="short">&larr; Board</span>
                     </Link>
                 ) : null}
@@ -1459,6 +1467,11 @@ function Exhibit({
                     ) : null}
                 </div>
             </nav>
+            {restore.data && 'archived_times' in restore.variables ? (
+                <div className="px-5 sm:px-8">
+                    <Restored restore={restore} />
+                </div>
+            ) : null}
             <PresenceLine present={present} numberOf={(id) => (commenting ? (numbers.get(id) ?? null) : null)} />
             <PageErrorsLine errors={pageErrors} />
             {held && editing.sent && !editing.on ? (
@@ -1653,36 +1666,7 @@ function Exhibit({
             </main>
             {detail.owned ? (
                 <footer className="mx-auto max-w-295 px-5 pb-16 sm:px-8">
-                    {archiving ? (
-                        <p className="font-ui text-sm">
-                            Archive this artifact? It leaves lists and boards for everyone. You can undo this or restore
-                            it from Archived.{' '}
-                            <button
-                                type="button"
-                                className="action action-primary"
-                                disabled={archive.isPending}
-                                onClick={() => {
-                                    archive.mutate([artifact.id], {
-                                        onError: (error) => {
-                                            setArchiving(false)
-                                            const said =
-                                                error instanceof ApiError ? error.message : 'try again in a moment.'
-                                            setToast({ text: `Not archived: ${said}` })
-                                        },
-                                    })
-                                }}
-                            >
-                                Archive
-                            </button>{' '}
-                            <button type="button" className="action" onClick={() => setArchiving(false)}>
-                                Keep it
-                            </button>
-                        </p>
-                    ) : (
-                        <button type="button" className="action" onClick={() => setArchiving(true)}>
-                            Archive this artifact
-                        </button>
-                    )}
+                    <ArchiveOne kind="artifact" id={artifact.id} archive={archive} restore={restore} />
                 </footer>
             ) : null}
             {selection && writable && !draft && !editing.on ? (

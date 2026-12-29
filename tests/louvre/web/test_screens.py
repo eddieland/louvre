@@ -9,7 +9,7 @@ Chromium, so they run only when asked: `make screens` checks every page at every
 import json
 import os
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -69,11 +69,44 @@ class Scene:
     owned: bool = False
 
 
+def _catalogue_shown(page: Page) -> None:
+    """A quiet network can precede the list itself on a busy machine."""
+    page.locator(".catalogue .entry").first.wait_for()
+    if page.url.endswith("/demo"):
+        page.get_by_role("heading", name="Boards", exact=True).wait_for()
+
+
+def _archived_link(page: Page) -> None:
+    """The owner sees the explanation and their way back."""
+    page.get_by_role("button", name="Restore", exact=True).wait_for()
+
+
 def _chosen(page: Page) -> None:
     """Two of Lee's three studies selected, before archiving."""
     for title in ("The compact checkout", "Checkout in two steps"):
         page.get_by_role("checkbox", name=f"Select {title}").check()
     expect(page.get_by_role("button", name="Archive 2 artifacts")).to_be_enabled()
+
+
+def _mixed(page: Page) -> None:
+    """An active board and one of its frames, selected in the catalogue."""
+    page.get_by_role("checkbox", name="Select board Checkout layouts").check()
+    page.get_by_role("checkbox", name="Select A shorter path to payment").check()
+    expect(page.get_by_role("button", name="Archive 2 items")).to_be_enabled()
+
+
+def _restore(page: Page) -> None:
+    """A board and an artifact put away separately and selected to bring back together."""
+    page.get_by_role("checkbox", name="Select board Earlier checkouts").check()
+    page.get_by_role("checkbox", name="Select Where to show the delivery estimate").check()
+    expect(page.get_by_role("button", name="Restore 2 items")).to_be_enabled()
+
+
+def _put_away(page: Page) -> None:
+    """The board's own archive control, for its owner alone."""
+    _board_shown(page)
+    page.get_by_role("button", name="Archive this board").press("Enter")
+    expect(page.get_by_role("button", name="Keep it")).to_be_focused()
 
 
 def _undo(page: Page) -> None:
@@ -126,8 +159,12 @@ def _changes_shown(page: Page) -> None:
 def _board_shown(page: Page) -> None:
     """Wait until the board is fitted to the screen and the pages it draws have loaded."""
     page.wait_for_selector(".world[data-ready]:not([data-zooming])", state="attached")
+    # A new iframe's initial blank document is itself already loaded. Wait for each live page to draw text.
+    page.locator(".board-frame iframe").first.wait_for()
     for frame in page.frames[1:]:
+        frame.wait_for_function("() => Boolean(document.body?.innerText.trim())", timeout=DEADLINE * 1000)
         frame.wait_for_load_state("load")
+        frame.evaluate("document.fonts.ready")
 
 
 def _report_open(page: Page) -> None:
@@ -349,20 +386,24 @@ STUDY: Final = "/?origin=%7B%22ticket%22%3A%22PAY-88%22%7D"
 #: Every page the web app serves, each in the state worth looking at.
 SCENES: Final = (
     Scene("front-door", "The catalogue, before signing in", "/", signed_in=False),
-    Scene("catalogue", "The demo, signed in", "/demo"),
+    Scene("catalogue", "The demo, signed in", "/demo", _catalogue_shown),
     Scene("archive-selection", "Two artifacts selected", STUDY, _chosen, login="lee"),
     Scene("archive-undo", "Just archived, with Undo", STUDY, _undo, login="lee"),
-    Scene("archived", "Archived artifacts and who put them away", "/archived", login="lee"),
-    Scene("archived-link", "A saved link to an archived artifact", "/a/{archived}?v=1", login="lee"),
+    Scene("archive-mixed", "A board and a page selected together", "/", _mixed, login="lee"),
+    Scene("archive-board", "Putting away a board", "/b/{study_board}", _put_away, login="lee"),
+    Scene("archived", "Restoring a board and a page", "/archived", _restore, login="lee"),
+    Scene("archived-board", "A saved link to an archived board", "/b/{old_board}", _archived_link, login="lee"),
+    Scene("archived-link", "A saved link to an archived artifact", "/a/{archived}?v=1", _archived_link, login="lee"),
     Scene("unsent-reply", "A reply kept after Archive", "/a/{at_work}?t={at_work_thread}", _interrupted, login="lee"),
     # The origin is JSON, percent-encoded: its braces would read as a name of DEMO's.
     Scene(
         "catalogue-origin",
         "The demo, filtered by a ticket",
         "/demo?origin=%7B%22canopy.ticket%22%3A%22LOUVRE-M1%22%7D",
+        _catalogue_shown,
     ),
-    Scene("catalogue-search", "The demo, searched for a word", "/demo?q=cache"),
-    Scene("reader", "The demo, read without signing in", "/demo", signed_in=False),
+    Scene("catalogue-search", "The demo, searched for a word", "/demo?q=cache", _catalogue_shown),
+    Scene("reader", "The demo, read without signing in", "/demo", _catalogue_shown, signed_in=False),
     Scene("sign-in", "Signing in", "/sign-in", signed_in=False),
     Scene("about", "About Louvre: its name, how to say it, and what it is for", "/about", signed_in=False),
     Scene("artifact", "An artifact, a thread open", "/a/{checkout}", _report_open),
@@ -504,7 +545,7 @@ def at_work(live_app: str, browser: Browser) -> dict[str, str]:
 
 @pytest.fixture(scope="module")
 def studies(live_app: str, browser: Browser) -> dict[str, str]:
-    """Lee's checkout studies and the two earlier ones Lee and an agent archived."""
+    """Lee's checkout studies and boards, including the ones Lee and an agent archived."""
     context = browser.new_context()
     try:
         lee = context.request
@@ -524,13 +565,21 @@ def studies(live_app: str, browser: Browser) -> dict[str, str]:
             )
             return str(made["artifact_id"])
 
+        def board(title: str, pages: Iterable[str]) -> str:
+            row = [{"artifact_id": page, "label": "Phone, 390", "width": 390, "height": 844} for page in pages]
+            made = _tool(lee, live_app, secret, "board_publish", title=title, rows=[row])
+            return str(made["board_id"])
+
         old = study("A single page for cards and wallets")
-        _tool(lee, live_app, secret, "artifact_archive", artifact_id=old)
         chosen = study("Where to show the delivery estimate")
+        earlier = board("Earlier checkouts", [old, chosen])
+        _tool(lee, live_app, secret, "artifact_archive", artifact_id=old)
         assert lee.post(f"{live_app}/api/artifacts/{chosen}/archive", headers=WRITES).ok
-        for title in ("The compact checkout", "Checkout in two steps", "A shorter path to payment"):
-            study(title)
-        return {"archived": chosen}
+        _tool(lee, live_app, secret, "board_archive", board_id=earlier)
+        pages = [
+            study(title) for title in ("The compact checkout", "Checkout in two steps", "A shorter path to payment")
+        ]
+        return {"archived": chosen, "old_board": earlier, "study_board": board("Checkout layouts", pages)}
     finally:
         context.close()
 

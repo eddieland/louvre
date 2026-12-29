@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
+import { ArchivedLink, ArchiveOne } from '@/components/archived'
 import { BoardCanvas } from '@/components/board'
 import type { CanvasFrame } from '@/components/board'
 import { Header } from '@/components/header'
 import { Notice } from '@/components/notice'
 import { SignInLink } from '@/components/sign-in'
-import { ApiError, boardQuery, THREADS_POLL } from '@/lib/api'
+import { ApiError, boardQuery, THREADS_POLL, useArchive, useRestore } from '@/lib/api'
 import type { BoardFrame } from '@/lib/api'
 import { lastSeen, saw } from '@/lib/seen'
 import { useWatch } from '@/lib/watch'
@@ -19,10 +20,16 @@ export const Route = createFileRoute('/b/$boardId')({
 
 function BoardPage() {
     const { boardId } = Route.useParams()
+    return <Reading key={boardId} boardId={boardId} />
+}
+
+function Reading({ boardId }: { boardId: string }) {
+    const archive = useArchive()
+    const restore = useRestore()
     // Read again while it is shown, so each frame moves to a version its agent publishes (ui/DESIGN.md, "Boards").
     const board = useQuery({ ...boardQuery(boardId), refetchInterval: THREADS_POLL })
     useWatch('board', boardId, board.error ? null : board.data?.watch)
-    const frames = board.data?.frames
+    const frames = board.data && 'frames' in board.data ? board.data.frames : undefined
     useEffect(() => {
         // What the board first showed is what a later version is new since.
         for (const { artifact } of frames ?? []) {
@@ -52,14 +59,23 @@ function BoardPage() {
             </>
         )
     }
-    if (!board.data) {
+    // Revalidate before displaying a cached board that may have since been put away.
+    if (!board.data || !board.isFetchedAfterMount) {
         return <Header />
     }
-    const { title, namespace } = board.data.board
+    if ('archived' in board.data) {
+        return (
+            <>
+                <Header />
+                <ArchivedLink entry={board.data.archived} receipt={archive.data} restore={restore} />
+            </>
+        )
+    }
+    const { title, namespace, owned } = board.data.board
     return (
         <BoardCanvas
-            key={boardId}
             title={title}
+            actions={owned ? <ArchiveOne kind="board" id={boardId} archive={archive} restore={restore} /> : null}
             namespace={namespace}
             hint="Drag to move, scroll or pinch to zoom, and open a frame to read it and comment."
             frames={board.data.frames.map((frame) => onCanvas(boardId, frame))}

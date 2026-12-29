@@ -251,6 +251,8 @@
         padding: 2rem 2rem 6rem;
     }
     .entry {
+        /* A title or repository beside a checkbox can be one long word. */
+        overflow-wrap: anywhere;
         border-bottom: 1px solid var(--rule);
     }
     .entry-link {

@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
-import { ArchiveError, UndoArchive } from '@/components/archived'
+import { ArchiveError, Choose, SelectionBar, UndoArchive } from '@/components/archived'
 import { Notice } from '@/components/notice'
 import { OriginFilters } from '@/components/origins'
 import { FoundLines, Marked, SearchField } from '@/components/search'
@@ -18,6 +18,7 @@ import {
     useArchive,
 } from '@/lib/api'
 import type { Listed, ListedBoard } from '@/lib/api'
+import { selection, useSelection } from '@/lib/archive'
 import { ago, count, provenance } from '@/lib/format'
 
 /** How often a list with nothing in it is read again while it is shown, in milliseconds. */
@@ -58,9 +59,11 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
     })
     const artifacts = list.data?.pages.flatMap((page) => page.artifacts) ?? []
     const archive = useArchive()
-    const [picked, pick] = useState<string[]>([])
-    const mine = artifacts.filter((item) => item.owned).map((item) => item.id)
-    const selected = mine.filter((id) => picked.includes(id))
+    const listedBoards = useQuery({ ...boardsQuery(namespace), enabled: whole }).data?.boards ?? []
+    // A query turned off still answers with what it fetched before, as the whole list did before a search.
+    const boards = whole ? listedBoards : []
+    const mine = [...boards, ...artifacts].filter((item) => item.owned)
+    const choices = useSelection(mine)
     const selectAll = useRef<HTMLButtonElement>(null)
     const returnFocus = useRef(false)
     useEffect(() => {
@@ -90,9 +93,6 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
         }
         return nothing ? refresh : undefined
     }, [nothing, client])
-    const listedBoards = useQuery({ ...boardsQuery(namespace), enabled: whole }).data?.boards ?? []
-    // A query turned off still answers with what it fetched before, as the whole list did before a search.
-    const boards = whole ? listedBoards : []
     // The pairs the artifacts carry, such as each repository's, offered over the whole list as its filters.
     const origins = useQuery({ ...originsQuery(namespace), enabled: whole }).data?.origins ?? []
     // The artifacts with news for a signed-in reader (their inbox), marked in the list.
@@ -146,20 +146,55 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
             </>
         )
     }
+    const archived = (
+        <Link to="/archived" className="link ml-auto py-3">
+            Archived
+        </Link>
+    )
+    const controls =
+        namespace === undefined && signedIn ? (
+            <>
+                {mine.length > 0 ? (
+                    <SelectionBar
+                        choices={choices}
+                        selectAll={selectAll}
+                        pending={archive.isPending}
+                        act={() => archive.mutate(selection(choices.selected), { onSuccess: choices.clear })}
+                        action="Archive"
+                    >
+                        {archived}
+                    </SelectionBar>
+                ) : (
+                    <div className="flex font-ui text-sm">{archived}</div>
+                )}
+                {archive.error ? <ArchiveError error={archive.error} /> : null}
+            </>
+        ) : null
     return (
         <section className="catalogue" aria-labelledby="catalogue-title">
             {intro === undefined ? null : <div className="mb-6 max-w-prose font-ui text-sm text-muted">{intro}</div>}
             {boards.length > 0 ? (
-                <section className="mb-12" aria-labelledby="boards-title">
+                <>
                     <h2 id="boards-title" className="title">
                         Boards
                     </h2>
-                    <ol className="mt-6 border-t border-rule">
+                    {controls}
+                    <ol
+                        aria-labelledby="boards-title"
+                        className={
+                            namespace === undefined ? 'mb-12 border-t border-rule' : 'mt-6 mb-12 border-t border-rule'
+                        }
+                    >
                         {boards.map((board) => (
-                            <BoardEntry key={board.id} board={board} />
+                            <li className="entry flex items-center" key={board.id}>
+                                {board.owned && namespace === undefined ? (
+                                    <Choose entry={board} choices={choices} pending={archive.isPending} />
+                                ) : null}
+                                <BoardEntry board={board} />
+                            </li>
                         ))}
                     </ol>
-                </section>
+                </>
             ) : null}
             {head}
             {whole ? <OriginFilters origins={origins} /> : null}
@@ -168,39 +203,11 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
                     {filters.join(', ')} &middot; <EveryArtifact />
                 </p>
             )}
-            {namespace === undefined && signedIn ? (
-                <div className="sticky top-0 z-10 mt-3 flex flex-wrap items-center gap-x-5 bg-wall font-ui text-sm">
-                    {mine.length > 0 ? (
-                        <>
-                            <button
-                                type="button"
-                                ref={selectAll}
-                                className="action min-h-11"
-                                disabled={archive.isPending}
-                                onClick={() => pick(selected.length > 0 ? [] : mine)}
-                            >
-                                {selected.length > 0 ? 'Clear selection' : 'Select all shown'}
-                            </button>
-                            <button
-                                type="button"
-                                className="action action-primary min-h-11"
-                                disabled={selected.length === 0 || archive.isPending}
-                                onClick={() => archive.mutate(selected, { onSuccess: () => pick([]) })}
-                            >
-                                {selected.length > 0
-                                    ? `Archive ${count(selected.length, 'artifact')}`
-                                    : 'Archive selected'}
-                            </button>
-                        </>
-                    ) : null}
-                    <Link to="/archived" className="link ml-auto py-3">
-                        Archived
-                    </Link>
-                </div>
-            ) : null}
-            {archive.error ? <ArchiveError error={archive.error} /> : null}
+            {boards.length > 0 ? null : controls}
             {undo}
-            {query !== undefined && artifacts.length === 0 ? (
+            {nothing ? (
+                <p className="mt-6 text-muted">No active artifacts.</p>
+            ) : query !== undefined && artifacts.length === 0 ? (
                 <p className="mt-6 max-w-prose text-muted">
                     Nothing you can read holds these words in its title, its page, or its comments. A word is found
                     where a word starts: &ldquo;retr&rdquo; finds &ldquo;retry&rdquo;.
@@ -210,22 +217,7 @@ export function Catalogue({ namespace, origin, query, title, intro, empty, after
                     {artifacts.map((artifact) => (
                         <li className="entry flex items-center" key={artifact.id}>
                             {artifact.owned && namespace === undefined ? (
-                                <label className="-ml-4 flex min-h-11 cursor-pointer items-center self-stretch px-4">
-                                    <input
-                                        type="checkbox"
-                                        className="size-4 cursor-pointer accent-accent"
-                                        aria-label={`Select ${artifact.title}`}
-                                        checked={picked.includes(artifact.id)}
-                                        disabled={archive.isPending}
-                                        onChange={(event) =>
-                                            pick(
-                                                event.target.checked
-                                                    ? [...picked, artifact.id]
-                                                    : picked.filter((id) => id !== artifact.id),
-                                            )
-                                        }
-                                    />
-                                </label>
+                                <Choose entry={artifact} choices={choices} pending={archive.isPending} />
                             ) : null}
                             <Entry artifact={artifact} news={news.has(artifact.id)} />
                         </li>
@@ -306,19 +298,19 @@ function Entry({ artifact, news }: { artifact: Listed; news: boolean }) {
 
 function BoardEntry({ board }: { board: ListedBoard }) {
     return (
-        <li className="entry">
-            <Link to="/b/$boardId" params={{ boardId: board.id }} className="entry-link">
-                <span className="entry-title">{board.title}</span>
-                <span className="entry-meta">
-                    <span>{board.namespace}</span>
-                    <span className="text-ink">{count(board.frames, 'frame')}</span>
+        <Link to="/b/$boardId" params={{ boardId: board.id }} className="entry-link min-w-0 flex-1">
+            <span className="entry-title">{board.title}</span>
+            <span className="entry-meta">
+                <span>{board.namespace}</span>
+                <span className="text-ink">
+                    {board.frames === 0 ? 'No visible frames' : count(board.frames, 'frame')}
                 </span>
-                {board.open_threads > 0 ? (
-                    <span className="entry-open">{board.open_threads} open</span>
-                ) : (
-                    <span className="entry-open text-muted">&mdash;</span>
-                )}
-            </Link>
-        </li>
+            </span>
+            {board.open_threads > 0 ? (
+                <span className="entry-open">{board.open_threads} open</span>
+            ) : (
+                <span className="entry-open text-muted">&mdash;</span>
+            )}
+        </Link>
     )
 }

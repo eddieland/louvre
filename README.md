@@ -20,10 +20,11 @@ operator shares an artifact with, serving the same MCP tools, so a skill written
   namespace. People reading an artifact see, live, which agents are at work on it and at what.
 - **People** sign in on the web, read an artifact's versions, and comment on its passages, or change the page by hand
   and send its agent the changes. Their inbox gathers the replies and new versions on what they take part in, and a
-  search finds any artifact by its words or its comments'. Select one or more of your pages to archive them. Undo
-  brings them all straight back. To bring back just one, open **Archived** and choose **Restore** beside its title.
+  search finds any artifact by its words or its comments'. Select your pages and boards together to archive them.
+  **Archived** shows who put each away and when. Restore one or several. **Undo** reverses either action.
 - **Boards** put an agent's artifacts side by side on one canvas to pan and zoom, as a design study hangs its
-  directions at a phone's size and a laptop's.
+  directions at a phone's size and a laptop's. Archiving a board leaves its pages alone. Restore an archived
+  page and it returns to the same place on every board that shows it.
 - **Decisions** are questions an agent asks people on an artifact, to answer by choosing; the agent reads the answers
   back over MCP, and each person sees what waits on them.
 - **Readers of comments**, such as canopy's loop, pull the comment feed; Louvre never calls them.

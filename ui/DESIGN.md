@@ -381,14 +381,19 @@ dash. The tokens page and signing in are the same column.
 `louvre up` ends by saying, in `ink`: restart your agent, then ask it to publish a page to Louvre. In a deployment it is
 to mint a token. The first page then appears by itself, within two seconds, while the catalogue is on the screen.
 
-**Archived.** A checkbox beside each artifact the reader owns, including in a search or filtered list. Above the
-entries, in reach as the list scrolls, Select all shown, Archive with the number selected, and Archived at the right.
-Archive offers Undo at once, with the focus, until dismissed. For several, the notice says how many Undo brings
-back together and offers Restore one. The last page gone still leaves Archived in reach. From a page's foot,
-"Archive this artifact", then a line asking, with Archive and Keep it.
+**Archived.** A checkbox beside each board and artifact the reader owns, including a page in a search or filtered
+list. Above the entries and in reach as the list scrolls, Select all shown, Archive with the number selected, and
+Archived at the right. A selection can take in both boards and pages. Archive offers Undo at once, with the focus,
+until dismissed. For several, the notice says how many Undo brings back together and offers Restore one. The last
+page or board gone still leaves Archived in reach. From a page's foot, "Archive this artifact", then a line asking,
+with Archive and Keep it. A board asks from its toolbar. Both put focus on Keep it. Archiving a board leaves
+its pages where they are.
 
-At `/archived`, the reader's own artifacts, latest archived first. Each has its title as a link, its namespace,
-origin and version count, who archived it and when, and Restore at its right. On restoring one, a link to it.
+At `/archived`, the reader's own pages and boards together, latest archived first. Each has its title as a link,
+its namespace, origin and version or frame count, who archived it and when, and Restore at its right. The same
+checkboxes bring back several in one go. Restore says who brought them back and when, with Undo and, for one,
+a link to it. Both kinds of Undo apply to just that change, even if an agent puts the same thing away again.
+
 A saved link shows the owner what was archived and offers Restore, or Undo just after Archive, in place. Everyone
 else sees what they would for a missing link. A board leaves out archived frames and keeps the others where they
 stood. The same frame returns on restore. If an archive interrupts a reply, the writer can copy the unsent words
@@ -473,7 +478,8 @@ but the canvas, to the screen's edges, under one hairline.
   deployment shows it, with no database and no demo: a frame opens its direction's own page, and nothing takes a
   comment.
 - **The catalogue** lists boards above artifacts, in the same entries: the title, the namespace, how many frames, and
-  the open threads at the right; the demo's first, then those agents published, newest first.
+  the open threads at the right; the demo's first, then those agents published, newest first. Only the owner sees a
+  board with no visible frames listed. That board links back to Archived so its owner can bring back its pages.
 
 ## Decisions
 
