@@ -143,3 +143,36 @@ def test_migrate_release_files_and_boards_then_use_the_old_queries_again(conn: d
         assert found.title == "Summer"
         assert found.frames[0].artifact_id == "a_old"
         assert files.served(conn, "a_old", 1, "first", "sky.png") == (files.Type.PNG, png)
+
+
+def test_writes_by_a_rolled_back_server_replace_the_writer_and_invalidate_undo(
+    agent: MakeAgent,
+    conn: db.Connection,
+) -> None:
+    worker = agent()
+    page = str(worker.publish(title="Skies", content_type="text/html", content="Clouds")["artifact_id"])
+    picked = Selection(artifact_ids=[page])
+    picked.change(worker, archived=True)
+    owner = Store(conn, accounts.person_scope(person(conn, "sam")))
+    restore = Selection.model_validate(picked.change(owner, archived=False))
+
+    # A 0.2.0 owner can only set or clear deleted_at. They cannot identify a new transition to newer readers.
+    conn.execute("UPDATE artifacts SET deleted_at = now() WHERE id = %s", (page,))
+    conn.execute("UPDATE artifacts SET deleted_at = NULL WHERE id = %s", (page,))
+    with pytest.raises(Refused) as stale:
+        restore.change(owner, archived=True)
+    assert stale.value.code == Code.NOT_FOUND
+
+    picked.change(worker, archived=True)
+    conn.execute("UPDATE artifacts SET deleted_at = NULL WHERE id = %s", (page,))
+    conn.execute("UPDATE artifacts SET deleted_at = now() WHERE id = %s", (page,))
+    [entry] = listed(owner, Collection.ARTIFACTS)
+    assert entry["archived_by"] == {
+        "kind": "person",
+        "id": owner.scope.account_id,
+        "display_name": "Sam",
+        "on_behalf_of": None,
+    }
+    row = conn.execute("SELECT restored_by FROM artifacts WHERE id = %s", (page,)).fetchone()
+    assert row
+    assert row["restored_by"] == entry["archived_by"]

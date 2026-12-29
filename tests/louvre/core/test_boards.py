@@ -2,12 +2,14 @@
 
 from collections.abc import Iterable
 from typing import Final
+from unittest import mock
 
 import pytest
 from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor
 
 from louvre.core import accounts
+from louvre.core import boards as board_store
 from louvre.core.boards import GAP, MAX_FRAMES, Board, Boards, Frame, Framed, listing, shown
 from louvre.core.db import Connection
 from louvre.core.store import Store
@@ -242,3 +244,15 @@ def test_a_board_is_of_its_namespace_s_artifacts_and_published_with_publish(
     assert read_only.value.code == Code.READ_ONLY
     assert unknown.value.code == Code.NOT_FOUND
     assert origin.value.code == Code.INVALID
+
+
+def test_hidden_boards_do_not_displace_a_restored_board(conn: Connection, agent: MakeAgent, published: str) -> None:
+    sam = agent()
+    older = Boards(sam).publish(title="Older", rows=[[Framed(published, "Phone", 390, 844)]])
+    page = str(sam.publish(title="Test", content_type="text/html", content=PAGE)["artifact_id"])
+    Boards(sam).publish(title="Newer", rows=[[Framed(page, "Phone", 390, 844)]])
+    sam.delete_artifact(page)
+    reader = Boards(Store(conn, accounts.reader_scope({"canopy/sam"})))
+    with mock.patch.object(board_store, "LIST_MOST", 1):
+        assert [b.id for b in reader.listed()] == [older["board_id"]]
+        assert reader.listed("other") == []

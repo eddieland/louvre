@@ -458,7 +458,7 @@ def board_list(
     The demo's come first, in their order, then those agents published, newest first.
     """
     apart = _set_apart(found, namespace)
-    there = (*_boards(found), *boards.Boards(store).listed())
+    there = (*_boards(found), *boards.Boards(store).listed(namespace))
     listed = [b for b in there if (namespace is None or b.namespace == namespace) and b.namespace not in apart]
     return {"boards": boards.listing(store, listed)}
 

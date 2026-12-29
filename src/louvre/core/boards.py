@@ -164,17 +164,22 @@ class Boards:
                 )
         return {"board_id": board_id, "frames": len(frames), "url": f"{store.base_url}/b/{board_id}"}
 
-    def listed(self) -> list[Board]:
+    def listed(self, namespace: str | None = None) -> list[Board]:
         """List the published boards in the namespaces the scope reaches, newest first.
 
         Returns:
-            At most `LIST_MOST` boards.
+            At most `LIST_MOST` boards with a visible frame or owned by this reader.
         """
         with self._store.reading():
             rows = self._conn.execute(
                 "SELECT * FROM boards b WHERE (%(all)s OR b.namespace = ANY(%(namespaces)s))"
-                " ORDER BY b.n DESC LIMIT %(limit)s",
-                {"limit": LIST_MOST} | self._store.reach(),
+                " AND (%(namespace)s::text IS NULL OR b.namespace = %(namespace)s)"
+                # Hidden boards must not crowd a restored board out of the list.
+                " AND (b.owner_id = %(owner)s OR EXISTS (SELECT FROM jsonb_array_elements(b.frames) f"
+                " JOIN artifacts a ON a.id = f->>'artifact_id' AND a.namespace = b.namespace"
+                " WHERE a.deleted_at IS NULL)) ORDER BY b.n DESC LIMIT %(limit)s",
+                {"limit": LIST_MOST, "owner": self._store.scope.account_id, "namespace": namespace}
+                | self._store.reach(),
             ).fetchall()
         return [_board(row) for row in rows]
 
