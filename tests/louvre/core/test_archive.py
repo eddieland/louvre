@@ -134,6 +134,7 @@ def test_migrate_release_files_and_boards_then_use_the_old_queries_again(conn: d
             "INSERT INTO reads (account_id, artifact_id, version, seq, read_at) VALUES (%s,'a_old',1,0,now())",
             (sam.id,),
         )
+        assert conn.execute("SELECT read_at FROM reads").fetchall() == [{"read_at": None}]
         assert conn.execute("SELECT * FROM boards").fetchall() == []
         assert conn.execute("UPDATE boards SET title = 'Changed' WHERE id = 'b_old'").rowcount == 0
         assert db.migrate(conn) == []

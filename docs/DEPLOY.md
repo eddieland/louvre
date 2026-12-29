@@ -165,6 +165,7 @@ their owner's control. A later publication cannot claim them.
 
 For a temporary rollback, stop all new servers before starting 0.2.0 on the same database. Leave the schema
 in place. The old application sees active boards through an updatable view. Its inbox can still record a read.
+The database accepts the old writer's `read_at` column but discards the timestamp before storing a row.
 An administrator who grants table privileges individually should check access to the new view `boards` and the
 underlying table `board_records`. Upgrade again to restore an archived board. A compatibility trigger records
 the owner for an old server's artifact archive or restore and prevents an earlier Undo from reversing it.

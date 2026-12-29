@@ -182,10 +182,14 @@ def test_a_read_never_moves_back_or_past_what_the_artifact_has(conn: Connection,
     assert inbox.last_read(conn, "dev:raj", artifact) is None
 
 
-def test_what_is_kept_of_a_read_is_what_was_read_and_not_when(conn: Connection) -> None:
-    columns = conn.execute("SELECT * FROM reads").description or []
-
-    assert [column.name for column in columns] == ["account_id", "artifact_id", "version", "seq"]
+def test_what_is_kept_of_a_read_is_what_was_read_and_not_when(conn: Connection, agent: MakeAgent) -> None:
+    artifact = publish(agent())
+    inbox.read(conn, "dev:sam", artifact, version=1, through=0)
+    # Even if an older server supplies the former column on a write, no timestamp can be stored.
+    expected = {"account_id": "dev:sam", "artifact_id": artifact, "version": 1, "seq": 0, "read_at": None}
+    assert conn.execute("SELECT * FROM reads").fetchall() == [expected]
+    conn.execute("UPDATE reads SET read_at = now()")
+    assert conn.execute("SELECT * FROM reads").fetchall() == [expected]
 
 
 def test_reading_everything_empties_the_inbox_and_a_deleted_artifact_leaves_it(
