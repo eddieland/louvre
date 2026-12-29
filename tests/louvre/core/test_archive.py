@@ -61,20 +61,24 @@ def test_a_mixed_selection_is_atomic_and_can_undo_either_action(agent: MakeAgent
     board = str(boards.publish(title="Metals", rows=rows)["board_id"])
     other = str(Boards(agent()).publish(title="Other", rows=rows)["board_id"])
     with pytest.raises(Refused) as failure:
-        Selection([page], [board, other]).change(worker, archived=True)
+        Selection(artifact_ids=[page], board_ids=[board, other]).change(worker, archived=True)
     assert failure.value.code == Code.OUT_OF_SCOPE
     assert len(boards.listed()) == 2
     assert worker.read(page)["content"] == "Gold"
 
-    picked = Selection([page, page], [board])
+    picked = Selection(artifact_ids=[page, page], board_ids=[board])
     first = picked.change(worker, archived=True)
     assert first["artifact_ids"] == [page]
     when = datetime.fromisoformat(str(first["archived_at"]))
-    restored = Selection([page], [board], archived_at=when).change(worker, archived=False)
-    back = Selection([page], [board], restored_at=datetime.fromisoformat(str(restored["restored_at"])))
+    restored = Selection(artifact_ids=[page], board_ids=[board], archived_at=when).change(worker, archived=False)
+    back = Selection(
+        artifact_ids=[page],
+        board_ids=[board],
+        restored_at=datetime.fromisoformat(str(restored["restored_at"])),
+    )
     back.change(worker, archived=True)
     with pytest.raises(Refused) as stale:
-        Selection([page], [board], archived_at=when).change(worker, archived=False)
+        Selection(artifact_ids=[page], board_ids=[board], archived_at=when).change(worker, archived=False)
     assert stale.value.code == Code.NOT_FOUND
     assert boards.find(board) is None
     assert listed(worker, Collection.ARTIFACTS)

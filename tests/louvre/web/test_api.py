@@ -400,6 +400,7 @@ def test_the_demos_boards_are_listed_and_shown_with_their_frames(web: MakeWeb) -
             "title": "Design study, 2026-10-23",
             "namespace": "demo",
             "origin": {},
+            "owned": False,
             "frames": 6,
             "open_threads": 2,
         },
@@ -408,6 +409,7 @@ def test_the_demos_boards_are_listed_and_shown_with_their_frames(web: MakeWeb) -
             "title": "canopy's style study, 2026-10-08",
             "namespace": "demo",
             "origin": {},
+            "owned": False,
             "frames": 9,
             "open_threads": 2,
         },
@@ -416,6 +418,7 @@ def test_the_demos_boards_are_listed_and_shown_with_their_frames(web: MakeWeb) -
             "title": "canopy's structure study, 2026-10-19",
             "namespace": "demo",
             "origin": {},
+            "owned": False,
             "frames": 40,
             "open_threads": 2,
         },
@@ -451,6 +454,7 @@ def test_a_board_an_agent_published_is_listed_and_shown_to_its_namespace_s_reade
             "title": "Study",
             "namespace": "canopy/sam",
             "origin": {"canopy.ticket": "PAY-142"},
+            "owned": False,
             "frames": 2,
             "open_threads": 0,
         },
@@ -482,7 +486,7 @@ def test_only_its_owner_archives_an_artifact_and_restores_it(web: MakeWeb, publi
     assert sam.get(f"/api/artifacts/{published}").json()["owned"] is True
     assert sam.delete(f"/api/artifacts/{published}", headers=WRITES).status_code == 200
     assert ana.get(f"/api/artifacts/{published}").status_code == 404
-    assert ana.get("/api/archived").json() == {"artifacts": []}
+    assert ana.get("/api/archived").json() == {"artifacts": [], "boards": []}
     [archived] = sam.get("/api/archived").json()["artifacts"]
     assert archived["id"] == published
 
@@ -490,7 +494,7 @@ def test_only_its_owner_archives_an_artifact_and_restores_it(web: MakeWeb, publi
     assert sam.post(f"/api/artifacts/{published}/restore").status_code == 403
     assert sam.post(f"/api/artifacts/{published}/restore", headers=WRITES).status_code == 200
     assert ana.get(f"/api/artifacts/{published}").status_code == 200
-    assert sam.get("/api/archived").json() == {"artifacts": []}
+    assert sam.get("/api/archived").json() == {"artifacts": [], "boards": []}
 
 
 def test_tokens_are_minted_listed_and_revoked(web: MakeWeb, conn: Connection) -> None:
@@ -1163,3 +1167,104 @@ def test_half_a_board_disappears_and_returns_in_place_with_the_whole_review(web:
     assert owner.get("/api/decisions").json()["decisions"] == []
     assert owner.post("/api/artifacts/restore", json=picked, headers=WRITES).is_success
     assert [owner.get(link).json() for link in links] == before
+
+
+def test_archived_board_links_only_tell_the_owner_and_restore_preserves_the_layout(
+    agent: MakeAgent,
+    web: MakeWeb,
+    published: str,
+) -> None:
+    worker = agent()
+    rows = [[Framed(published, "Cover", 390, 844)]]
+    board = Boards(worker).publish(title="Book", rows=rows)["board_id"]
+    url = f"/api/boards/{board}"
+    owner, reader, stranger = web(), web(), web(demo=True)
+    sign_in(owner, "sam", "Sam")
+    sign_in(reader, "ana")
+    original = owner.get(url).json()
+    assert original["board"]["owned"] is True
+    assert reader.get(url).json()["board"]["owned"] is False
+    assert owner.post(f"{url}/archive").status_code == 403
+    assert reader.post(f"{url}/archive", headers=WRITES).status_code == 403
+    received = owner.post(f"{url}/archive", headers=WRITES).json()
+    assert received["archived_by"]["display_name"] == "Sam"
+    assert reader.get(f"/api/artifacts/{published}").is_success
+    assert owner.get("/api/boards").json() == {"boards": []}
+    assert owner.get(url).status_code == 404
+    assert owner.get(f"{url}/watch", params={"since": original["watch"]}).status_code == 404
+    for visitor in (reader, stranger):
+        hidden = visitor.get(f"{url}?include_archived=true")
+        missing = visitor.get("/api/boards/b_missing?include_archived=true")
+        assert hidden.status_code == missing.status_code == 404
+        assert hidden.json()["message"].replace(str(board), "b_missing") == missing.json()["message"]
+    assert reader.get("/api/archived").json()["boards"] == []
+    assert reader.post(f"{url}/restore", headers=WRITES).status_code == 404
+    [entry] = owner.get("/api/archived").json()["boards"]
+    assert entry["archived_at"] == received["archived_at"]
+    assert entry["archived_by"] == received["archived_by"]
+    assert owner.get(f"{url}?include_archived=true").json() == {"archived": entry, "watch": None}
+    assert owner.post(f"{url}/restore", headers=WRITES).is_success
+    assert owner.get(url).json() == original
+
+
+def test_one_receipt_for_pages_and_boards_and_individual_times_for_a_later_selection(
+    agent: MakeAgent,
+    web: MakeWeb,
+) -> None:
+    worker = agent()
+    pages = [
+        str(worker.publish(title=title, content="Plum", content_type="text/html")["artifact_id"])
+        for title in ("Fruit", "Juice")
+    ]
+    boards = [
+        str(Boards(worker).publish(title="Market", rows=[[Framed(page, "Tile", 390, 844)]])["board_id"])
+        for page in pages
+    ]
+    owner = web()
+    sign_in(owner, "sam")
+    picked = {"artifact_ids": pages, "board_ids": boards}
+    assert owner.post("/api/archive", json=picked).status_code == 403
+    assert owner.post("/api/archive", json={}, headers=WRITES).status_code == 422
+    malformed = {**picked, "board_ids": ["b_\x00"]}
+    assert owner.post("/api/archive", json=malformed, headers=WRITES).status_code == 422
+    first = owner.post("/api/archive", json=picked, headers=WRITES).json()
+    assert owner.get("/api/artifacts?q=plum").json()["artifacts"] == []
+    assert owner.get("/api/boards").json()["boards"] == []
+    assert owner.post("/api/restore", json=first).status_code == 403
+    restored = owner.post("/api/restore", json=first, headers=WRITES).json()
+    assert restored["restored_by"]["id"] == "dev:sam"
+    assert restored["restored_at"] > first["archived_at"]
+    assert len(owner.get("/api/artifacts?q=plum").json()["artifacts"]) == 2
+    assert len(owner.get("/api/boards").json()["boards"]) == 2
+
+    assert owner.post("/api/archive", json=restored, headers=WRITES).is_success
+    worker.restore_artifact(pages[0])
+    worker.delete_artifact(pages[0])
+    assert owner.post("/api/restore", json=first, headers=WRITES).status_code == 404
+    visible = owner.get("/api/archived").json()
+    times = {item["id"]: item["archived_at"] for items in visible.values() for item in items}
+    assert len(times) == 4
+    assert len(set(times.values())) == 2
+    given = {**picked, "archived_times": times}
+    assert owner.post("/api/restore", json={**given, "archived_times": {}}, headers=WRITES).status_code == 422
+    stale = {**given, "archived_times": {**times, pages[0]: first["archived_at"]}}
+    assert owner.post("/api/restore", json=stale, headers=WRITES).status_code == 404
+    assert owner.get("/api/archived").json() == visible
+    assert owner.post("/api/restore", json=given, headers=WRITES).is_success
+    assert owner.post("/api/archive", json=restored, headers=WRITES).status_code == 404
+    assert owner.get("/api/archived").json() == {"boards": [], "artifacts": []}
+
+
+def test_restoring_just_the_board_leaves_the_owner_a_way_back(web: MakeWeb, agent: MakeAgent, published: str) -> None:
+    board = Boards(agent()).publish(title="Spring", rows=[[Framed(published, "Phone", 390, 844)]])["board_id"]
+    owner, reader = web(), web()
+    sign_in(owner, "sam")
+    sign_in(reader, "ana")
+    both = {"artifact_ids": [published], "board_ids": [board]}
+    assert owner.post("/api/archive", json=both, headers=WRITES).is_success
+    assert owner.post(f"/api/boards/{board}/restore", headers=WRITES).is_success
+    [entry] = owner.get("/api/boards").json()["boards"]
+    assert (entry["id"], entry["frames"], entry["open_threads"]) == (board, 0, 0)
+    assert reader.get("/api/boards").json()["boards"] == []
+    assert owner.post(f"/api/artifacts/{published}/restore", headers=WRITES).is_success
+    assert reader.get("/api/boards").json()["boards"][0]["frames"] == 1

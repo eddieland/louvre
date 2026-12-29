@@ -27,7 +27,7 @@ from canopy_artifacts.contract.text import Anchor
 from canopy_artifacts.contract.tools import AnchorRequest, Origin, OriginFilter, Publish, Request
 from pydantic import BaseModel, Field, FiniteFloat, StrictBool, StrictInt, StrictStr
 
-from louvre.core import boards, geodata, page_errors, patches, pending, presence, receipts, style, wait
+from louvre.core import archive, boards, geodata, page_errors, patches, pending, presence, receipts, style, wait
 from louvre.core import files as version_files
 from louvre.core.decisions import MAX_ASKED, MAX_DETAIL, MAX_LABEL, MAX_OPTIONS, MAX_QUESTION, MIN_OPTIONS, Decisions
 from louvre.core.decisions import Option as DecisionOption
@@ -122,8 +122,14 @@ class Archive(Request):
     artifact_id: StrictStr
 
 
+class BoardArchive(Request):
+    """A board the calling token created."""
+
+    board_id: StrictStr
+
+
 class Archived(Request):
-    """The archived artifacts the calling token created."""
+    """The archived artifacts or boards the calling token created."""
 
     origin: OriginFilter = None
 
@@ -801,6 +807,51 @@ TOOLS: Final = (
         "and links intact. Requires publish. Find its id with artifact_archived.",
         Archive,
         lambda store, r: store.restore_artifact(r.artifact_id),
+        canopy_mcp.WRITES,
+        noted=False,
+    ),
+    tool(
+        "board_archive",
+        "Put away a board this token created. Its artifacts stay available. Requires publish. "
+        "Pass the returned receipt to restore_selection to undo.",
+        BoardArchive,
+        lambda store, r: archive.Selection(board_ids=[r.board_id]).change(store, archived=True),
+        canopy_mcp.WRITES,
+        noted=False,
+    ),
+    tool(
+        "board_archived",
+        "List archived boards this token created, newest archive first, with who and when. "
+        "Optionally filter by origin. Requires read.",
+        Archived,
+        lambda store, r: {"boards": archive.listed(store, archive.Collection.BOARDS, origin=r.origin)},
+        canopy_mcp.READS,
+        noted=False,
+    ),
+    tool(
+        "board_restore",
+        "Restore a board this token created, preserving its id and layout. Archived artifacts stay hidden. "
+        "Requires publish. Pass the returned receipt to archive_selection to undo.",
+        BoardArchive,
+        lambda store, r: archive.Selection(board_ids=[r.board_id]).change(store, archived=False),
+        canopy_mcp.WRITES,
+        noted=False,
+    ),
+    tool(
+        "archive_selection",
+        "Archive one or more items this token created, together or none. Give artifact_ids and/or board_ids. "
+        "Requires publish. Pass the returned receipt unchanged to restore_selection to undo.",
+        archive.Selection,
+        lambda store, r: r.change(store, archived=True),
+        canopy_mcp.WRITES,
+        noted=False,
+    ),
+    tool(
+        "restore_selection",
+        "Restore together one or more items this token created. Give artifact_ids and/or board_ids or an archive "
+        "receipt. Requires publish. Pass the returned receipt unchanged to archive_selection to undo.",
+        archive.Selection,
+        lambda store, r: r.change(store, archived=False),
         canopy_mcp.WRITES,
         noted=False,
     ),

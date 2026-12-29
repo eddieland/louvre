@@ -68,6 +68,11 @@ TOOLS: Final = [
     "artifact_archive",
     "artifact_archived",
     "artifact_restore",
+    "board_archive",
+    "board_archived",
+    "board_restore",
+    "archive_selection",
+    "restore_selection",
 ]
 
 
@@ -684,6 +689,10 @@ def test_it_serves_its_tools_and_says_what_it_is_for(client: Client) -> None:
         "presence_set",
         "artifact_archive",
         "artifact_restore",
+        "board_archive",
+        "board_restore",
+        "archive_selection",
+        "restore_selection",
     }
     assert info is not None
     assert info.name == "louvre"
@@ -877,3 +886,40 @@ def test_a_reader_only_receives_the_feedback_their_cursor_missed_on_restore(
         client.call("artifact_archive", artifact_id=first)
         client.call("artifact_restore", artifact_id=first)
         assert poll(client, done) == ([], done)
+
+
+def test_board_and_mixed_archives_belong_to_the_original_token(client: Client, agent: MakeAgent) -> None:
+    page = client.publish()["artifact_id"]
+    rows = [[{"artifact_id": page, "width": 390, "height": 844, "label": "Phone"}]]
+    board = client.call("board_publish", title="Sketch", rows=rows, origin={"series": "4"})["board_id"]
+    with connected(agent(scopes=("read",))) as reader, connected(agent("another")) as elsewhere:
+        assert reader.refused("board_archive", board_id=board) == "read_only"
+        assert elsewhere.refused("board_archive", board_id=board) == "not_found"
+    with connected(agent()) as sibling:
+        sibling.call("board_publish", title="Drawing", rows=rows, board_id=board)
+        assert sibling.refused("board_archive", board_id=board) == "out_of_scope"
+        receipt = client.call("board_archive", board_id=board)
+        assert sibling.call("board_archived") == {"boards": []}
+        assert sibling.tool("board_restore", board_id=board) == sibling.tool("board_restore", board_id="b_unknown")
+    assert client.refused("board_publish", title="Late", rows=rows, board_id=board) == "not_found"
+    assert client.call("artifact_read", artifact_id=page)["content"] == REPORT
+    assert client.call("board_archived", origin={"series": "5"}) == {"boards": []}
+    [entry] = client.call("board_archived", origin={"series": "4"})["boards"]
+    assert (entry["id"], entry["title"], entry["frames"]) == (board, "Drawing", 1)
+    assert entry["archived_at"] == receipt["archived_at"]
+    assert entry["archived_by"]["kind"] == "agent"
+    client.call("board_restore", board_id=board)
+    assert client.call("board_archived") == {"boards": []}
+
+    assert client.refused("archive_selection", artifact_ids=["a_\x00"]) == "invalid"
+    picked = {"artifact_ids": [page], "board_ids": [board]}
+    together = client.call("archive_selection", **picked)
+    assert client.refused("restore_selection", **receipt) == "not_found"
+    assert client.call("artifact_list")["artifacts"] == []
+    restored = client.call("restore_selection", **together)
+    assert restored["restored_by"]["kind"] == "agent"
+    client.call("archive_selection", **restored)
+    assert client.refused("restore_selection", **together) == "not_found"
+    client.call("restore_selection", **picked)
+    assert client.call("board_archived") == {"boards": []}
+    assert client.call("artifact_read", artifact_id=page)["content"] == REPORT

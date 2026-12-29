@@ -82,7 +82,7 @@ def test_cleanup_has_only_a_read_only_preview(
         kept = str(worker.publish(title="Keep", content_type="text/html", content="II", files=[ink])["artifact_id"])
     board = str(Boards(worker).publish(title="Study", rows=[[Framed(kept, "Phone", 390, 844)]])["board_id"])
     sam = Store(conn, accounts.person_scope(person(conn, "sam")))
-    Selection([old, kept], [board]).change(sam, archived=True)
+    Selection(artifact_ids=[old, kept], board_ids=[board]).change(sam, archived=True)
     conn.execute("UPDATE artifacts SET deleted_at = '2000-01-01T00:00:00Z'")
     conn.execute("UPDATE board_records SET deleted_at = '2000-01-01T00:00:00Z'")
     with (

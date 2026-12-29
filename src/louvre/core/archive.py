@@ -6,13 +6,14 @@ first, then boards, each in id order, even when callers supplied overlapping sel
 
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, assert_never
 
 from canopy_artifacts.contract.refusals import Code, Refused
 from psycopg.sql import SQL, Identifier
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from louvre.core.db import MIGRATE_LOCK
 
@@ -30,16 +31,19 @@ class Collection(StrEnum):
     BOARDS = "board_records"
 
 
-@dataclass(frozen=True)
-class Selection:
+class Selection(BaseModel):
     """A selection from the shelf, the archive, or an Undo receipt. Times guard against a later change."""
 
+    model_config = ConfigDict(extra="forbid", frozen=True)
     artifact_ids: Sequence[str] = ()
     board_ids: Sequence[str] = ()
     #: One instant for an Undo, or a time per item selected in Archived.
-    archived_at: datetime | None = None
-    restored_at: datetime | None = None
-    archived_times: Mapping[str, datetime] | None = None
+    archived_at: AwareDatetime | None = None
+    restored_at: AwareDatetime | None = None
+    archived_times: Mapping[str, AwareDatetime] | None = None
+    #: Allow a receipt to be sent back unchanged. The writer always comes from the authenticated scope.
+    archived_by: Mapping[str, str | None] | None = None
+    restored_by: Mapping[str, str | None] | None = None
 
     def change(self, store: "Store", *, archived: bool) -> dict[str, object]:
         """Archive or restore the whole selection and wake its watchers once it commits.
@@ -52,16 +56,7 @@ class Selection:
         """
         token = store.archive_token(writing=True)
         pages, boards = sorted(set(self.artifact_ids)), sorted(set(self.board_ids))
-        if not pages and not boards:
-            raise Refused(Code.INVALID, "Select at least one artifact or board.")
-        if (archived and (self.archived_at is not None or self.archived_times is not None)) or (
-            not archived and self.restored_at is not None
-        ):
-            raise Refused(Code.INVALID, "This receipt is for the other action.")
-        if self.archived_at is not None and self.archived_times is not None:
-            raise Refused(Code.INVALID, "Use one receipt or the individual archive times.")
-        if self.archived_times is not None and set(self.archived_times) != set(pages).union(boards):
-            raise Refused(Code.INVALID, "Include the archive time of each selected item.")
+        self._validate(pages, boards, archived=archived)
         with store.writing():
             rows = []
             for table, ids in ((Collection.ARTIFACTS, pages), (Collection.BOARDS, boards)):
@@ -76,7 +71,8 @@ class Selection:
                     (LOCK, pages),
                 )
             at = _instant(rows)
-            author = json.dumps(asdict(store.scope.author))
+            writer = asdict(store.scope.author)
+            author = json.dumps(writer)
             if boards:
                 store.connection.execute(
                     "UPDATE board_records SET deleted_at = %s, archived_by = %s WHERE id = ANY(%s)"
@@ -93,7 +89,22 @@ class Selection:
             "board_ids": boards,
             "archived_at": _utc(at) if archived else None,
             "restored_at": None if archived else _utc(at),
+            "archived_by" if archived else "restored_by": writer,
         }
+
+    def _validate(self, pages: list[str], boards: list[str], *, archived: bool) -> None:
+        if not pages and not boards:
+            raise Refused(Code.INVALID, "Select at least one artifact or board.")
+        if any("\x00" in item for item in (*pages, *boards)):
+            raise Refused(Code.INVALID, "Invalid artifact or board id.")
+        if (archived and (self.archived_at is not None or self.archived_times is not None)) or (
+            not archived and self.restored_at is not None
+        ):
+            raise Refused(Code.INVALID, "This receipt is for the other action.")
+        if self.archived_at is not None and self.archived_times is not None:
+            raise Refused(Code.INVALID, "Use one receipt or the individual archive times.")
+        if self.archived_times is not None and set(self.archived_times) != set(pages).union(boards):
+            raise Refused(Code.INVALID, "Include the archive time of each selected item.")
 
     def _check(self, store: "Store", rows: Sequence["Row"], token: str | None, *, archived: bool) -> None:
         label = "items" if self.board_ids else "artifacts"

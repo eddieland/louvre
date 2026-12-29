@@ -307,8 +307,8 @@ Built. `artifact_publish`, `artifact_read`, `artifact_list`, `thread_list`, `com
 `comment_reply`, `comment_create`, and `thread_resolve`, with the inputs, results, and refusal codes the contract
 names, so a skill written against canopy's local store works against Louvre unchanged. Louvre adds its own tools
 beside them (D011), including `style_get` and `style_check` (U6), the decisions' five (U7), `presence_set` (U14),
-`feedback_wait` and `feedback_pending` (U15), `page_errors` (U21), `edits_read` (U22), and `artifact_archive`,
-`artifact_archived` and `artifact_restore` (L5). No tool changes the sharing rules.
+`feedback_wait` and `feedback_pending` (U15), `page_errors` (U21), `edits_read` (U22), and the archive tools
+for artifacts, boards and selections (L5). No tool changes the sharing rules.
 
 ### L2. Versions keep their threads, and anchors are words, never positions
 
@@ -350,20 +350,21 @@ served under a key only its readers learn (D012).
 Built. A person mints a token bound to their account and one namespace, with scopes `read`, `publish`, and
 `comment`. A token reads, publishes, and comments only within its namespace, and is refused `out_of_scope` outside
 it and `read_only` for a write its scopes lack. This bounds what an agent steered by what it read can leak or deface.
-Only the token that published the first version may archive or restore an artifact, with `publish`, or list it in
-the archive, with `read`. A later version, the same name or another token of the same person confers no such right.
-Where Louvre did not record that token, only the owner can do it.
+Only the token that first published an artifact or board may archive or restore it, with `publish`, or list it in
+the archive, with `read`. Publishing again, using the same name or having another token of the same person confers
+no such right. Where Louvre did not record that token, only the owner can do it.
 
 ## The web
 
 ### L6. People sign in, read, and comment
 
 Built. A signed-in person reads an artifact's versions and comments on its passages (`via: web`), edits and
-deletes their comments, and resolves threads. People alone change who may see an artifact. Its owner archives it
-alone or with others and can undo the selection at once. It leaves ordinary reads, lists, search and boards until
-restored. Archived shows the owner who put each away and when. Its link offers the owner Restore and says as much
-as a missing link to anyone else. Restore keeps the id, versions, files, comments, decisions and board frames.
-An operator can inspect the archive and the references to it without changing anything (`louvre archive-report`).
+deletes their comments, and resolves threads. People alone change sharing. An owner can archive and restore
+artifacts and boards together and undo either action at once. Archived items leave ordinary reads, lists and
+search. A board keeps its layout, and its pages stay available unless archived separately. Archived shows the
+owner who put each item away and when. Its link offers the owner Restore and says as much as a missing link to
+anyone else. Restore keeps the id, versions, files, comments, decisions and board frames. An administrator can
+inspect all references with `louvre archive-report` and preview a cleanup with `louvre purge`. Both are read only.
 
 ### L7. An artifact's HTML is untrusted content
 

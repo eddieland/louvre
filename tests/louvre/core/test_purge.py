@@ -65,7 +65,7 @@ def test_references_and_open_reviews_keep_their_artifacts(agent: MakeAgent, conn
     archived = str(layout.publish(title="Shelved", rows=[[tile, tile]])["board_id"])
     worker.comment(discussed, None, "Keep this.")
     Decisions(worker).ask(asked, "Which?", [Option("One"), Option("Two")])
-    Selection([framed, asked, discussed, free], [archived]).change(worker, archived=True)
+    Selection(artifact_ids=[framed, asked, discussed, free], board_ids=[archived]).change(worker, archived=True)
 
     preview = plan(conn, datetime.now(UTC) + timedelta(days=1))
 

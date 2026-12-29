@@ -156,6 +156,23 @@ The `Dockerfile` builds Louvre's image, which the Image workflow pushes to `ghcr
 chart in [charts/louvre](../charts/louvre/README.md) runs it: its `config` values set the variables above, with a
 bundled PostgreSQL for a local cluster (`make kind-up`) or a managed one in production.
 
+## Upgrading and going back
+
+Before changing versions, stop the old servers and take a database backup. Retire any scheduled purge jobs.
+Start the new server normally. It applies the migrations on first use, including on a personal instance.
+Previously archived pages stay archived. Old pages and boards with no recorded publishing token remain under
+their owner's control. A later publication cannot claim them.
+
+For a temporary rollback, stop all new servers before starting 0.2.0 on the same database. Leave the schema
+in place. The old application sees active boards through an updatable view. Its inbox can still record a read.
+An administrator who grants table privileges individually should check access to the new view `boards` and the
+underlying table `board_records`. Upgrade again to restore an archived board.
+
+**Treat a rollback as recovery in isolation.** The old executable still has permanent purge, can serve archived
+files by key and cannot maintain archive authors, reply guarantees or new feedback positions. Keep it away from
+clients and scheduled jobs. Do not pass new cursors to it. To return fully to the earlier schema and behavior,
+restore the pre-upgrade backup into a separate database, verify the files and account for later writes first.
+
 ## Inspecting the archive
 
 Both commands need only read access to the database named by `DATABASE_URL`. They print private titles, account ids,
@@ -202,18 +219,18 @@ Repeat on a quiet instance if you need the figures to agree.
 
 ## Connecting an agent
 
-Agents archive and restore over MCP, with the token that made version one. With `publish`, call `artifact_archive`
-or `artifact_restore` with `artifact_id`. With `read`, call `artifact_archived` for the token's archived artifacts,
-optionally filtered by `origin`. `artifact_list` still lists only active artifacts. For older artifacts with no
-recorded token, ask the owner to use the catalogue.
+Use the token that first published the item. With `publish`, call `artifact_archive` or `artifact_restore`
+with `artifact_id`, or `board_archive` or `board_restore` with `board_id`. With `read`, call `artifact_archived` or
+`board_archived`, optionally filtered by `origin`. `artifact_list` still lists only active artifacts.
+For older items with no recorded token, ask the owner to use the catalogue.
 
-`artifact_archive` and `artifact_restore` return `artifact_id`. Each entry in the `artifact_archived` result's
-`artifacts` array includes `id`, `namespace`, `title`, `origin`, `latest_version`, `archived_at` (UTC), and
-`archived_by` (the recorded author with `id`, `display_name`, `kind`, and `on_behalf_of`). An archive from before
-this feature shows the owner's current name. The web archive list uses the same entry fields.
+An archive entry gives `id`, `namespace`, `title`, `origin`, `archived_at` in UTC and `archived_by` with `id`,
+`display_name`, `kind` and `on_behalf_of`. An artifact adds `latest_version`, a board its count of `frames`.
+An archive from before authors were recorded shows the owner's current name. The web uses the same entry fields.
 
-Stop every old server before starting the new one, or the old server can return empty pages for new cursors,
-save a reply after archive and lose who archived an artifact.
+`archive_selection` and `restore_selection` take `artifact_ids`, `board_ids` or both. If any item is unavailable
+or outside the token's authority, nothing changes. Send the entire receipt to the opposite tool for Undo.
+[The web API](roadmap/M25-archive-restore.md) uses the same selections and receipts.
 
 A token is bound to the person who minted it and one namespace, with scopes `read`, `publish`, and `comment`. The
 Tokens page shows it once, with the commands to give an agent; for Claude Code:

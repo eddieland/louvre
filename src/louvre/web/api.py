@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from louvre.core import (
     accounts,
+    archive,
     boards,
     demo,
     explorations,
@@ -378,6 +379,18 @@ def create_thread(store: Reader, artifact_id: str, given: ThreadBody) -> dict[st
     return store.comment(artifact_id, anchor, given.body, pick=pick)
 
 
+@router.post("/archive")
+def put_away(store: Reader, given: archive.Selection) -> dict[str, object]:
+    """Archive artifacts and boards together, or undo the restore named by this receipt."""
+    return given.change(store, archived=True)
+
+
+@router.post("/restore")
+def bring_back(store: Reader, given: archive.Selection) -> dict[str, object]:
+    """Restore the entries selected in Archived or undo the archive named by this receipt."""
+    return given.change(store, archived=False)
+
+
 class Selection(_Body):
     """A selection of artifacts the signed-in person owns."""
 
@@ -417,8 +430,21 @@ def restore_artifact(store: Reader, artifact_id: str) -> dict[str, object]:
 
 @router.get("/archived")
 def archived(store: Reader) -> dict[str, object]:
-    """The artifacts the signed-in person owns and has archived, the latest archived first."""
-    return store.archived()
+    """The signed-in owner's archived artifacts and boards in one snapshot, newest first in each list."""
+    with store.reading():
+        return {**store.archived(), "boards": archive.listed(store, archive.Collection.BOARDS)}
+
+
+@router.post("/boards/{board_id}/archive")
+def archive_board(store: Reader, board_id: str) -> dict[str, object]:
+    """Archive just the board. Its artifacts stay where they are."""
+    return archive.Selection(board_ids=[board_id]).change(store, archived=True)
+
+
+@router.post("/boards/{board_id}/restore")
+def restore_board(store: Reader, board_id: str) -> dict[str, object]:
+    """Bring a board back under its original link and with the same frames."""
+    return archive.Selection(board_ids=[board_id]).change(store, archived=False)
 
 
 @router.get("/boards")
@@ -427,7 +453,7 @@ def board_list(
     found: Annotated[Database, Depends(database)],
     namespace: Annotated[str | None, Query(max_length=64)] = None,
 ) -> dict[str, object]:
-    """The boards with a frame the request reaches, in `namespace` if named: the demo's only when its namespace is.
+    """Boards the reader owns or has a visible frame on. Name the demo namespace to include its boards.
 
     The demo's come first, in their order, then those agents published, newest first.
     """
@@ -438,12 +464,24 @@ def board_list(
 
 
 @router.get("/boards/{board_id}")
-def board(store: Reader, found: Annotated[Database, Depends(database)], board_id: str) -> dict[str, object]:
+def board(
+    store: Reader,
+    found: Annotated[Database, Depends(database)],
+    board_id: str,
+    *,
+    include_archived: bool = False,
+) -> dict[str, object]:
     """A board, the demo's or one an agent published, and each of its frames the request reaches, with its artifact.
 
     With the token to `watch` it from, or None where no page may.
     """
-    shown = _board(store, found, board_id)
+    try:
+        shown = _board(store, found, board_id)
+    except Refused as error:
+        if include_archived and store.scope.account_id is not None and error.code == Code.NOT_FOUND:
+            for item in archive.listed(store, archive.Collection.BOARDS, item_id=board_id):
+                return {"archived": item, "watch": None}
+        raise
     return {**shown, "watch": watched.board_token(shown) if found.settings.watches else None}
 
 

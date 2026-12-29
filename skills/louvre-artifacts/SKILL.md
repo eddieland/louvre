@@ -20,7 +20,12 @@ lags it.
 - Never put in a secret, a token, a local path, or anything a reader should not see. No tool deletes an artifact.
 - When asked to put a page away, call `artifact_archive` with its `artifact_id`. Everyone loses sight of it, including
   on boards. Find it again with `artifact_archived` and bring it back with `artifact_restore` on the same id. Only
-  the token that made version one can do this. The owner can always use Archived while the page is kept.
+  the token that made version one can do this. The owner can also use Archived.
+- For a board, use `board_archive` or `board_restore` with `board_id`, and `board_archived` to find it again.
+  Putting away a board leaves its pages alone. Only the original publishing token may act.
+- For several at once, call `archive_selection` or `restore_selection` with `artifact_ids`, `board_ids` or both.
+  Send the whole receipt to the opposite tool for Undo. If any entry has changed since, check again with the
+  person before acting.
 
 ## Pick its form
 

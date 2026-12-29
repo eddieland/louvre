@@ -8,7 +8,7 @@ its threads are its frames' artifacts'.
 
 The demo's boards are written down in code (louvre.core.demo) and find each frame's artifact by its origin instead.
 Either way a board finds its frames' artifacts through the reader's store, so a reader sees only the frames whose
-artifacts they reach, and only the boards with one.
+artifacts they reach. A board with no visible frames stays in its owner's list alone.
 """
 
 import json
@@ -215,7 +215,7 @@ class Boards:
 
 
 def listing(store: Store, boards: Iterable[Board]) -> list[dict[str, object]]:
-    """List the boards with a frame whose artifact the store reaches.
+    """List boards the reader owns or has a visible frame on.
 
     Returns:
         Each board, with how many of its frames the store reaches and how many open threads their artifacts have.
@@ -223,12 +223,14 @@ def listing(store: Store, boards: Iterable[Board]) -> list[dict[str, object]]:
     listed: list[dict[str, object]] = []
     for board in boards:
         frames = _frames(store, board)
-        if not frames:
+        # Restoring just a board must leave its owner a way to find it even if all its pages are still archived.
+        entry = _board_json(store, board)
+        if not frames and not entry["owned"]:
             continue
         artifacts = {str(a["id"]): a for f in frames if isinstance(a := f["artifact"], dict)}
         listed.append(
             {
-                **_board_json(board),
+                **entry,
                 "frames": len(frames),
                 "open_threads": sum(int(str(a["open_threads"])) for a in artifacts.values()),
             },
@@ -248,7 +250,7 @@ def shown(store: Store, boards: Iterable[Board], board_id: str) -> dict[str, obj
     board = next((b for b in boards if b.id == board_id), None)
     if board is None:
         raise Refused(Code.NOT_FOUND, f"no board {board_id!r}")
-    return {"board": _board_json(board), "frames": _frames(store, board)}
+    return {"board": _board_json(store, board), "frames": _frames(store, board)}
 
 
 def _laid_out(rows: Sequence[Sequence[Framed]]) -> list[Frame]:
@@ -377,5 +379,11 @@ def _frame_json(frame: Frame) -> dict[str, object]:
     }
 
 
-def _board_json(board: Board) -> dict[str, object]:
-    return {"id": board.id, "title": board.title, "namespace": board.namespace, "origin": dict(board.origin)}
+def _board_json(store: Store, board: Board) -> dict[str, object]:
+    return {
+        "id": board.id,
+        "title": board.title,
+        "namespace": board.namespace,
+        "origin": dict(board.origin),
+        "owned": board.owner_id is not None and board.owner_id == store.scope.account_id,
+    }

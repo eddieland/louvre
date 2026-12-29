@@ -18,7 +18,7 @@ import pytest
 from fastapi import FastAPI
 from pydantic import TypeAdapter
 
-from louvre.core import accounts, edit_sources, page_errors, patches, receipts, wait
+from louvre.core import accounts, archive, edit_sources, page_errors, patches, receipts, wait
 from louvre.core.boards import Boards, Framed
 from louvre.core.db import Connection
 from louvre.core.decisions import Decisions, Option
@@ -666,6 +666,10 @@ def test_a_board_s_watch_ends_with_a_version_or_a_thread_on_a_frame_and_as_it_is
                 found = answer.result(DEADLINE).json()
                 assert (found["changed"], found["held"]) == (["board"], True)
                 assert found["token"] == ana.get(f"/api/boards/{board}").json()["watch"]
+
+        with watching(app, ana, board, "boards") as answer:
+            archive.Selection(board_ids=[board]).change(acting, archived=True)
+            assert answer.result(DEADLINE).status_code == 404
 
 
 def test_a_board_s_watch_is_refused_as_the_board_is_and_has_no_token_where_no_page_waits(

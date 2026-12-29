@@ -41,7 +41,7 @@ def published(agent: MakeAgent) -> str:
 def test_a_board_shows_each_frame_it_finds_with_its_newest_artifact(agent: MakeAgent, published: str) -> None:
     found = shown(agent(), [BOARD], "study")
 
-    assert found["board"] == {"id": "study", "title": "Study", "namespace": "canopy/sam", "origin": {}}
+    assert found["board"] == {"id": "study", "title": "Study", "namespace": "canopy/sam", "origin": {}, "owned": False}
     frames = found["frames"]
     assert isinstance(frames, list)
     assert [(f["id"], f["label"], f["x"], f["y"], f["width"], f["height"]) for f in frames] == [
@@ -59,7 +59,15 @@ def test_the_list_counts_the_frames_found_and_their_artifacts_open_threads(agent
 
     assert published
     assert listed == [
-        {"id": "study", "title": "Study", "namespace": "canopy/sam", "origin": {}, "frames": 2, "open_threads": 1},
+        {
+            "id": "study",
+            "title": "Study",
+            "namespace": "canopy/sam",
+            "origin": {},
+            "owned": False,
+            "frames": 2,
+            "open_threads": 1,
+        },
     ]
 
 
@@ -99,6 +107,7 @@ def test_a_published_board_lays_its_rows_out_each_under_the_tallest_of_the_one_b
     assert made == {"board_id": made["board_id"], "frames": 3, "url": f"https://louvre.test/b/{made['board_id']}"}
     assert found["board"] == {
         "id": made["board_id"],
+        "owned": True,
         "title": "Two directions",
         "namespace": "canopy/sam",
         "origin": {"canopy.ticket": "PAY-142"},

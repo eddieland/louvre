@@ -4,23 +4,28 @@ REQUIREMENTS L1, L3, L5, L6, U4, U5. A person clears the shelf and can still fol
 At the operator's word, [#87](https://github.com/eddieland/louvre/issues/87), through restore and inspection.
 This extends the owner's archive and restore (#93) and replaces the operator's purge (#94) with a preview.
 
-- Choose one page or several in the catalogue, even in a search, or archive the page being read. Undo brings back
-  that selection together. Archived lists the owner's pages, latest archived first, with who did it, when, and
-  Restore beside each. The last page gone leaves the way back in sight.
+- Choose one artifact or board or several in the catalogue. A search still offers selection of its pages.
+  Archive from an open page or board too. Archived lists the owner's items, latest archived first, with who did
+  it and when. Restore one or several. Undo immediately reverses the whole selection in either direction.
+  The last item gone leaves the way back in sight.
 - A saved link offers its owner Restore and keeps the version, thread, decision or board frame in the address.
-  Everyone else gets the same answer as for a missing link. No new version or comment on an archived page.
-  Restore keeps the id. A second page of the same name keeps its own id too.
-- A web write still needs a session and `X-Louvre: 1` (D009). Alongside `DELETE /api/artifacts/{id}` and
-  `POST /api/artifacts/{id}/restore`, there is `POST /api/artifacts/{id}/archive`. Post `artifact_ids` together to
-  `/api/artifacts/archive`. Its receipt has `artifact_ids` and `archived_at` (a UTC timestamp); send it unchanged to
-  `/api/artifacts/restore` to undo just that archive. A successful bulk restore returns `artifact_ids` and
-  `archived_at: null`. A stale selection changes nothing. Active artifacts in the catalogue and on boards include
-  `owned`, true for the signed-in owner. Read the archive at `/api/archived` or ask for `?include_archived=true` on
-  one artifact's GET, where the owner receives `archived` with that entry and `watch: null`.
-- People alone could archive before. A token's right to publish another version in its namespace never proved it
-  made the page. Keep the token id at version one. Only that token, with publish, may call `artifact_archive` and
-  `artifact_restore`, or with read, `artifact_archived`. Two tokens with the same name are distinct. For old pages
-  with no token recorded, the owner alone can act. Keep canopy's eight tools unchanged (D010, D011).
+  Everyone else gets the same answer as for a missing link. An archived page takes no version or comment, and
+  an archived board cannot be republished. Restore keeps the id, even with a namesake present. A board keeps its
+  layout and never changes the state of its pages. Only visible frames return when a board is restored.
+  A board whose every page is still archived stays in its owner's catalogue alone.
+- A web write needs a session and `X-Louvre: 1` (D009). Post `artifact_ids`, `board_ids` or both to `/api/archive`
+  or `/api/restore`. A receipt gives both lists, `archived_at` and `restored_at` (the applicable UTC timestamp,
+  the other null) and `archived_by` or `restored_by`. Send it unchanged to the opposite endpoint to undo.
+  Only the signed-in identity supplies the author. For a selection from Archived, include `archived_times`,
+  each id mapped to its exact `archived_at`. One stale item stops the whole change.
+- Single items take POST at `/api/boards/{id}/archive` or `/api/boards/{id}/restore` and likewise under
+  `/api/artifacts`. The old DELETE on one artifact still archives it. The earlier bulk endpoints under
+  `/api/artifacts` keep their artifact-only receipts. Active entries include `owned`. Read `artifacts` and
+  `boards` at `/api/archived`. With `?include_archived=true` on either item's GET, the owner of an archived
+  item receives `archived` with that entry and `watch: null`.
+- Only the original token may act for its owner. Another token with the same name or a later publication
+  proves nothing. Old rows with no creator token are for the owner alone. The [agent tools](../DEPLOY.md#connecting-an-agent)
+  leave canopy's eight unchanged (D010, D011).
 - A reply and Archive take the same lock on the artifact. If the reply gets there first it stays on the
   thread. If Archive gets there first the writer sees the refusal and keeps the text in the tab.
   While the answer is outstanding the reply is pending. Check reply after restore sends the same key again.
