@@ -31,7 +31,8 @@ def test_an_old_sequence_cursor_still_starts_after_the_event_it_passed(
         hidden = str(worker.publish(title="Hidden", content_type="text/html", content="C")["artifact_id"])
         old = int(str(worker.comment(live, None, "Read before upgrade.")["seq"]))
         worker.comment(hidden, None, "Unseen.")
-        worker.delete_artifact(hidden)
+        # Write the old archive shape directly, before restore times were kept.
+        conn.execute("UPDATE artifacts SET deleted_at = now() WHERE id = %s", (hidden,))
 
         db.migrate(conn)
         worker.comment(live, None, "New.")

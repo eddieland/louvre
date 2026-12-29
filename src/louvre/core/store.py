@@ -19,7 +19,7 @@ import secrets
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import Semaphore
@@ -41,7 +41,7 @@ from canopy_artifacts.contract.refusals import Code, Refused
 from canopy_artifacts.contract.text import Anchor, locate
 from psycopg.pq import TransactionStatus
 
-from louvre.core import compare, feeds, geodata, render, search
+from louvre.core import archive, compare, feeds, geodata, render, search
 from louvre.core.db import MIGRATE_LOCK, Connection, limited
 from louvre.core.files import File, FilesError, new_key
 from louvre.core.files import check as check_files
@@ -54,8 +54,6 @@ MOST_ORIGINS: Final = 8
 #: The lock a write takes just before it takes a `seq`, so that `seq` commits in order (`Store.in_order`). Not the
 #: migrations' lock, so a write never waits on one.
 WRITE_LOCK: Final = MIGRATE_LOCK + 1
-#: The first of a two-integer advisory lock's keys. The second names the artifact whose availability is changing.
-_ARCHIVE_LOCK: Final = MIGRATE_LOCK + 2
 #: How a write locks a row it reads to change: never `FOR UPDATE`, which the foreign key checks of a write holding the
 #: `seq` lock would wait on.
 _LOCKED: Final = " FOR NO KEY UPDATE"
@@ -577,7 +575,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             # but not with Archive. A separate statement after the wait sees the winner's committed state.
             self._conn.execute(
                 "SELECT pg_advisory_xact_lock_shared(%s, hashtext(artifact_id)) FROM threads WHERE id = %s",
-                (_ARCHIVE_LOCK, thread_id),
+                (archive.LOCK, thread_id),
             )
             try:
                 self._thread(thread_id)
@@ -742,59 +740,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             Refused: `read_only` without an owner or publish permission, `out_of_scope` for an active artifact
                 the caller can read but cannot archive, `not_found` for a missing, hidden or stale artifact.
         """
-        token = self._archive_token()
-        if self.scope.via == Via.MCP:
-            self.require(Permission.PUBLISH)
-        ids = sorted(set(artifact_ids))
-        with self.writing():
-            rows = self._conn.execute(
-                "SELECT owner_id, creator_token_id FROM artifacts"
-                " WHERE id = ANY(%(ids)s) AND (deleted_at IS NULL) = %(archived)s"
-                " AND (%(all)s OR namespace = ANY(%(namespaces)s))"
-                " AND (%(archived)s OR (owner_id = %(owner)s"
-                " AND (%(token)s::text IS NULL OR creator_token_id = %(token)s)))"
-                " AND (%(expected)s::timestamptz IS NULL OR deleted_at = %(expected)s) ORDER BY id FOR NO KEY UPDATE",
-                {"ids": ids, "archived": archived, "owner": self.scope.account_id, "token": token, "expected": expected}
-                | self.reach(),
-            ).fetchall()
-            if not ids or len(rows) != len(ids):
-                raise Refused(Code.NOT_FOUND, "No artifacts changed. An artifact is missing or has changed.")
-            for row in rows:
-                if token is not None and row["creator_token_id"] is None:
-                    raise Refused(
-                        Code.OUT_OF_SCOPE,
-                        "No artifacts changed. No publishing token was recorded. The owner can archive it.",
-                    )
-                if row["owner_id"] != self.scope.account_id or (token is not None and row["creator_token_id"] != token):
-                    raise Refused(
-                        Code.OUT_OF_SCOPE,
-                        "No artifacts changed. Only the owner or publishing token may archive it.",
-                    )
-            # Take the exclusive side of reply's lock in key order, before the first state change or seq lock.
-            self._conn.execute(
-                "SELECT pg_advisory_xact_lock(%s, k) FROM (SELECT DISTINCT hashtext(id) AS k"
-                " FROM unnest(%s::text[]) id ORDER BY k) locks",
-                (_ARCHIVE_LOCK, ids),
-            )
-            at = _now() if archived else None
-            if archived:
-                self._conn.execute(
-                    "UPDATE artifacts SET deleted_at = %s, archived_by = %s WHERE id = ANY(%s)",
-                    (at, json.dumps(asdict(self.scope.author)), ids),
-                )
-            else:
-                # All the artifact rows are locked already. Reserve one place per feed in commit order, after
-                # every previous event and before a new event on any artifact. Preserve each event's own seq.
-                self._conn.execute("SELECT pg_advisory_xact_lock(%s)", (WRITE_LOCK,))
-                self._conn.execute(
-                    "UPDATE artifacts SET deleted_at = NULL, archived_by = NULL,"
-                    " comments_returned = (SELECT nextval('changes_seq_seq')),"
-                    " decisions_returned = (SELECT nextval('decision_events_seq_seq')) WHERE id = ANY(%s)",
-                    (ids,),
-                )
-            self.named.update(ids)
-        # Undo compares against the exact instant, including Postgres's microseconds.
-        return {"artifact_ids": ids, "archived_at": None if at is None else at.isoformat()}
+        receipt = archive.Selection(artifact_ids=artifact_ids, archived_at=expected).change(self, archived=archived)
+        return {"artifact_ids": receipt["artifact_ids"], "archived_at": receipt["archived_at"]}
 
     def archived(self, artifact_id: str | None = None, origin: Mapping[str, str] | None = None) -> dict[str, object]:
         """List what the person owns or the token created, latest archived first, optionally for one link.
@@ -804,39 +751,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         Returns:
             The artifacts, with who archived each and when.
         """
-        token = self._archive_token()
-        with self.reading():
-            rows = self._conn.execute(
-                "SELECT a.id, a.namespace, a.title, a.latest_version, a.deleted_at, a.origin,"
-                " coalesce(a.archived_by, jsonb_build_object('id', c.id, 'display_name', c.display_name,"
-                " 'kind', 'person', 'on_behalf_of', NULL)) AS archived_by"
-                " FROM artifacts a JOIN accounts c ON c.id = a.owner_id"
-                " WHERE a.owner_id = %(owner)s AND a.deleted_at IS NOT NULL"
-                " AND (%(token)s::text IS NULL OR a.creator_token_id = %(token)s)"
-                " AND (%(id)s::text IS NULL OR a.id = %(id)s) AND a.origin @> %(filter)s::jsonb"
-                " AND (%(all)s OR a.namespace = ANY(%(namespaces)s)) ORDER BY a.deleted_at DESC, a.n DESC",
-                {
-                    "owner": self.scope.account_id,
-                    "token": token,
-                    "id": artifact_id,
-                    "filter": json.dumps(dict(origin or {})),
-                    **self.reach(),
-                },
-            ).fetchall()
-        return {
-            "artifacts": [
-                {
-                    "id": r["id"],
-                    "namespace": r["namespace"],
-                    "title": r["title"],
-                    "origin": r["origin"],
-                    "latest_version": r["latest_version"],
-                    "archived_at": iso(r["deleted_at"]),
-                    "archived_by": r["archived_by"],
-                }
-                for r in rows
-            ],
-        }
+        entries = archive.listed(self, archive.Collection.ARTIFACTS, item_id=artifact_id, origin=origin)
+        return {"artifacts": entries}
 
     def url(self, artifact_id: str, version: int) -> str:
         """Name the page a version is shown on.
@@ -894,8 +810,12 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
             The author's id.
         """
         author_id = self.author_id()
-        self._conn.execute("SELECT pg_advisory_xact_lock(%s)", (WRITE_LOCK,))
+        self.lock_sequence()
         return author_id
+
+    def lock_sequence(self) -> None:
+        """Order a write or restore in the feedback feeds. Always the last lock taken (D014)."""
+        self._conn.execute("SELECT pg_advisory_xact_lock(%s)", (WRITE_LOCK,))
 
     def require(self, permission: Permission, code: Code = Code.READ_ONLY) -> None:
         """Hold the scope to `permission`.
@@ -994,7 +914,7 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         )
         return author.id
 
-    def _archive_token(self) -> str | None:
+    def archive_token(self, *, writing: bool = False) -> str | None:
         """The extra restriction for an agent in its person's archive.
 
         Returns:
@@ -1005,6 +925,8 @@ class Store:  # noqa: PLR0904  (the contract's calls, and what modules built on 
         """
         if self.scope.account_id is None or (self.scope.via == Via.MCP and self.scope.token_id is None):
             raise Refused(Code.READ_ONLY, "Only an owner or the publishing token can reach the archive.")
+        if writing and self.scope.via == Via.MCP:
+            self.require(Permission.PUBLISH)
         return self.scope.token_id
 
     def _listed(

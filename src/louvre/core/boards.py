@@ -72,6 +72,8 @@ class Board:
     frames: Sequence[Frame]
     #: Pairs its publisher set when it was made, as an artifact's origin is; empty for the demo's.
     origin: Mapping[str, str] = field(default_factory=dict[str, str])
+    #: The person who owns this board. Demo boards have no owner.
+    owner_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -137,9 +139,20 @@ class Boards:
             if board_id is None:
                 board_id = f"b_{secrets.token_hex(8)}"
                 self._conn.execute(
-                    "INSERT INTO boards (id, namespace, title, origin, frames, owner_id, created_at, updated_at)"
-                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                    (board_id, home, title, json.dumps(pairs), listed, store.scope.account_id, now, now),
+                    "INSERT INTO boards (id, namespace, title, origin, frames, owner_id, creator_token_id,"
+                    " created_at, updated_at)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (
+                        board_id,
+                        home,
+                        title,
+                        json.dumps(pairs),
+                        listed,
+                        store.scope.account_id,
+                        store.scope.token_id,
+                        now,
+                        now,
+                    ),
                 )
             else:
                 self._row(board_id, locked=True)
@@ -331,6 +344,7 @@ def _board(row: Row) -> Board:
     origin = row["origin"]
     return Board(
         id=str(row["id"]),
+        owner_id=str(row["owner_id"]) if row["owner_id"] is not None else None,
         title=str(row["title"]),
         namespace=str(row["namespace"]),
         frames=tuple(

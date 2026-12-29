@@ -67,7 +67,7 @@ TABLES: Final = (
     "presence",
     "reads",
     "files",
-    "boards",
+    "board_records",
     "blobs",
     "decision_events",
     "answers",
