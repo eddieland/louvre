@@ -23,10 +23,10 @@ From `ui/`, or `make ui-check`, `make ui-build`, `make ui-fmt` from the root:
 
 | Command | Does |
 |---|---|
-| `npm run dev` | Vite on 127.0.0.1:5173, proxying `/api`, `/auth`, `/content`, and `/mcp` to `npm run dev:api` |
-| `npm run check` | format check, lint, typecheck, unit tests, build: what CI runs |
-| `npm test -- <files>` | the Vitest files named |
-| `npm run fmt` | format with oxfmt |
+| `pnpm dev` | Vite on 127.0.0.1:5173, proxying `/api`, `/auth`, `/content`, and `/mcp` to `pnpm dev:api` |
+| `pnpm check` | format check, lint, typecheck, unit tests, build: what CI runs |
+| `pnpm test <files>` | the Vitest files named |
+| `pnpm fmt` | format with oxfmt |
 
 `make screens` and `make screenshots` build `ui/` first: its pages are in the screen matrix like every other page.
 
@@ -37,7 +37,7 @@ From `ui/`, or `make ui-check`, `make ui-build`, `make ui-fmt` from the root:
   `--type-aware`. Fix what it finds. A line that must break a rule carries `oxlint-disable-next-line` with the rule's
   name and a comment saying why.
 - **Tokens only.** No raw colors and no `dark:` in components; a theme difference is a token change in
-  `src/styles/tokens.css`. `scripts/check-source.mjs`, part of `npm run lint`, fails otherwise.
+  `src/styles/tokens.css`. `scripts/check-source.mjs`, part of `pnpm lint`, fails otherwise.
   `src/styles/tokens.test.ts` holds every text token to WCAG AA on every base, in both themes.
 - **Type and layout come from `src/index.css`**, its utilities (`title`, `heading`, `label`) and classes (`stage`,
   `sheet`), which say in CSS what `DESIGN.md` says in prose. A new recurring style goes there, not arbitrary values

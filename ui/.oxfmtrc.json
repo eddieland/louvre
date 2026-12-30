@@ -4,5 +4,5 @@
   "semi": false,
   "singleQuote": true,
   "trailingComma": "all",
-  "ignorePatterns": ["src/routeTree.gen.ts", "package-lock.json", "**/*.md"]
+  "ignorePatterns": ["src/routeTree.gen.ts", "pnpm-lock.yaml", "**/*.md"]
 }

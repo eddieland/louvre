@@ -7,12 +7,13 @@
 # The web UI, built with the Node its package.json asks for.
 FROM node:22-slim AS ui
 WORKDIR /src/ui
-COPY ui/package.json ui/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+COPY ui/package.json ui/pnpm-lock.yaml ./
+# corepack, which this Node brings, fetches the pnpm that packageManager names and checks its hash.
+RUN corepack enable && pnpm install --frozen-lockfile
 COPY ui/ ./
-RUN npm run build
+RUN pnpm build
 
-# louvre's wheel, with the built UI bundled in (hatch_build.py finds no npm here and takes ui/dist as it is), and a
+# louvre's wheel, with the built UI bundled in (hatch_build.py finds no node here and takes ui/dist as it is), and a
 # virtual environment holding it and the dependencies uv.lock pins.
 FROM python:3.12-slim AS build
 RUN pip install --no-cache-dir uv==0.13.15

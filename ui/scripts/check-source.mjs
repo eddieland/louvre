@@ -4,13 +4,13 @@
 //   src/styles/tokens.css: hex colors, CSS color functions, Tailwind's palette utilities (bg-zinc-800, text-white),
 //   and the dark: variant. A theme difference belongs in tokens.css, not in a component.
 // - No line in ui/ is longer than 120 characters, the repository's limit for every file type (AGENTS.md), but a
-//   Markdown table's row. A formatter does not break a long string; split it.
+//   Markdown table's row and package.json's packageManager. A formatter does not break a long string; split it.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 const ui = resolve(import.meta.dirname, '..')
 const src = join(ui, 'src')
-const GENERATED = new Set(['src/routeTree.gen.ts', 'package-lock.json'])
+const GENERATED = new Set(['src/routeTree.gen.ts'])
 const EXEMPT = new Set(['src/styles/tokens.css', ...GENERATED])
 const MAX_LINE = 120
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'test-results', 'playwright-report'])
@@ -74,7 +74,9 @@ for (const path of files(ui, /\.(?:css|ts|tsx|mjs|json|html|md|svg)$/u)) {
         .forEach((line, i) => {
             // A Markdown table's row cannot be wrapped, as the repository's own Markdown lint allows (AGENTS.md).
             const table = name.endsWith('.md') && line.startsWith('|')
-            if (line.length > MAX_LINE && !table && !/https?:\/\//u.test(line)) {
+            // Nor can the hash of the pnpm that package.json pins.
+            const pin = name === 'package.json' && line.includes('"packageManager"')
+            if (line.length > MAX_LINE && !table && !pin && !/https?:\/\//u.test(line)) {
                 found.push(`${name}:${i + 1}: ${line.length} characters; the limit is ${MAX_LINE}`)
             }
         })
