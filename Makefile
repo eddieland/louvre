@@ -54,21 +54,21 @@ coverage: ## Run all tests measuring coverage: a summary, htmlcov/, and coverage
 snapshots: ## Run all tests, recording every snapshot that differs
 	uv run pytest -q --snapshot-update
 
-##@ Web UI (ui/; needs Node 22.12+)
+##@ Web UI (ui/; needs Node 22.12+ and pnpm)
 
-ui/node_modules: ui/package.json ui/package-lock.json
-	npm --prefix ui ci --no-audit --no-fund
+ui/node_modules: ui/package.json ui/pnpm-lock.yaml
+	cd ui && pnpm install --frozen-lockfile
 	@touch $@
 
 ui-fmt: ui/node_modules ## Format ui/ with oxfmt
-	npm --prefix ui run fmt
+	cd ui && pnpm fmt
 
 # COVERAGE=1 also measures the unit tests' coverage.
 ui-check: ui/node_modules ## Check ui/ without changing it: format, lint, types, unit tests, build
-	$(if $(COVERAGE),COVERAGE=1 )npm --prefix ui run check
+	cd ui && $(if $(COVERAGE),COVERAGE=1 )pnpm check
 
 ui-build: ui/node_modules ## Build ui/dist, which `louvre serve` serves under /app/ and the wheel bundles
-	npm --prefix ui run build
+	cd ui && pnpm build
 
 ##@ Screens
 

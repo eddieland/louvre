@@ -3,7 +3,7 @@
  *
  * Dark first: the dark values are the defaults, and light replaces them when the reader's system is light, or when a
  * page sets data-theme="light". Both themes set the same names. A component reads a name through its Tailwind utility
- * (bg-wall, text-muted), never a raw color and never a dark: variant; `npm run lint` fails on either outside this file.
+ * (bg-wall, text-muted), never a raw color and never a dark: variant; `pnpm lint` fails on either outside this file.
  * Text tokens read at 4.5:1 (WCAG AA) on wall and paper in both themes; tokens.test.ts measures each pair. faint never
  * is text.
  */

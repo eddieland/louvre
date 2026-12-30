@@ -46,7 +46,8 @@ The web UI in `ui/` has its own rules: read `ui/AGENTS.md` before touching it. `
 
 ## Toolchain
 
-`uv` for everything Python (3.12+), Node 22.12+ and npm for `ui/`. `make` alone lists every target.
+`uv` for everything Python (3.12+), Node 22.12+ and pnpm for `ui/` (`corepack enable` supplies the version that
+`ui/package.json` pins). `make` alone lists every target.
 
 ```sh
 uv sync                                         # install, every dev tool included

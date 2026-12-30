@@ -4,7 +4,7 @@
 @import '@fontsource-variable/instrument-sans';
 @import './styles/tokens.css';
 
-/* Defined so a copied component compiles; `npm run lint` refuses it in our code. Themes change tokens, not pages. */
+/* Defined so a copied component compiles; `pnpm lint` refuses it in our code. Themes change tokens, not pages. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* The tokens as Tailwind's colors and fonts (ui/DESIGN.md, "Tokens" and "Type"). */

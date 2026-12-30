@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 
-// The FastAPI server the dev server proxies to: `npm run dev:api` starts it.
+// The FastAPI server the dev server proxies to: `pnpm dev:api` starts it.
 const api = process.env.LOUVRE_API ?? 'http://127.0.0.1:8765'
 
 // Fonts to preload: the latin subset of each self-hosted family. Others load on demand by unicode-range.
